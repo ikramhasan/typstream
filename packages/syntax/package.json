@@ -2,8 +2,20 @@
   "name": "@typstream/syntax",
   "version": "0.0.0",
   "description": "Typst's syntax tree in JavaScript: typst-syntax 0.15.1, the parser Typst uses, compiled to wasm.",
-  "license": "UNLICENSED",
-  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ikramhasan/typstream.git",
+    "directory": "packages/syntax"
+  },
+  "homepage": "https://typstream.vercel.app/docs/reference/syntax",
+  "bugs": "https://github.com/ikramhasan/typstream/issues",
+  "keywords": [
+    "typst",
+    "parser",
+    "syntax",
+    "wasm"
+  ],
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -16,6 +28,10 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "build": "./build.sh",
     "test": "vitest run",

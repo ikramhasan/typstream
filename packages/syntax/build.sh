@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-inputs=$( { sha256sum build.sh Cargo.toml Cargo.lock $(find rust -type f | sort); } | sha256sum | cut -d' ' -f1)
+inputs=$( { sha256sum build.sh Cargo.toml Cargo.lock ../engine-wasm/scripts/notices.mjs $(find rust -type f | sort); } | sha256sum | cut -d' ' -f1)
 if [ -n "${FORCE:-}" ] || [ ! -f wasm/syntax_bg.wasm ] || [ "$(cat wasm/.inputs 2>/dev/null)" != "$inputs" ]; then
   need() { command -v "$1" >/dev/null || { echo "build.sh: $1 not found ($2)" >&2; exit 1; }; }
   need cargo "install Rust >= 1.92"
@@ -30,9 +30,13 @@ if [ -n "${FORCE:-}" ] || [ ! -f wasm/syntax_bg.wasm ] || [ "$(cat wasm/.inputs 
     --enable-reference-types --enable-multivalue -Oz wasm/syntax_bg.wasm -o wasm/syntax_bg.opt.wasm
   mv wasm/syntax_bg.opt.wasm wasm/syntax_bg.wasm
   rm -f wasm/syntax_bg.wasm.d.ts
+  # The licenses of typst-syntax and the crates linked with it, shipped with the wasm.
+  node ../engine-wasm/scripts/notices.mjs wasm/THIRD-PARTY-NOTICES.txt . @typstream/syntax \
+    "syntax_bg.wasm is typst-syntax 0.15.1 (https://github.com/typst/typst, Apache-2.0)"
   echo "$inputs" > wasm/.inputs
 fi
 
 [ -n "${WASM_ONLY:-}" ] && exit 0
 tsup
 cp wasm/syntax_bg.wasm dist/syntax_bg.wasm
+cp wasm/THIRD-PARTY-NOTICES.txt dist/THIRD-PARTY-NOTICES.txt

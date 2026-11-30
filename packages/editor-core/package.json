@@ -2,8 +2,19 @@
   "name": "@typstream/editor-core",
   "version": "0.0.0",
   "description": "A visual editor for Typst on its own pages: caret, selection and commands over the engine's layout, every change a minimal edit of the source.",
-  "license": "UNLICENSED",
-  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ikramhasan/typstream.git",
+    "directory": "packages/editor-core"
+  },
+  "homepage": "https://typstream.vercel.app/docs/reference/editor-core",
+  "bugs": "https://github.com/ikramhasan/typstream/issues",
+  "keywords": [
+    "typst",
+    "editor",
+    "wysiwyg"
+  ],
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -15,6 +26,10 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "build": "tsup",
     "test": "vitest run --project node",

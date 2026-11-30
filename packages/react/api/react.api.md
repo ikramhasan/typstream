@@ -59,9 +59,6 @@ export type IslandComponents = Readonly<Record<string, IslandComponent>>;
 
 export { IslandProps }
 
-// @internal
-export const releaseEngine: () => void;
-
 // @beta
 export const PRELOAD_HOLD_MS = 60000;
 
@@ -75,6 +72,9 @@ export interface PreloadTypstreamOptions extends PreloadOptions {
     holdMs?: number;
     level?: "engine" | "fetch";
 }
+
+// @internal
+export const releaseEngine: () => void;
 
 export { RenderedEvent }
 
