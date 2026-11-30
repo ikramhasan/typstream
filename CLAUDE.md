@@ -75,7 +75,9 @@ tools/repo        Repo tooling: package layer table (layers.mjs), layering check
 corpus/           @typstream/corpus (private): shared test documents (edu/, adversarial/, llm/, islands/), meta.json, stream replay.
 apps/playground   Dev playground (Vite + React): replay streams, inspect healing and the engine's raw output, record corpus cases.
 examples/         node-validate (@typstream/node fix loop), nextjs-ai-sdk (useChat → <Typstream>, Next.js App Router),
-                  strict-csp (both targets under a strict Content-Security-Policy, checked in three browsers).
+                  strict-csp (both targets under a strict Content-Security-Policy, checked in three browsers),
+                  vite-react and vanilla (a worksheet streamed with typstream's <Typstream> and with mountTypstream in
+                  Vite production builds, both targets and a PDF download, checked in three browsers).
 spikes/phase0     Throwaway Phase 0 experiments: browser harness (harness/) and custom Typst wasm engine (custom-engine/).
                   Port code out of here into packages/; don't import from spikes.
 spikes/docx       #118's DOCX research (Python): the same document as Typst and DOCX under the Word-compatible profile,
@@ -105,7 +107,7 @@ pnpm build             # turbo: all packages
 pnpm test              # turbo: all packages
 pnpm check-types
 pnpm check             # Biome lint + format check (pnpm fix to apply)
-pnpm check:layers      # package layering (dependency-cruiser) + package.json deps + changesets fixed group
+pnpm check:layers      # package layering (dependency-cruiser) + package.json deps + changesets fixed group + publish fields
 pnpm check:api         # public API must match packages/*/api/*.api.md; pnpm api:update to accept a change
 pnpm check:api-docs    # every @public/@beta export and member has TSDoc, and each export is on its website reference page
 pnpm check:packages    # publint + @arethetypeswrong/cli on the built packages
@@ -126,12 +128,12 @@ In `packages/engine-wasm` (Rust build, ~3 min cold):
 In `packages/engine`:
 - `pnpm test`: the `node` vitest project (client against a fake worker; server and protocol conformance against engine-wasm in-process). Needs engine-wasm's `dist/`.
 - `pnpm test:browser`: the `browser` project, the real worker in Chromium, Firefox and WebKit (vitest browser mode, Playwright). `BROWSERS=chromium` runs one.
-- `pnpm size`: main thread ≤ 10.0 KB, worker JS ≤ 40 KB, `@typstream/engine/websocket` and `@typstream/engine/images` ≤ 1.5 KB gzipped each, the DOCX writer the worker `import()`s ≤ 14.1 KB.
+- `pnpm size`: main thread ≤ 10.2 KB, worker JS ≤ 40 KB, `@typstream/engine/websocket` and `@typstream/engine/images` ≤ 1.5 KB gzipped each, `@typstream/engine/prefetch` ≤ 3 KB, the DOCX writer the worker `import()`s ≤ 14.4 KB.
 - Every compile follows the layout profile (#129): the server puts `LAYOUT_PROFILE` (`src/server/profile.ts`) before
   every compile's and export's preamble (constant 1.3em pitch, ragged right, no hyphenation, unbreakable table rows),
   so a DOCX can match the pages; heal's `layout-profile` lint removes what would beat it. In HTML compiles it changes
   nothing itself, but html-compat reads the styles it sets, so the HTML target is laid out as the pages are.
-- Four API reports: `api/engine.api.md` (main entry), `api/engine-server.api.md` (`@typstream/engine/server`), `api/engine-websocket.api.md` (`@typstream/engine/websocket`, `fromWebSocket`, the transport to a remote engine) and `api/engine-images.api.md` (`@typstream/engine/images`, `fetchImages`).
+- Five API reports: `api/engine.api.md` (main entry), `api/engine-server.api.md` (`@typstream/engine/server`), `api/engine-websocket.api.md` (`@typstream/engine/websocket`, `fromWebSocket`, the transport to a remote engine), `api/engine-images.api.md` (`@typstream/engine/images`, `fetchImages`) and `api/engine-prefetch.api.md` (`@typstream/engine/prefetch`, `prefetchEngine`, the default worker's files downloaded without starting it).
 
 In `packages/html-compat`:
 - Edit `typst/html-compat.typ` / `css/html-compat.css`, then `pnpm embed` to regenerate `src/assets.generated.ts` (a test checks it).
@@ -188,7 +190,7 @@ In `packages/dom`:
 
 In `packages/react`:
 - `pnpm test`: Node tests (provider merging, the shared engine's lifetime). `pnpm test:browser`: `<Typstream>` with React Testing Library against the real engine worker in Chromium, Firefox and WebKit (StrictMode, lazy opening, worker cleanup). `BROWSERS=chromium` runs one. Needs engine-wasm's `dist/`.
-- `pnpm size`: ≤ 35.3 KB gzipped including `@typstream/dom` (React and the engine external).
+- `pnpm size`: ≤ 35.6 KB gzipped including `@typstream/dom` (React and the engine external).
 - Its bundle starts with `"use client"` (tsup banner), as does `typstream`'s, for Next.js's App Router.
 
 In `packages/syntax`: `pnpm build` runs `build.sh` (the crate to `wasm/`, skipped when `wasm/.inputs` matches, then
@@ -222,6 +224,11 @@ sent as UI message streams, read back by `readUIMessageStream`, `DefaultChatTran
 and a failed stream (a text part stays `"streaming"` then; only the chat's status changes), and the edit session over
 recorded documents and the recorded edit answers in `corpus/edits`. `pnpm size`: ≤ 4.5 KB gzipped (heal and core
 external). Change the edit prompt's rules (`editPromptRules`) only with a new measured `record-edits.mjs` run.
+
+In `examples/vite-react` and `examples/vanilla`: `pnpm test` (`smoke.mjs`) builds the app, serves it with `vite preview`
+and replays a worksheet as HTML and as pages, then downloads its PDF, failing on any console error, in Chromium,
+Firefox and WebKit (`BROWSERS=` picks some). Build the packages first (`pnpm turbo run build
+--filter=@typstream/example-vite-react^...`). CI runs both, with strict-csp, in each browser's `Engine (<browser>)` job.
 
 In `examples/strict-csp`: `pnpm test` builds the pages (a worksheet in both targets, and a mind map island in both), serves them with the policy in `csp.mjs` and fails on any CSP violation or console error in Chromium, Firefox and WebKit (`BROWSERS=` picks some). Build the packages first (`pnpm turbo run build --filter=@typstream/example-strict-csp^...`). CI runs it in each browser's `Engine (<browser>)` job. Hostile documents go in `corpus/adversarial/hostile-*.typ` (category `hostile-…`); the engine's and the browser suites' `security.test.ts` run them all.
 
@@ -274,6 +281,19 @@ CI (`.github/workflows/ci.yml`) runs the same commands on every PR, building the
 
 Deploys (`.github/workflows/deploy.yml`): the website (`apps/website`, https://typstream.vercel.app) and `examples/nextjs-ai-sdk` (https://typstream-ai-sdk.vercel.app) are two Vercel projects in the `ikramhasans-projects` team, not connected to the repository (each app's `vercel.json` also turns Git deployments off): every PR gets previews of both (a comment lists them; the website's preview links to that PR's example), and pushes to `main` deploy production. Both are built on the runner and uploaded prebuilt (`.github/actions/vercel-deploy`: `vercel pull`, `vercel build`, `vercel deploy --prebuilt`), since Vercel's build machines can't build engine-wasm. Needs the `VERCEL_TOKEN` secret; fork PRs get no previews. Project settings (root directory, Node, the website's production `SITE_URL`) live in Vercel: `vercel project inspect <name> --scope ikramhasans-projects`; add variables with `vercel env add … --no-sensitive` (sensitive ones pull as `[SENSITIVE]` and break the build).
 
+Releases (`.github/workflows/release.yml`, PLAN §10.4 "As built (#4)"): changesets/action v2 (the one for
+@changesets/cli 3; v1 can't read its output) on every push to `main` opens the "chore: version packages" PR from
+pending changesets; merging it builds and packs the packages, publishes the new versions to npm through trusted
+publishing (OIDC, no token; only the publish job has `id-token: write`), tags them, makes a GitHub release per
+package, and fails if a version came out without provenance. Never merge that PR or publish without the maintainer's
+go-ahead. Every package is published: `check:layers` requires MIT, no `private`, `publishConfig { access: public,
+provenance: true }`, `repository.directory`, a README and a copy of the root `LICENSE`. Code a package bundles from
+elsewhere ships its notices: engine-wasm's build writes `dist/THIRD-PARTY-NOTICES.txt` (`scripts/notices.mjs`, from
+`cargo metadata`; a crate with no license file and a license other than MIT, 0BSD or Apache-2.0 fails the build until
+`licenses/` has its text), and mermaid's and mindmap's `THIRD-PARTY-NOTICES.txt` and universe's `NOTICE` are checked by
+their tests. The website's `pnpm test` also runs `scripts/check-compat.mjs`: the compatibility page must state the
+versions and size budgets the repo enforces, so a budget change updates that page too.
+
 Adding a package: copy `packages/core` and rename. Its `tsconfig.json`, `tsup.config.ts` and `api-extractor.json` only extend the shared configs (`tsconfig.base.json`, `tools/repo/`), and `@typstream/*` resolves to `packages/*/src` through a wildcard path. Then add its row to `tools/repo/layers.mjs`, and add it to the `fixed` group in `.changeset/config.json` if the row says `fixed`. Delete the copied `api/core.api.md` but keep `api/` (api-extractor won't create it), then `pnpm api:update` writes the new package's report.
 
 In `tools/browser-suites` (PLAN.md §11.4, #19; details in its README):
@@ -293,7 +313,8 @@ In `tools/browser-suites` (PLAN.md §11.4, #19; details in its README):
 
 In `apps/website` (PLAN.md §10.5, #32, #33):
 - `pnpm --filter @typstream/website dev` (http://localhost:3000), `build`, `test` (scripts/check-docs.mjs: titles,
-  descriptions, `meta.json` navigation, and every `/docs/…` link and `#anchor`), `check-types`. Needs the packages built
+  descriptions, `meta.json` navigation, and every `/docs/…` link and `#anchor`; scripts/check-compat.mjs: the
+  compatibility page against the repo's versions and size budgets), `check-types`. Needs the packages built
   (turbo's `^build`) and engine-wasm's `dist/` for the live examples.
 - Pages are `content/docs/**/*.mdx`, listed in each folder's `meta.json`. `title` and `description` are required: the
   description is the page's summary in llms.txt. Write Typst fences as ```typst (Shiki has no `typ` alias).

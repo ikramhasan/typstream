@@ -1,9 +1,22 @@
 {
   "name": "@typstream/engine",
-  "version": "0.0.0",
+  "version": "0.1.1",
   "description": "Compiles streamed Typst in a worker: heals on the main thread, schedules compiles, and recovers from runaway documents.",
-  "license": "UNLICENSED",
-  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ikramhasan/typstream.git",
+    "directory": "packages/engine"
+  },
+  "homepage": "https://typstream.vercel.app/docs/reference/engine",
+  "bugs": "https://github.com/ikramhasan/typstream/issues",
+  "keywords": [
+    "typst",
+    "streaming",
+    "llm",
+    "wasm",
+    "web-worker"
+  ],
   "type": "module",
   "sideEffects": [
     "./dist/worker.js"
@@ -25,18 +38,26 @@
       "types": "./dist/images.d.ts",
       "default": "./dist/images.js"
     },
+    "./prefetch": {
+      "types": "./dist/prefetch.d.ts",
+      "default": "./dist/prefetch.js"
+    },
     "./worker": "./dist/worker.js"
   },
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "build": "tsup",
     "test": "vitest run --project node",
     "size": "node scripts/size.mjs",
     "check-types": "tsc -p tsconfig.json",
-    "check:api": "api-extractor run && api-extractor run -c api-extractor.server.json && api-extractor run -c api-extractor.websocket.json && api-extractor run -c api-extractor.images.json",
-    "api:update": "api-extractor run --local && api-extractor run --local -c api-extractor.server.json && api-extractor run --local -c api-extractor.websocket.json && api-extractor run --local -c api-extractor.images.json",
+    "check:api": "api-extractor run && api-extractor run -c api-extractor.server.json && api-extractor run -c api-extractor.websocket.json && api-extractor run -c api-extractor.images.json && api-extractor run -c api-extractor.prefetch.json",
+    "api:update": "api-extractor run --local && api-extractor run --local -c api-extractor.server.json && api-extractor run --local -c api-extractor.websocket.json && api-extractor run --local -c api-extractor.images.json && api-extractor run --local -c api-extractor.prefetch.json",
     "check:package": "publint --strict --pack npm && attw --pack . --profile esm-only",
     "test:browser": "vitest run --project browser"
   },

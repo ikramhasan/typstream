@@ -1,7 +1,7 @@
 {
   "name": "@typstream/playground",
-  "version": "0.0.0",
-  "description": "Dev playground: replay streams, inspect healing, record corpus cases, and try the editor (PLAN.md §10.5).",
+  "version": "0.0.2",
+  "description": "Dev playground: replay streams, inspect healing, record corpus cases, and try the editor (PLAN.md \u00a710.5).",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",

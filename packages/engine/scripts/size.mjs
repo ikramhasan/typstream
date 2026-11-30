@@ -7,6 +7,10 @@
 //   compile on a server (core's wire format included), not in the first budget.
 // - `@typstream/engine/images`: `fetchImages`, what an app adds to show images
 //   from the web, not in the first budget either.
+// - `@typstream/engine/prefetch`: `prefetchEngine`, what an app adds to download
+//   the engine early. Most of it is engine-wasm's font list, which esbuild keeps
+//   whole (it can't drop `new URL(…, import.meta.url)`); `typstream` has it in its
+//   main bundle anyway, and `@typstream/react` imports this entry only when used.
 // - the DOCX writer (`@typstream/docx`, fflate included), which the worker
 //   loads with `import()` on the first DOCX export: a chunk of its own in an
 //   app's bundle, not in the worker's budget.
@@ -36,10 +40,9 @@ const measure = async (label, entry, budget, external) => {
 // (dependencies, duplicates) once for every package: 0.7 KB, when #29's limits had left it at 7.5.
 // 8.5 KB until documents found the images they name and asked `resolveImage` for them: 0.85 KB,
 // when Trusted Types (#70) had left it at 8.45. 9.5 KB until canvas pages' `pageFormat` and `setPageFormat()`
-// (#14, 44 bytes) came in after render islands (#28) had left it 4 bytes under. 9.6 KB until the editor's
-// positions (#36: `positions`, `setPositions()`, `artifactInput`, and mapping them back through healing, 0.15 KB).
-// 9.8 KB until #164's cold start (the wasm compiled once and posted to the workers, 0.16 KB) met them: 9.91 KB.
-const MAIN_THREAD = 10.0 * 1024;
+// (#14, 44 bytes) came in after render islands (#28) had left it 4 bytes under. 9.6 KB until `engine.preload()`
+// (its warm-up documents and sample, 0.37 KB) made it 9.97 KB; the rest is room for CI's Node 24 zlib.
+const MAIN_THREAD = 10.2 * 1024;
 
 const ok = [
   await measure("@typstream/engine (main thread)", "src/index.ts", MAIN_THREAD, ["@typstream/heal"]),
@@ -49,9 +52,11 @@ const ok = [
   // #118's last ink fixes raised blanks to their stroke, anchored lowered pictures to their line and made a cell's room
   // before a moved block breakable (14 bytes over); 13.4 KB until cells' margins moved into indents and neighbours'
   // margins, rows' heights and spacers before tables, for Apple's Pages (0.66 KB in CI's Node 24, whose zlib makes
-  // this 0.16 KB larger than Node 25's).
-  await measure("@typstream/docx (loaded on a DOCX export)", "../docx/src/index.ts", 14.1 * 1024, []),
+  // this 0.16 KB larger than Node 25's); 14.1 KB until blanks became natural-width spaces and empty lines got a line
+  // to type on, right to left after right-to-left text (0.27 KB: 14.33 KB in Node 26).
+  await measure("@typstream/docx (loaded on a DOCX export)", "../docx/src/index.ts", 14.4 * 1024, []),
   await measure("@typstream/engine/websocket", "src/websocket.ts", 1.5 * 1024, []),
   await measure("@typstream/engine/images", "src/images.ts", 1.5 * 1024, []),
+  await measure("@typstream/engine/prefetch", "src/prefetch.ts", 3 * 1024, []),
 ];
 process.exitCode = ok.every(Boolean) ? 0 : 1;

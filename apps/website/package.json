@@ -1,6 +1,6 @@
 {
   "name": "@typstream/website",
-  "version": "0.0.0",
+  "version": "0.0.2",
   "description": "typstream's website: landing page and documentation (Next.js + Fumadocs, PLAN.md §10.5), with llms.txt and a markdown version of every page.",
   "license": "UNLICENSED",
   "private": true,
@@ -10,7 +10,7 @@
     "dev": "node scripts/generate.mjs && next dev",
     "build": "node scripts/generate.mjs && next build",
     "start": "next start",
-    "test": "node scripts/check-docs.mjs",
+    "test": "node scripts/check-docs.mjs && node scripts/check-compat.mjs",
     "check-types": "node scripts/generate.mjs && fumadocs-mdx && next typegen && tsc --noEmit"
   },
   "dependencies": {
