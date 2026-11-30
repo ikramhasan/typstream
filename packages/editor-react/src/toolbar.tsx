@@ -41,9 +41,14 @@ const pending = new WeakMap<EditorView, string>();
  * one over a selection, else the fixed one. `false` when no toolbar has the item.
  */
 export const openPrompt = (view: EditorView, key: string): boolean => {
+  // Not the floating toolbar's at a caret: it is going (it shows over a selection only), and its field with it,
+  // though it may still be there for the frame it takes to follow the view.
+  const { selection } = view.state;
+  const floats = selection.anchor !== selection.head && !selection.node;
   const shown = (prompts.get(view) ?? []).filter((p) => {
     const b = p.button();
-    return p.key === key && !!b && getComputedStyle(b).visibility !== "hidden";
+    if (!b || p.key !== key || getComputedStyle(b).visibility === "hidden") return false;
+    return floats || !b.closest(".tse-floating");
   });
   const one = shown.find((p) => p.button()?.closest(".tse-floating")) ?? shown[0];
   if (!one) {
