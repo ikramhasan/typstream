@@ -1787,7 +1787,7 @@ describe("<TypstEditor>: Google Docs' toolbar", () => {
   });
 
   it("puts an image in the line at a caret in text, as a word processor does", async () => {
-    const { view } = await mount("Before the picture, after it.");
+    const { view } = await mount("Before the picture, after it.", [htmlCompat, edu], 820, { onFilesChange: () => {} });
     view.focus();
     act(() => view.select({ anchor: 19, head: 19 }));
     await tool("Insert image");
@@ -1799,6 +1799,15 @@ describe("<TypstEditor>: Google Docs' toolbar", () => {
     await userEvent.upload(input, new File([png], "dot.png", { type: "image/png" }));
     await waitFor(() => view.state.text.includes("#image("), 5000, "for the image");
     expect(view.state.text).toBe('Before the picture,#image("images/dot.png") after it.');
+  });
+
+  it("offers an upload only to an app that keeps the files it adds", async () => {
+    await mount("Intro.");
+    await frames();
+    expect(document.querySelector("[title^='Insert image']")).toBeNull();
+    const more = within(fixedBar()).queryByRole("button", { name: "More" });
+    if (more) await clickIn(fixedBar(), more);
+    expect(document.querySelector("[title^='Insert image']")).toBeNull();
   });
 
   it("inserts an image uploaded from the computer as a file of the document, and tells the app", async () => {

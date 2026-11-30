@@ -45,7 +45,7 @@ import { paneOf } from "./place";
 import { ensureEditorStyles } from "./styles";
 import { FixedToolbar, FloatingToolbar, openPrompt, Switches } from "./toolbar";
 import { FindBar, type FindState, matchesIn, printPdf, stepFontSize, type ToolbarActions, type Zoom } from "./tools";
-import { APPLE, Bounds } from "./ui";
+import { APPLE, Bounds, REPLACE_KEY } from "./ui";
 
 /** Props of {@link TypstEditor}. @beta */
 export interface TypstEditorProps {
@@ -70,8 +70,9 @@ export interface TypstEditorProps {
   files?: FileDelta;
   /**
    * Called when the editor adds files to the document (an image uploaded from the toolbar), with
-   * the files it added so far: the app keeps them with the source. Without it, images can still be
-   * uploaded, but only this editor has their files.
+   * the files it added so far: the app keeps them with the source (and gives them back as `files`).
+   * The toolbar offers uploads only with it: the source names the files, so without them the
+   * pictures would be gone outside this editor.
    */
   onFilesChange?: (added: FileDelta) => void;
   /** Resolves images the document names but has no file for (as `<Typstream>`'s). */
@@ -329,8 +330,8 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
       },
       handleKeyDown: (view, e) => {
         // Google Docs' keys for its tools: search, print, the paint format brush, the font size.
-        if (matchesShortcut("Mod-f", e, APPLE) || matchesShortcut("Mod-h", e, APPLE)) {
-          tools.current.find(matchesShortcut("Mod-h", e, APPLE));
+        if (matchesShortcut("Mod-f", e, APPLE) || matchesShortcut(REPLACE_KEY, e, APPLE)) {
+          tools.current.find(matchesShortcut(REPLACE_KEY, e, APPLE));
           return true;
         }
         if (matchesShortcut("Mod-p", e, APPLE)) {
@@ -580,6 +581,7 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
     [doc, files, insertImage],
   );
 
+  const keepsFiles = !!props.onFilesChange;
   const actions = useMemo<ToolbarActions>(
     () => ({
       find: openFind,
@@ -596,10 +598,11 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
         setPaint((p) => (p && !sticky ? null : { format: formatAt(view.state, view.schema), sticky }));
         view.focus();
       },
-      uploadImage,
+      // Only where the app keeps the files: the source names them, and without them the picture is gone elsewhere.
+      uploadImage: keepsFiles ? uploadImage : null,
       imageByUrl: resolveImage ? insertImage : null,
     }),
-    [openFind, print, printing, zoom, paint, view, uploadImage, insertImage, resolveImage],
+    [openFind, print, printing, zoom, paint, view, uploadImage, insertImage, resolveImage, keepsFiles],
   );
   tools.current = { find: openFind, print, painting: !!paint, dropPaint: () => setPaint(null) };
 

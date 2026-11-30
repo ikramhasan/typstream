@@ -79,6 +79,16 @@ describe("find and replace", () => {
     expect(run("Cats, cats‸", replaceAll("zebra", "dogs"))).toBeNull();
     expect(run("Cats, cats‸", replaceAll("cats", ""))).toBe(", ‸");
   });
+
+  it("replaces with nothing as Backspace deletes, the marks a match only partly covers kept whole", () => {
+    // `run` checks each result parses: a mark's delimiter deleted alone wouldn't.
+    expect(run("A *bold* word‸", replaceAll("bold word", ""))).not.toBeNull();
+    expect(run("A *bold* word‸", replaceAll("d w", ""))).not.toBeNull();
+    expect(run("A #strong[wor]d here‸", replaceAll("word", ""))).not.toBeNull();
+    expect(run("area in m#super[2] here‸", replaceAll("m2", ""))).not.toBeNull();
+    expect(run('See #link("https://a.b")[the si]te now‸', replaceAll("site", ""))).not.toBeNull();
+    expect(run("A *bold* word‸", replaceAll("bold word", ""))?.replace("‸", "")).not.toContain("word");
+  });
 });
 
 describe("paint format and clear formatting", () => {

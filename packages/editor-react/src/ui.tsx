@@ -27,6 +27,12 @@ export const keepFocus = (event: { preventDefault(): void }): void => event.prev
 export const APPLE =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
 
+/**
+ * Find and replace's key: Ctrl+H, but ⌘⇧H on Apple platforms, where ⌘H hides the browser (Google Docs'
+ * keys).
+ */
+export const REPLACE_KEY = APPLE ? "Mod-Shift-h" : "Mod-h";
+
 /** `Mod-Shift-x` as the platform writes it: `Ctrl+Shift+X`, or `⇧⌘X` on Apple's. */
 export const shortcutLabel = (shortcut: string | undefined): string | undefined => {
   if (!shortcut) return undefined;

@@ -3,7 +3,15 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "inputs": ["src/**", "rust/**", "Cargo.toml", "Cargo.lock", "build.sh", "tsup.config.ts"],
+      "inputs": [
+        "src/**",
+        "rust/**",
+        "Cargo.toml",
+        "Cargo.lock",
+        "build.sh",
+        "tsup.config.ts",
+        "../engine-wasm/scripts/notices.mjs"
+      ],
       "outputs": ["dist/**", "wasm/**"]
     },
     "test": { "dependsOn": ["build"] },

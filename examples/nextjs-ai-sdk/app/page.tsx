@@ -518,6 +518,8 @@ const Answer = ({ text: answered, streaming, target, answers, busy, onRetry }: A
   // Edited on its pages: the teacher's text, shown and exported in place of the answer's.
   const [editing, setEditing] = useState(false);
   const [edited, setEdited] = useState<string | null>(null);
+  // Images uploaded in the editor: the edited text names them, so the page view and its exports need them too.
+  const [files, setFiles] = useState<Record<string, Uint8Array | string | null>>({});
   const text = streaming ? answered : (edited ?? answered);
   // Compiles that failed while streaming. The last good render stays on screen, so a reader never
   // sees them; the smoke test checks there were none.
@@ -545,6 +547,8 @@ const Answer = ({ text: answered, streaming, target, answers, busy, onRetry }: A
             <TypstEditor
               source={text}
               onChange={setEdited}
+              files={files}
+              onFilesChange={setFiles}
               plugins={EDITOR_PLUGINS}
               resolveImage={IMAGES}
               inputs={answers ? ANSWERS : undefined}
@@ -574,6 +578,7 @@ const Answer = ({ text: answered, streaming, target, answers, busy, onRetry }: A
                 isStreaming={streaming}
                 target={target}
                 plugins={PLUGINS}
+                files={files}
                 // A mind map is interactive in the HTML target (pan, zoom, open and close branches): React Flow,
                 // loaded the first time an answer has one. Pages show its drawing.
                 islands={mindmapIslands}

@@ -12,7 +12,7 @@ runs:
       with:
         path: packages/syntax/wasm
         # The inputs build.sh hashes into wasm/.inputs.
-        key: syntax-wasm-${{ runner.os }}-${{ hashFiles('packages/syntax/Cargo.lock', 'packages/syntax/Cargo.toml', 'packages/syntax/rust/**', 'packages/syntax/build.sh') }}
+        key: syntax-wasm-${{ runner.os }}-${{ hashFiles('packages/syntax/Cargo.lock', 'packages/syntax/Cargo.toml', 'packages/syntax/rust/**', 'packages/syntax/build.sh', 'packages/engine-wasm/scripts/notices.mjs') }}
 
     # Typst 0.15.1 needs Rust ≥ 1.92 (CLAUDE.md).
     - if: steps.wasm.outputs.cache-hit != 'true'

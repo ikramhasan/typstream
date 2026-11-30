@@ -5,7 +5,16 @@
 import { diffEdit } from "@typstream/core";
 import type { SyntaxNode } from "@typstream/syntax";
 import { blockType, setBlockType } from "./blocks";
-import { blocksAround, canType, chain, DEFAULT_SCHEMA, type EditorSchema, insertText, unitsFor } from "./commands";
+import {
+  blocksAround,
+  canType,
+  chain,
+  DEFAULT_SCHEMA,
+  deleteSelection,
+  type EditorSchema,
+  insertText,
+  unitsFor,
+} from "./commands";
 import { type Mark, markValue, setMark } from "./marks";
 import { type EditorState, mapThrough, type Selection, type Transaction } from "./state";
 import { callArgs, calleeName, pathAt } from "./tree";
@@ -214,11 +223,8 @@ export const replaceMatch =
   (state: EditorState, schema: EditorSchema = DEFAULT_SCHEMA): Transaction | null => {
     if (match.to > state.text.length) return null;
     const selected = state.select({ anchor: match.from, head: match.to });
-    if (replacement === "") {
-      const edit = { from: match.from, to: match.to, insert: "" };
-      return { edits: [edit], selection: { anchor: match.from, head: match.from } };
-    }
-    const tr = insertText(replacement)(selected, schema);
+    // Nothing: deleted as Backspace deletes the selection, so marks the match only partly covers keep their delimiters.
+    const tr = replacement === "" ? deleteSelection(selected, schema) : insertText(replacement)(selected, schema);
     return tr ? chain(state, selected, tr) : null;
   };
 

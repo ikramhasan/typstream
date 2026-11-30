@@ -92,6 +92,8 @@ jobs:
       - uses: ./.github/actions/pnpm
         with: { node: "${{ env.NODE }}" }
       - uses: ./.github/actions/engine-wasm
+      # @typstream/syntax's wasm (typst-syntax), which its build only bundles: Rust on a cache miss.
+      - uses: ./.github/actions/syntax
 
       # Everything published, then what publint and attw say about the packed packages (CI's check:packages).
       - run: pnpm turbo run build --filter="./packages/*"

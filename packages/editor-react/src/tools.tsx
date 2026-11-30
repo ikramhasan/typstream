@@ -17,7 +17,7 @@ import {
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useViewFrame } from "./hooks";
 import { paneOf } from "./place";
-import { Button, Caret, keepFocus, Layer, type MenuEntry, MenuList, Popover, usePopup } from "./ui";
+import { Button, Caret, keepFocus, Layer, type MenuEntry, MenuList, Popover, REPLACE_KEY, usePopup } from "./ui";
 
 /** How the pages are scaled: a factor, or to the editor's width. @beta */
 export type Zoom = number | "fit";
@@ -647,7 +647,7 @@ export const FindBar = ({
           <Button
             label="Replace"
             icon="replace"
-            shortcut="Mod-h"
+            shortcut={REPLACE_KEY}
             active={replace}
             onClick={() => setReplace(!replace)}
           />

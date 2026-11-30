@@ -25,7 +25,7 @@ import { useViewFrame } from "./hooks";
 import { InsertMenu } from "./insert";
 import { type Box, componentBarBox, overlaps, paneOf } from "./place";
 import { FontSize, ImageMenu, laidOutText, PaintButton, type ToolbarActions, ZoomMenu } from "./tools";
-import { Button, ColorMenu, Held, Layer, Menu, Popover, Separator, usePopup } from "./ui";
+import { Button, ColorMenu, Held, Layer, Menu, Popover, REPLACE_KEY, Separator, usePopup } from "./ui";
 
 /** A view's prompt buttons by their item's key, in the order they were mounted: what opens their fields. */
 const prompts = new WeakMap<EditorView, { key: string; button: () => HTMLElement | null; open: () => void }[]>();
@@ -535,7 +535,7 @@ const groupsOf = (view: EditorView, actions: ToolbarActions): { key: string; con
           <Button
             label="Search the document"
             icon="search"
-            shortcut={["Mod-f", "Mod-h"]}
+            shortcut={["Mod-f", REPLACE_KEY]}
             onClick={() => actions.find(false)}
           />
           <Button
