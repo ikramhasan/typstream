@@ -548,7 +548,8 @@ const Answer = ({ text: answered, streaming, target, answers, busy, onRetry }: A
               source={text}
               onChange={setEdited}
               files={files}
-              onFilesChange={setFiles}
+              // What this editor added since it opened: merged, so a second session keeps the first one's uploads.
+              onFilesChange={(added) => setFiles((before) => ({ ...before, ...added }))}
               plugins={EDITOR_PLUGINS}
               resolveImage={IMAGES}
               inputs={answers ? ANSWERS : undefined}
