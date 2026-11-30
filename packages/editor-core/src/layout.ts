@@ -6,7 +6,7 @@
 import type { PagedArtifact, PageElement, PagePositions } from "@typstream/core";
 
 /** Floats per glyph in `PagePositions.glyphs`. */
-const STRIDE = 8;
+const STRIDE = 10;
 /** Glyph flag: its range is exactly the characters it shows (text, not a whole node such as a space). @internal */
 export const EXACT = 1;
 /** Glyph flag: math. @internal */
@@ -37,6 +37,10 @@ export interface Glyph {
   to: number;
   /** 1: its range is exactly the characters drawn (text, not a whole node such as a space); 2: math; 4: right to left. */
   flags: number;
+  /** Its font's size, in points. */
+  size: number;
+  /** Its font's family (`Libertinus Serif`), `""` where the engine didn't say. */
+  font: string;
   /** Index of its line in {@link Layout.lines}. */
   line: number;
 }
@@ -105,6 +109,8 @@ const decode = (positions: PagePositions, page: number, out: Glyph[]) => {
       from: f[i + 5] as number,
       to: f[i + 6] as number,
       flags: f[i + 7] as number,
+      size: f[i + 8] as number,
+      font: positions.fonts?.[f[i + 9] as number] ?? "",
       line: -1,
     });
   }

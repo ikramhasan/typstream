@@ -2,7 +2,6 @@
 // popovers positioned against what opened them (fixed, in a layer on `document.body`, so the
 // pages' stacking and scrolling don't clip them).
 
-import { ChevronDown } from "lucide-react";
 import {
   type CSSProperties,
   createContext,
@@ -57,6 +56,10 @@ export interface ButtonProps {
   /** What it opens (default a menu). */
   popup?: "menu" | "listbox" | "dialog";
   buttonRef?: RefObject<HTMLButtonElement | null>;
+  /** Its accessible name, where its text isn't one (a dropdown's, whose text is its value). */
+  name?: string;
+  /** Read after its name (a dropdown's value: `Heading 2`). */
+  description?: string;
 }
 
 /** A ghost button with a tooltip that says what it does and its shortcut. */
@@ -73,6 +76,8 @@ export const Button = ({
   expanded,
   popup = "menu",
   buttonRef,
+  name,
+  description,
 }: ButtonProps) => {
   const keys = [shortcut ?? []].flat().map(shortcutLabel).join(", ");
   return (
@@ -81,7 +86,8 @@ export const Button = ({
       type="button"
       className={className ? `tse-button ${className}` : "tse-button"}
       title={keys ? `${label} (${keys})` : label}
-      aria-label={children ? undefined : label}
+      aria-label={name ?? (children ? undefined : label)}
+      aria-description={description}
       aria-pressed={active === undefined || expanded !== undefined ? undefined : active}
       aria-haspopup={expanded === undefined ? undefined : popup}
       aria-expanded={expanded}
@@ -136,6 +142,12 @@ export interface PopoverProps {
 export const Held = createContext<(() => () => void) | null>(null);
 
 /**
+ * The popovers open inside a popover (a colour menu in the toolbar's overflow): a press in one of
+ * them isn't outside it, and Escape closes the innermost only.
+ */
+const Nested = createContext<Set<RefObject<HTMLElement | null>> | null>(null);
+
+/**
  * A button's popup (a menu, a field): whether it is open, and the focus, which goes back where it
  * was when the popup closes (to the document after a click, which leaves the focus there; to the
  * button from the keyboard), so the selection is as it was.
@@ -165,7 +177,7 @@ export const Popover = ({
   anchor,
   onClose,
   onEscape = onClose,
-  children,
+  children: content,
   className,
   prefer,
   ignore,
@@ -179,7 +191,15 @@ export const Popover = ({
   escaped.current = onEscape;
   const hold = useContext(Held);
   const bounds = useContext(Bounds);
+  const parent = useContext(Nested);
+  const [children] = useState(() => new Set<RefObject<HTMLElement | null>>());
   useLayoutEffect(() => hold?.(), [hold]);
+  useLayoutEffect(() => {
+    parent?.add(ref);
+    return () => {
+      parent?.delete(ref);
+    };
+  }, [parent]);
   // Unplaced until measured, but focusable (a hidden element isn't, and its fields autofocus).
   const [style, setStyle] = useState<CSSProperties>({ opacity: 0, top: 0, left: 0 });
   const placed = useRef("");
@@ -199,14 +219,22 @@ export const Popover = ({
   }, [anchor, prefer, bounds]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: every render when it follows its anchor
   useLayoutEffect(place, follow ? undefined : [place]);
+  // Once more on the next frame: a popover opened in another (a field in the ⋮ menu) is placed before
+  // the one around it is, against where its anchor was then.
   useEffect(() => {
+    const frame = requestAnimationFrame(place);
+    return () => cancelAnimationFrame(frame);
+  }, [place]);
+  useEffect(() => {
+    const inside = (t: Node) => ref.current?.contains(t) || [...children].some((c) => c.current?.contains(t));
     const down = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (ref.current?.contains(t) || ignore?.current?.contains(t)) return;
+      if (inside(t) || ignore?.current?.contains(t)) return;
       onClose();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      // A popover open in this one takes it.
+      if (e.key !== "Escape" || children.size > 0) return;
       // The popover's alone: not the document's (it would drop the selection), nor a dialog's around the editor.
       e.stopPropagation();
       e.preventDefault();
@@ -222,7 +250,7 @@ export const Popover = ({
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [onClose, ignore, place]);
+  }, [onClose, ignore, place, children]);
   return (
     <Layer>
       <div
@@ -231,7 +259,7 @@ export const Popover = ({
         style={style}
         {...(role === "presentation" ? { role } : { role: "dialog", "aria-label": label })}
       >
-        {children}
+        <Nested.Provider value={children}>{content}</Nested.Provider>
       </div>
     </Layer>
   );
@@ -257,6 +285,8 @@ export interface MenuEntry {
   group?: string;
   /** A bigger icon in a box, as Plate's insert menu shows them. */
   large?: boolean;
+  /** Its label at a size (em) and weight of its own: a text style shown in its style. */
+  labelStyle?: { size?: number; bold?: boolean };
   onSelect: () => void;
 }
 
@@ -302,7 +332,13 @@ export const MenuList = ({
                 ) : (
                   <Icon name={e.icon} />
                 ))}
-              <span>
+              <span
+                style={
+                  e.labelStyle
+                    ? { fontSize: `${e.labelStyle.size ?? 1}em`, fontWeight: e.labelStyle.bold ? 600 : undefined }
+                    : undefined
+                }
+              >
                 {e.label}
                 {e.description && <small>{e.description}</small>}
               </span>
@@ -324,10 +360,13 @@ export const MenuList = ({
 const MenuKeys = ({
   onClose,
   columns = 1,
+  lead = 0,
   children,
 }: {
   onClose: () => void;
   columns?: number;
+  /** Buttons before the grid (a colour menu's Reset), a row of their own. */
+  lead?: number;
   children: ReactNode;
 }) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -344,8 +383,9 @@ const MenuKeys = ({
     if (e.key === "Tab") onClose();
     else if (e.key === "Home") to = 0;
     else if (e.key === "End") to = n - 1;
-    else if (e.key === "ArrowDown") to = columns > 1 ? at + columns : (at + 1) % n;
-    else if (e.key === "ArrowUp") to = columns > 1 ? at - columns : (at + n - 1) % n;
+    else if (e.key === "ArrowDown") to = columns > 1 ? (at < lead ? lead : at + columns) : (at + 1) % n;
+    else if (e.key === "ArrowUp")
+      to = columns > 1 ? (at < lead + columns ? Math.min(at, lead - 1) : at - columns) : (at + n - 1) % n;
     else if (e.key === "ArrowRight" && columns > 1) to = (at + 1) % n;
     else if (e.key === "ArrowLeft" && columns > 1) to = (at + n - 1) % n;
     else if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -380,6 +420,7 @@ export const Menu = ({
   disabled,
   wide,
   shortcut,
+  className,
 }: {
   label: string;
   icon?: string;
@@ -389,6 +430,8 @@ export const Menu = ({
   wide?: boolean;
   /** For its tooltip: its entries' shortcuts. */
   shortcut?: string | readonly string[];
+  /** Its button's class (`tse-dropdown`: a word processor's box with the value and a caret). */
+  className?: string;
 }) => {
   const { open, button, close, toggle, anchor } = usePopup();
   return (
@@ -401,9 +444,12 @@ export const Menu = ({
         expanded={open}
         disabled={disabled}
         onClick={toggle}
+        className={className}
+        name={text ? label : undefined}
+        description={text}
       >
-        {text && <span>{text}</span>}
-        <ChevronDown className="tse-chevron" aria-hidden="true" />
+        {text && <span className="tse-dropdown-text">{text}</span>}
+        <Caret />
       </Button>
       {open && (
         <Popover
@@ -431,8 +477,15 @@ export const Menu = ({
   );
 };
 
-/** The swatches in a row (the grid's columns in the CSS). */
-const SWATCH_COLUMNS = 5;
+/** A dropdown's caret: a small filled triangle, as word processors draw it. */
+export const Caret = () => (
+  <svg className="tse-chevron" viewBox="0 0 10 10" aria-hidden="true">
+    <path d="M1.5 3.5h7L5 7.5z" fill="currentColor" />
+  </svg>
+);
+
+/** The swatches in a row: ten for a full palette, else five (the grid's columns in the CSS). */
+const columnsFor = (count: number) => (count > 20 ? 10 : 5);
 
 /** A button opening colour swatches; `none` takes the colour off. */
 export const ColorMenu = ({
@@ -451,23 +504,56 @@ export const ColorMenu = ({
   disabled?: boolean;
 }) => {
   const { open, button, close, toggle, anchor } = usePopup();
+  const none = options.find((o) => o.value === null);
+  const colours = options.filter((o) => o.value !== null);
+  const columns = columnsFor(colours.length);
+  const pick = (v: string | null) => {
+    close();
+    onSelect(v);
+  };
   return (
     <>
-      <Button label={label} buttonRef={button} expanded={open} popup="listbox" disabled={disabled} onClick={toggle}>
+      <Button
+        label={label}
+        name={label}
+        buttonRef={button}
+        expanded={open}
+        popup="listbox"
+        disabled={disabled}
+        onClick={toggle}
+      >
         <span className="tse-icon-stack">
           <Icon name={icon} />
           <span
             className="tse-swatch-dot"
-            style={{ background: value ?? "transparent", outline: value ? undefined : "1px solid currentColor" }}
+            style={{ background: value ?? "currentColor", opacity: value ? undefined : 0.85 }}
           />
         </span>
-        <ChevronDown className="tse-chevron" aria-hidden="true" />
       </Button>
       {open && (
         <Popover anchor={anchor} onClose={close} ignore={button} role="presentation">
-          <MenuKeys onClose={close} columns={SWATCH_COLUMNS}>
-            <div className="tse-swatches" role="listbox" aria-label={label}>
-              {options.map((o) => (
+          <MenuKeys onClose={close} columns={columns} lead={none ? 1 : 0}>
+            {none && (
+              <button
+                type="button"
+                tabIndex={-1}
+                className="tse-menu-item tse-swatch-reset"
+                aria-label={`${none.label} (${label})`}
+                data-active={value === null ? "" : undefined}
+                onMouseDown={keepFocus}
+                onClick={() => pick(null)}
+              >
+                <span className="tse-swatch tse-swatch-none" aria-hidden="true" />
+                <span>{none.label}</span>
+              </button>
+            )}
+            <div
+              className="tse-swatches"
+              role="listbox"
+              aria-label={label}
+              style={{ gridTemplateColumns: `repeat(${columns}, 20px)` }}
+            >
+              {colours.map((o) => (
                 <button
                   key={o.label}
                   type="button"
@@ -476,17 +562,12 @@ export const ColorMenu = ({
                   aria-selected={o.value === value}
                   title={o.label}
                   aria-label={o.label}
-                  className={o.value === null ? "tse-swatch tse-swatch-none" : "tse-swatch"}
-                  data-active={o.value === value ? "" : undefined}
+                  className="tse-swatch"
+                  data-active={o.value?.toLowerCase() === value?.toLowerCase() ? "" : undefined}
                   style={o.swatch ? { background: o.swatch } : undefined}
                   onMouseDown={keepFocus}
-                  onClick={() => {
-                    close();
-                    onSelect(o.value);
-                  }}
-                >
-                  {o.value === null ? "×" : null}
-                </button>
+                  onClick={() => pick(o.value)}
+                />
               ))}
             </div>
           </MenuKeys>

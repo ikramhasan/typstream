@@ -112,6 +112,8 @@ export interface EditorView {
   readonly focused: boolean;
   /** Calls `listener` after every change of state, layout or focus. Returns the unsubscribe. */
   subscribe(listener: () => void): () => void;
+  /** Draws the overlays again: a plugin's decorations changed with something outside the state (a search). */
+  redraw(): void;
   /** The selection's rectangles in client coordinates (for a floating toolbar), one per line. */
   selectionRects(): DOMRect[];
   /** The component selected or holding the caret, innermost first. */
@@ -1793,6 +1795,7 @@ export const createEditor = (container: HTMLElement, options: EditorOptions): Ed
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    redraw: scheduleDraw,
     selectionRects() {
       if (!layout || state.selection.anchor === state.selection.head) return [];
       const range = toLayoutRange(state.from, state.to);

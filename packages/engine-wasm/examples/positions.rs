@@ -21,8 +21,8 @@ fn main() {
             let (from, to) = (g[5] as i64, g[6] as i64);
             let src = if from >= 0 { String::from_utf16_lossy(&units[from as usize..to as usize]) } else { String::new() };
             println!(
-                "glyph x {:.1} y {:.1} w {:.1} a {:.1} d {:.1} [{from},{to}) {:?} flags {}",
-                g[0], g[1], g[2], g[3], g[4], src, g[7]
+                "glyph x {:.1} y {:.1} w {:.1} a {:.1} d {:.1} [{from},{to}) {:?} flags {} size {:.1} font {:?}",
+                g[0], g[1], g[2], g[3], g[4], src, g[7], g[8], p.fonts.get(g[9] as usize)
             );
         }
         for e in &p.elements {

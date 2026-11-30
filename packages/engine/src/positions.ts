@@ -7,7 +7,7 @@
 import type { PagePositions } from "@typstream/core";
 
 /** Floats per glyph in `PagePositions.glyphs`. */
-const STRIDE = 8;
+const STRIDE = 10;
 
 /**
  * `positions` with every offset mapped by `map`, which returns -1 for one outside the client's text. What an
@@ -34,5 +34,5 @@ export const mapPositions = (positions: PagePositions, map: (at: number) => numb
     const node = own && ([map(own[0]), map(own[1])] as [number, number]);
     return [{ ...rest, from, to, ...(node && node[0] >= 0 && node[1] >= 0 && { node }) }];
   });
-  return { glyphs: bytes, elements };
+  return { ...positions, glyphs: bytes, elements };
 };

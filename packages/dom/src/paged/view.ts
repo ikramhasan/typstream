@@ -53,7 +53,8 @@ import { type Box, fillTextLayer, TEXT_LAYER_CSS } from "./text-layer";
 /** Options of {@link createPagedView}. @public */
 export interface PagedViewOptions {
   /**
-   * `fixed` (default): pages at their authored size, scaled down to fit the
+   * `fixed` (default): pages at their authored size (times the CSS variable
+   * `--typstream-zoom` on the container, default 1), scaled down to fit the
    * container. `fit-width`: the same pages scaled up or down to the container's
    * width, as a PDF viewer's "fit width" shows them. `reflow`: pages fill the
    * container's width with no space between them (use it with
@@ -294,7 +295,8 @@ export const createPagedView = (container: HTMLElement, options: PagedViewOption
   const size = (slot: Slot, page: PageUpdate) => {
     const style = slot.el.style;
     style.aspectRatio = `${page.width} / ${page.height}`;
-    style.width = layout === "fixed" ? `${page.width * PX_PER_PT}px` : "100%";
+    // `--typstream-zoom` scales fixed pages (an editor's zoom): the canvases repaint at their new size.
+    style.width = layout === "fixed" ? `calc(${page.width * PX_PER_PT}px * var(--typstream-zoom, 1))` : "100%";
   };
 
   // The batch being drawn, for onDraw.

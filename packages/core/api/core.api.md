@@ -646,6 +646,7 @@ export interface PagePoint {
 // @beta
 export interface PagePositions {
     elements: PageElement[];
+    fonts: string[];
     glyphs: Uint8Array;
 }
 

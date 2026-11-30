@@ -580,15 +580,18 @@ export interface PageElement {
  */
 export interface PagePositions {
   /**
-   * A glyph cluster per 8 little-endian 32-bit floats: `x` (its left edge),
+   * A glyph cluster per 10 little-endian 32-bit floats: `x` (its left edge),
    * baseline `y`, advance, ascent, descent (in points), `from` and `to` (the
    * UTF-16 range of the text the client sent that it shows, `-1` when it
-   * isn't from that text: a template's words, a numbering, the preamble) and
-   * flags: 1 when the range is exactly the characters drawn (text and math in
-   * markup) rather than a whole syntax node (a space, a quote, a string), 2
-   * for math, 4 for text shaped right to left.
+   * isn't from that text: a template's words, a numbering, the preamble),
+   * flags (1 when the range is exactly the characters drawn, text and math in
+   * markup, rather than a whole syntax node such as a space, a quote or a
+   * string; 2 for math; 4 for text shaped right to left), its font's size in
+   * points, and its font family's index in `fonts`.
    */
   glyphs: Uint8Array;
+  /** The font families the glyphs are set in, each once. */
+  fonts: string[];
   /** Elements the document made that start on the page, in the order they start. */
   elements: PageElement[];
 }

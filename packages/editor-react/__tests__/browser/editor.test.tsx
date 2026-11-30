@@ -5,7 +5,7 @@
 
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import type { TypstreamPlugin } from "@typstream/core";
-import { COLORS, type EditorView } from "@typstream/editor-core";
+import { type EditorView, PALETTE } from "@typstream/editor-core";
 import { edu } from "@typstream/edu";
 import { createEngine, type Engine, fromWorker } from "@typstream/engine";
 import { htmlCompat } from "@typstream/html-compat";
@@ -13,7 +13,7 @@ import { mindmap } from "@typstream/mindmap";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { TypstEditor } from "../../src/index";
+import { TypstEditor, type TypstEditorProps } from "../../src/index";
 
 const spawn = () =>
   fromWorker(() => new Worker(new URL("../../../engine/src/worker.ts", import.meta.url), { type: "module" }));
@@ -35,7 +35,12 @@ const waitFor = async (check: () => boolean, ms = 10_000, what = "") => {
 };
 
 /** Renders the editor and waits for its pages; returns its view and the last source it reported. */
-const mount = async (source: string, plugins: TypstreamPlugin[] = [htmlCompat, edu], width = 820) => {
+const mount = async (
+  source: string,
+  plugins: TypstreamPlugin[] = [htmlCompat, edu],
+  width = 820,
+  extra: Partial<TypstEditorProps> = {},
+) => {
   const engine = createEngine({ spawn: spawn() });
   engines.push(engine);
   window.scrollTo(0, 0);
@@ -52,6 +57,7 @@ const mount = async (source: string, plugins: TypstreamPlugin[] = [htmlCompat, e
           view = v;
         }}
         onChange={(s) => changes.push(s)}
+        {...extra}
       />
     </div>,
   );
@@ -97,6 +103,22 @@ const pointOf = (view: EditorView, offset: number) => {
 };
 
 const fixedBar = () => screen.getByRole("toolbar", { name: "Formatting" });
+
+/**
+ * A control of the fixed toolbar by its title (its label, then its keys), in the bar or, where it
+ * didn't fit, in the row its ⋮ menu opens (opened for it).
+ */
+const tool = async (title: string | RegExp): Promise<HTMLElement> => {
+  // The row as laid out for the toolbar's latest render: which groups it has room for.
+  await frames();
+  const match = typeof title === "string" ? new RegExp(`^${title}( \\(|$)`) : title;
+  const shown = within(fixedBar()).queryAllByTitle(match)[0];
+  if (shown) return shown;
+  const more = () => screen.queryByRole("toolbar", { name: "More formatting" });
+  if (!more()) await clickIn(fixedBar(), within(fixedBar()).getByRole("button", { name: "More" }));
+  await waitFor(() => !!more(), 5000, "for the ⋮ menu");
+  return within(more() as HTMLElement).getByTitle(match);
+};
 
 /** The bar by the selected component, where it is shown. */
 const componentBar = (): HTMLElement | null => {
@@ -248,11 +270,12 @@ describe("<TypstEditor>", () => {
     const { view } = await mount("Read the guide today.");
     act(() => view.select({ anchor: 5, head: 14 }));
     view.focus();
-    // The fixed toolbar's (the floating one over the selection has one too).
-    const fixed = screen.getByRole("toolbar", { name: "Formatting" });
+    // The fixed toolbar's (the floating one over the selection has one too), in its ⋮ menu in this width.
+    const link = await tool("Link");
     // A DOM click: the two buttons share a label, which a locator can't tell apart.
-    act(() => within(fixed).getByRole("button", { name: "Link" }).click());
-    await userEvent.type(screen.getByRole("textbox", { name: /Link to/ }), "https://typst.app{Enter}");
+    act(() => link.click());
+    // By its role: the layers on the page's body come and go, so a path to the field wouldn't hold.
+    await userEvent.type(page.getByRole("textbox", { name: "Link to" }), "https://typst.app{Enter}");
     expect(view.state.text).toBe('Read #link("https://typst.app")[the guide] today.');
   });
 
@@ -265,7 +288,8 @@ describe("<TypstEditor>", () => {
     // The filter is typed into the document, which keeps the focus.
     await userEvent.keyboard("equation");
     expect(view.focused).toBe(true);
-    expect(screen.getAllByRole("menuitem").length).toBeLessThan(4);
+    // The menu follows the document once a frame (WebKit's may come after the keys are in).
+    await waitFor(() => screen.getAllByRole("menuitem").length < 4, 5000, "for the filtered menu");
     await userEvent.keyboard("{Enter}");
     // A new equation is selected whole, with its field: typing goes into its formula.
     expect(view.state.text).toBe("Intro.\n\n$ x $");
@@ -348,8 +372,9 @@ describe("<TypstEditor>", () => {
     await waitFor(() => button().textContent === "Beta Serif");
     // All of the document: its own rule, and no passage keeps a font.
     act(() => view.select({ anchor: 0, head: view.state.text.length }));
-    // Two fonts in the selection: the button names none.
-    await waitFor(() => button().textContent === "Font");
+    // Two fonts in the source: the button names the one the pages show (the test's families have no files,
+    // so Typst's), or none.
+    await waitFor(() => ["Font", "Libertinus Serif"].includes(button().textContent ?? ""));
     await userEvent.click(button());
     await userEvent.click(screen.getByRole("menuitem", { name: "Alpha Sans" }));
     expect(view.state.text).toBe('#set text(font: "Alpha Sans")\n\nHello world.');
@@ -357,7 +382,8 @@ describe("<TypstEditor>", () => {
     await userEvent.click(button());
     await userEvent.click(screen.getByRole("menuitem", { name: "Default" }));
     expect(view.state.text).toBe("Hello world.");
-    await waitFor(() => button().textContent === "Font");
+    // No font in the source: the pages' own.
+    await waitFor(() => button().textContent === "Libertinus Serif");
   });
 
   it("mounts once without plugins, keeping its history while it is typed into", async () => {
@@ -427,14 +453,15 @@ describe("<TypstEditor>", () => {
     const { view } = await mount("First line.\n\nSecond line.");
     view.focus();
     act(() => view.select({ anchor: 3, head: 3 }));
-    await userEvent.click(screen.getByTitle("Turn into"));
-    const menu = screen.getByRole("menu", { name: "Turn into" });
+    const styles = await tool("Styles");
+    await clickIn(styles.closest(".tse-toolbar") as HTMLElement, styles);
+    const menu = screen.getByRole("menu", { name: "Styles" });
     const entries = within(menu).getAllByRole("menuitem");
     const focused = () => (document.activeElement as HTMLElement).textContent ?? "";
-    // The focus is on the block's own kind; no key reaches the document behind.
-    expect(focused()).toMatch(/^Text/);
+    // The focus is on the paragraph's own style; no key reaches the document behind.
+    expect(focused()).toMatch(/^Normal text/);
     await userEvent.keyboard("{ArrowDown}");
-    expect(focused()).toMatch(/^Heading 1/);
+    expect(focused()).toMatch(/^Title/);
     await userEvent.keyboard("{ArrowUp}{ArrowUp}");
     expect(document.activeElement).toBe(entries[entries.length - 1]);
     await userEvent.keyboard("{Home}");
@@ -442,18 +469,18 @@ describe("<TypstEditor>", () => {
     await userEvent.keyboard("{End}");
     expect(document.activeElement).toBe(entries[entries.length - 1]);
     // A letter goes to the next entry starting with it; one that starts none does nothing.
-    await userEvent.keyboard("b");
-    expect(focused()).toMatch(/^Bulleted list/);
+    await userEvent.keyboard("n");
+    expect(focused()).toMatch(/^Normal text/);
     await userEvent.keyboard("x{Backspace}{Delete}");
     expect(view.state.text).toBe("First line.\n\nSecond line.");
     expect(view.state.selection).toMatchObject({ anchor: 3, head: 3 });
-    await userEvent.keyboard("{Home}{ArrowDown}{Enter}");
+    await userEvent.keyboard("{Home}{ArrowDown}{ArrowDown}{Enter}");
     expect(view.state.text).toBe("= First line.\n\nSecond line.");
     expect(screen.queryByRole("menu")).toBeNull();
     expect(view.focused).toBe(true);
 
     // Tab closes a menu and changes nothing; Space picks as Enter does.
-    const align = screen.getByTitle(/^Align \(/);
+    const align = await tool("Align");
     await userEvent.click(align);
     expect(screen.getByRole("menu", { name: "Align" })).toBeTruthy();
     expect(align.getAttribute("aria-expanded")).toBe("true");
@@ -471,12 +498,13 @@ describe("<TypstEditor>", () => {
     // The swatches are a grid: Left and Right along a row, Up and Down between rows.
     const from = view.state.text.indexOf("Second");
     act(() => view.select({ anchor: from, head: from + 6 }));
-    const colour = within(fixedBar()).getByTitle("Text colour");
-    await clickIn(fixedBar(), colour);
+    const colour = await tool("Text colour");
+    await clickIn(colour.closest(".tse-toolbar") as HTMLElement, colour);
     const swatches = within(screen.getByRole("listbox", { name: "Text colour" })).getAllByRole("option");
-    await userEvent.keyboard("{ArrowRight}{ArrowDown}");
-    expect(document.activeElement).toBe(swatches[6]);
-    const hex = COLORS.find((c) => c.label === (document.activeElement as HTMLElement).title)?.value;
+    // From Reset (no colour yet) into the grid, then down a row.
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowDown}");
+    expect(document.activeElement).toBe(swatches[11]);
+    const hex = PALETTE.find((c) => c.label === (document.activeElement as HTMLElement).title)?.value;
     await userEvent.keyboard("{Enter}");
     expect(view.state.text).toBe(`= First line.\n\n#align(center)[#text(fill: rgb("${hex}"))[Second] line.]`);
     expect(screen.queryByRole("listbox")).toBeNull();
@@ -486,15 +514,17 @@ describe("<TypstEditor>", () => {
     const { view } = await mount("First line.\n\nSecond line.");
     view.focus();
     act(() => view.select({ anchor: 0, head: 5 }));
-    for (const title of ["Turn into", "Font size", /^Align \(/]) {
-      await clickIn(fixedBar(), within(fixedBar()).getByTitle(title));
+    for (const title of ["Styles", "Font size", "Align"]) {
+      const control = await tool(title);
+      await clickIn(control.closest(".tse-toolbar") as HTMLElement, control);
       expect(screen.getByRole("menu")).toBeTruthy();
       await userEvent.keyboard("{Escape}");
       expect(screen.queryByRole("menu")).toBeNull();
       expect(view.state.selection).toMatchObject({ anchor: 0, head: 5 });
       expect(view.focused).toBe(true);
     }
-    await clickIn(fixedBar(), within(fixedBar()).getByTitle("Highlight"));
+    const highlight = await tool("Highlight colour");
+    await clickIn(highlight.closest(".tse-toolbar") as HTMLElement, highlight);
     expect(screen.getByRole("listbox")).toBeTruthy();
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("listbox")).toBeNull();
@@ -673,10 +703,9 @@ describe("<TypstEditor>", () => {
     const stops = () => controls().filter((b) => b.tabIndex === 0);
     expect(stops()).toHaveLength(1);
     await userEvent.keyboard("{Alt>}{F10}{/Alt}");
-    // Undo and Redo have nothing to do yet: the first control that does.
-    expect(enabled()[0]?.disabled).toBe(false);
+    // The first control that can do something (Insert; Undo and Redo have nothing to do yet).
     expect(document.activeElement).toBe(enabled()[0]);
-    expect(controls()[0]?.disabled).toBe(true);
+    expect(controls().find((b) => b.title.startsWith("Undo"))?.disabled).toBe(true);
     await userEvent.keyboard("{ArrowRight}");
     expect(document.activeElement).toBe(enabled()[1]);
     expect(stops()).toEqual([enabled()[1]]);
@@ -725,22 +754,23 @@ describe("<TypstEditor>", () => {
     expect((screen.getByRole("textbox", { name: /Link to/ }) as HTMLInputElement).value).toBe("https://typst.app");
     await userEvent.keyboard("{Escape}");
     expect(view.focused).toBe(true);
-    expect(within(fixedBar()).getByRole("button", { name: "Link" }).title).toBe("Link (Ctrl+K)");
+    expect((await tool("Link")).title).toBe("Link (Ctrl+K)");
     // The button is drawn as on in a link, and only there.
     await frames();
-    expect(within(fixedBar()).getByRole("button", { name: "Link" }).hasAttribute("data-active")).toBe(true);
+    expect((await tool("Link")).hasAttribute("data-active")).toBe(true);
 
     act(() => view.select({ anchor: 2, head: 2 }));
     await frames();
-    expect(within(fixedBar()).getByRole("button", { name: "Link" }).hasAttribute("data-active")).toBe(false);
+    expect((await tool("Link")).hasAttribute("data-active")).toBe(false);
     await userEvent.keyboard("{Control>}{Alt>}4{/Alt}{/Control}");
     expect(view.state.text).toBe('==== Read #link("https://typst.app")[the guide] today.');
-    await clickIn(fixedBar(), within(fixedBar()).getByTitle("Turn into"));
+    const styles = await tool("Styles");
+    await clickIn(styles.closest(".tse-toolbar") as HTMLElement, styles);
     expect(screen.getByRole("menuitem", { name: /^Heading 4/ }).textContent).toBe("Heading 4Ctrl+Alt+4");
     await userEvent.keyboard("{Escape}");
-    const align = screen.getByTitle(/^Align \(/);
+    const align = await tool("Align");
     expect(align.title).toBe("Align (Ctrl+Shift+L, Ctrl+Shift+E, Ctrl+Shift+R)");
-    await clickIn(fixedBar(), align);
+    await clickIn(align.closest(".tse-toolbar") as HTMLElement, align);
     expect(screen.getAllByRole("menuitem").map((e) => e.textContent)).toEqual([
       "Align leftCtrl+Shift+L",
       "CenterCtrl+Shift+E",
@@ -771,9 +801,13 @@ describe("<TypstEditor>", () => {
       expect(bar.left).toBeGreaterThanOrEqual(root().left);
       expect(bar.right).toBeLessThanOrEqual(root().right);
     }
-    // What the row has no room for is reached by scrolling it, and by the keys.
+    // What the row has no room for is in its ⋮ menu, as Google Docs' is: nothing is cut off.
     const row = fixedBar().querySelector(".tse-fixed-items") as HTMLElement;
-    expect(row.scrollWidth).toBeGreaterThan(row.clientWidth);
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
+    expect(within(fixedBar()).getByRole("button", { name: "More" })).toBeTruthy();
+    expect((await tool("Align")).closest("[aria-label='More formatting']")).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+    view.focus();
     await userEvent.keyboard("{Alt>}{F10}{/Alt}{End}");
     // The toolbar's end (a plugin's switch) is in view; the row's last control is the one before it.
     const end = fixedBar().querySelector(".tse-fixed-end") as HTMLElement | null;
@@ -1024,6 +1058,20 @@ describe("<TypstEditor>: what a component's package draws", () => {
     await userEvent.click(answers());
     await waitFor(() => view.boxesOf(source.indexOf("100"), source.indexOf("100") + 3).length === 0, 10_000, "gone");
   });
+
+  it("shows its switch on when the app's inputs show the answers, and hides them when it is turned off", async () => {
+    const source = "Water boils at #blank(answer: [100]) °C.";
+    const { view } = await mount(source, [htmlCompat, edu], 820, { inputs: { showAnswers: "true" } });
+    const answers = () => within(fixedBar()).getByRole("button", { name: "Show answers" });
+    const shown = () => view.boxesOf(source.indexOf("100"), source.indexOf("100") + 3).length > 0;
+    await waitFor(shown, 10_000, "for the answer");
+    expect(answers().getAttribute("aria-pressed")).toBe("true");
+    await userEvent.click(answers());
+    expect(answers().getAttribute("aria-pressed")).toBe("false");
+    await waitFor(() => !shown(), 10_000, "for the answer to go");
+    await userEvent.click(answers());
+    await waitFor(shown, 10_000, "for the answer again");
+  });
 });
 
 describe("<TypstEditor>: bars and names", () => {
@@ -1096,6 +1144,16 @@ describe("<TypstEditor>: bars and names", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => view.focused, 5000, "for the keys back on the page");
     expect(view.state.selection.node).toBe(true);
+    // One click on it, still selected, opens the field again.
+    const box = unionOf(view.boxesOf(source.indexOf("#ce"), source.indexOf(" here")));
+    const host = view.element.getBoundingClientRect();
+    await userEvent.click(view.element, {
+      position: { x: (box.left + box.right) / 2 - host.left, y: (box.top + box.bottom) / 2 - host.top },
+    });
+    await waitFor(() => !!screen.queryByRole("textbox", { name: /^Formula/ }), 5000, "for the field again");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => view.focused, 5000, "for the keys back on the page");
+    expect(view.state.selection.node).toBe(true);
     await userEvent.keyboard("{Backspace}");
     expect(view.state.text).toBe("Salt is  here.");
   });
@@ -1135,16 +1193,19 @@ describe("<TypstEditor>: bars and names", () => {
     const { view } = await mount("Read the guide today.");
     act(() => view.select({ anchor: 5, head: 14 }));
     view.focus();
-    act(() => within(fixedBar()).getByRole("button", { name: "Link" }).click());
-    const field = screen.getByRole("textbox", { name: /Link to/ });
-    await userEvent.type(field, "javascript:alert(1){Enter}");
+    const link = await tool("Link");
+    act(() => link.click());
+    // By its role: the layers on the page's body come and go (the floating toolbar's), so a path to it wouldn't hold.
+    const locator = page.getByRole("textbox", { name: "Link to" });
+    const field = () => screen.getByRole("textbox", { name: /Link to/ });
+    await userEvent.type(locator, "javascript:alert(1){Enter}");
     expect(screen.getByRole("alert").textContent).toMatch(/This address can't be used/);
-    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(field().getAttribute("aria-invalid")).toBe("true");
     expect(view.state.text).toBe("Read the guide today.");
     // Typing again takes the message away; a good address is taken.
-    await userEvent.clear(field);
+    await userEvent.clear(locator);
     expect(screen.queryByRole("alert")).toBeNull();
-    await userEvent.type(field, "https://typst.app{Enter}");
+    await userEvent.type(locator, "https://typst.app{Enter}");
     expect(view.state.text).toBe('Read #link("https://typst.app")[the guide] today.');
   });
 });
@@ -1232,7 +1293,8 @@ describe("<TypstEditor>: menus and the toolbar's state", () => {
   it("disables what can't be done where the caret is: Align in a list's item", async () => {
     const { view } = await mount("A paragraph.\n\n- First item\n- Second item");
     view.focus();
-    const align = () => within(fixedBar()).getByTitle(/^Align \(/) as HTMLButtonElement;
+    const alignButton = await tool("Align");
+    const align = () => alignButton as HTMLButtonElement;
     act(() => view.select({ anchor: 3, head: 3 }));
     await frames();
     expect(align().disabled).toBe(false);
@@ -1246,7 +1308,7 @@ describe("<TypstEditor>: menus and the toolbar's state", () => {
     // The menu's entries say so too, where it opens for the others.
     act(() => view.select({ anchor: 3, head: 3 }));
     await frames();
-    await clickIn(fixedBar(), align());
+    await clickIn(align().closest(".tse-toolbar") as HTMLElement, align());
     expect(screen.getAllByRole("menuitem").every((e) => !(e as HTMLButtonElement).disabled)).toBe(true);
   });
 
@@ -1529,5 +1591,175 @@ describe("<TypstEditor>: the equation's field", () => {
       );
     });
     expect(view.state.text).toBe("Intro. $a/b$ and $y + 1²$ here.");
+  });
+});
+
+describe("<TypstEditor>: Google Docs' toolbar", () => {
+  /** The find bar (a `<search>`, whose role testing-library doesn't know yet). */
+  const findBar = () => document.querySelector(".tse-find") as HTMLElement;
+  /** Presses a fixed toolbar's control, in its ⋮ menu where it didn't fit. */
+  const press = async (title: string) => {
+    const control = await tool(title);
+    await clickIn(control.closest(".tse-toolbar") as HTMLElement, control);
+  };
+  it("lays the toolbar out as Google Docs does, the least used in its ⋮ menu where there is no room", async () => {
+    await mount("Some text.", [htmlCompat, edu], 1100);
+    const titles = [...fixedBar().querySelectorAll<HTMLButtonElement>(".tse-fixed-items > .tse-group button")].map(
+      (b) => b.title.replace(/ \(.*$/, ""),
+    );
+    // Insert first; then search, undo, redo, print and paint format; the boxes; bold, italic, underline.
+    expect(titles.slice(0, 6)).toEqual(["Insert", "Search the document", "Undo", "Redo", "Print", "Paint format"]);
+    for (const t of [
+      "Zoom",
+      "Styles",
+      "Font",
+      "Decrease font size",
+      "Increase font size",
+      "Bold",
+      "Italic",
+      "Underline",
+    ])
+      expect(titles).toContain(t);
+    // Superscript is used least: it goes first.
+    expect(titles).not.toContain("Superscript");
+    expect((await tool("Superscript")).closest("[aria-label='More formatting']")).toBeTruthy();
+    await page.screenshot({ path: "screenshots/docs-toolbar.png" });
+  });
+
+  it("finds text through marks with Ctrl+F, goes through the matches, and replaces them all with Ctrl+H", async () => {
+    const { view } = await mount("Cats and #strong[cats], then CATS.");
+    view.focus();
+    act(() => view.select({ anchor: 0, head: 0 }));
+    await userEvent.keyboard("{Control>}f{/Control}");
+    await waitFor(() => !!screen.queryByRole("textbox", { name: "Find in document" }), 5000, "for the find bar");
+    const find = screen.getByRole("textbox", { name: "Find in document" });
+    expect(document.activeElement).toBe(find);
+    await userEvent.keyboard("cats");
+    await waitFor(() => findBar().textContent?.includes("1 of 3") ?? false, 5000, "for the count");
+    // Highlighted on the pages, the one it is on selected.
+    await frames();
+    expect(document.querySelectorAll(".tse-find-match, .tse-find-current").length).toBeGreaterThanOrEqual(3);
+    expect(view.state.text.slice(view.state.from, view.state.to)).toBe("Cats");
+    await userEvent.keyboard("{Enter}");
+    expect(view.state.text.slice(view.state.from, view.state.to)).toBe("cats");
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    expect(view.state.text.slice(view.state.from, view.state.to)).toBe("Cats");
+    // Match case: one left.
+    await userEvent.click(screen.getByRole("button", { name: "Match case" }));
+    await waitFor(() => findBar().textContent?.includes("of 1") ?? false, 5000, "for one match");
+    await userEvent.click(screen.getByRole("button", { name: "Match case" }));
+    view.focus();
+    await userEvent.keyboard("{Control>}h{/Control}");
+    await waitFor(() => !!screen.queryByRole("textbox", { name: "Replace with" }), 5000, "for the replace row");
+    await userEvent.type(page.getByRole("textbox", { name: "Replace with" }), "dogs");
+    await userEvent.click(screen.getByRole("button", { name: "Replace all" }));
+    expect(view.state.text).toBe("dogs and #strong[dogs], then dogs.");
+    // One step of the history; Escape leaves the bar for the document.
+    await userEvent.keyboard("{Escape}");
+    expect(document.querySelector(".tse-find")).toBeNull();
+    expect(view.focused).toBe(true);
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(view.state.text).toBe("Cats and #strong[cats], then CATS.");
+  });
+
+  it("gives a paragraph a style from the styles menu, Title and Heading 6 included, and shows it there", async () => {
+    const { view } = await mount("Fractions quiz\n\nSome text.");
+    view.focus();
+    act(() => view.select({ anchor: 3, head: 3 }));
+    const styles = await tool("Styles");
+    await waitFor(() => styles.textContent === "Normal text", 5000, "for the style");
+    await press("Styles");
+    await userEvent.click(screen.getByRole("menuitem", { name: /^Title/ }));
+    expect(view.state.text).toBe("#title[Fractions quiz]\n\nSome text.");
+    await waitFor(() => styles.textContent === "Title", 5000, "for Title");
+    await laidOut(view);
+    expect(view.errors).toEqual([]);
+    await userEvent.keyboard("{Control>}{Alt>}6{/Alt}{/Control}");
+    expect(view.state.text).toBe("====== Fractions quiz\n\nSome text.");
+    await waitFor(() => styles.textContent === "Heading 6", 5000, "for Heading 6");
+  });
+
+  it("shows the size the pages have, steps it with − and + or the keys, and takes a size typed in", async () => {
+    const { view } = await mount("Hello world.");
+    view.focus();
+    act(() => view.select({ anchor: 6, head: 11 }));
+    const size = () => screen.getByRole("textbox", { name: "Font size" }) as HTMLInputElement;
+    // Typst's own size, 11pt, where the source sets none.
+    await waitFor(() => size().value === "11", 5000, "for 11");
+    await userEvent.click(within(fixedBar()).getByRole("button", { name: "Increase font size" }));
+    expect(view.state.text).toBe("Hello #text(size: 12pt)[world].");
+    await userEvent.keyboard("{Control>}{Shift>}.{/Shift}{/Control}");
+    expect(view.state.text).toBe("Hello #text(size: 13pt)[world].");
+    await userEvent.keyboard("{Control>}{Shift>},{/Shift}{/Control}");
+    expect(view.state.text).toBe("Hello #text(size: 12pt)[world].");
+    await userEvent.click(size());
+    // The sizes are listed under it; one typed in goes in on Enter, the keys back in the document.
+    expect(screen.getByRole("menu", { name: "Font sizes" })).toBeTruthy();
+    await userEvent.keyboard("{Control>}a{/Control}18{Enter}");
+    expect(view.state.text).toBe("Hello #text(size: 18pt)[world].");
+    expect(view.focused).toBe(true);
+    await waitFor(() => size().value === "18", 5000, "for 18");
+  });
+
+  it("copies a passage's format with the paint format brush onto the word clicked, and clears it", async () => {
+    const { view } = await mount("#strong[_Bold_] plain words here.");
+    view.focus();
+    act(() => view.select({ anchor: 10, head: 12 }));
+    await userEvent.click(within(fixedBar()).getByRole("button", { name: "Paint format" }));
+    await frames();
+    expect(within(fixedBar()).getByRole("button", { name: "Paint format" }).getAttribute("aria-pressed")).toBe("true");
+    const at = view.state.text.indexOf("words") + 2;
+    await userEvent.click(view.element, { position: pointOf(view, at) });
+    await waitFor(
+      () => view.state.text.includes("*_words_*") || view.state.text.includes("#strong[_words_]"),
+      5000,
+      "for the format",
+    );
+    // Once: the brush is put down.
+    await frames();
+    expect(within(fixedBar()).getByRole("button", { name: "Paint format" }).getAttribute("aria-pressed")).toBe("false");
+    // Ctrl+\ clears the word's formatting again.
+    await userEvent.keyboard("{Control>}\\{/Control}");
+    expect(view.state.text).toBe("#strong[_Bold_] plain words here.");
+  });
+
+  it("zooms the pages, wider than the editor scrolling sideways, and back to its width", async () => {
+    const { view } = await mount("Some text.");
+    const pageEl = () => view.element.querySelector(".typstream-page") as HTMLElement;
+    const pane = paneBox(view);
+    expect(pageEl().getBoundingClientRect().width).toBeLessThanOrEqual(pane.right - pane.left + 1);
+    await press("Zoom");
+    await userEvent.click(screen.getByRole("menuitem", { name: "200%" }));
+    await frames();
+    // A4 is 595.28pt: 1587 px at 200%.
+    expect(pageEl().getBoundingClientRect().width).toBeCloseTo(595.28 * (4 / 3) * 2, 0);
+    // Clicks still land where they are on the page.
+    await userEvent.click(view.element, { position: pointOf(view, 3) });
+    expect(view.state.selection.head).toBe(3);
+    await press("Zoom");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Fit" }));
+    await frames();
+    expect(pageEl().getBoundingClientRect().width).toBeLessThanOrEqual(pane.right - pane.left + 1);
+  });
+
+  it("inserts an image uploaded from the computer as a file of the document, and tells the app", async () => {
+    const added: Record<string, unknown>[] = [];
+    const { view } = await mount("Intro.\n\n", [htmlCompat, edu], 820, { onFilesChange: (f) => added.push(f) });
+    view.focus();
+    act(() => view.select({ anchor: 8, head: 8 }));
+    await tool("Insert image");
+    const input = document.querySelector<HTMLInputElement>("input[type=file]") as HTMLInputElement;
+    // A 1×1 PNG.
+    const png = Uint8Array.from(
+      atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),
+      (c) => c.charCodeAt(0),
+    );
+    await userEvent.upload(input, new File([png], "My Dot!.png", { type: "image/png" }));
+    await waitFor(() => view.state.text.includes("#image("), 5000, "for the image");
+    expect(view.state.text).toBe('Intro.\n\n#image("images/My-Dot.png")');
+    expect(Object.keys(added.at(-1) ?? {})).toEqual(["images/My-Dot.png"]);
+    await laidOut(view);
+    await waitFor(() => view.laidOut, 10_000, "for the pages");
+    expect(view.errors).toEqual([]);
   });
 });

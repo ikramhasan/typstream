@@ -17,6 +17,7 @@ import type {
 import { alignmentAt, blockType, indentItems, setAlignment, setBlockType, toggleList } from "./blocks";
 import { DEFAULT_SCHEMA, type EditorSchema, exitBlock } from "./commands";
 import { insertBlock, insertInline } from "./components";
+import { clearFormatting, setTextStyle, type TextStyle, textStyleAt } from "./format";
 import { fontAt, isMarked, linkAt, markValue, setFont, setLink, setMark, toggleMark, wrappers } from "./marks";
 import type { EditorState, Transaction } from "./state";
 import { tableTemplate } from "./table";
@@ -55,6 +56,11 @@ export interface ToolbarItem {
   /** A menu's label at the selection (the block type: `Heading 2`). */
   current?: (state: EditorState, schema: EditorSchema) => string | null;
   /**
+   * How a menu shows this entry's label: at a size (in em) and weight of its own, as a word
+   * processor lists its text styles in the styles they set.
+   */
+  labelStyle?: { size?: number; bold?: boolean };
+  /**
    * A text field in a popover (a link's URL): what it holds at the selection, and the command for
    * what is typed (`null` for Remove).
    */
@@ -65,11 +71,13 @@ export interface ToolbarItem {
     apply: (value: string | null) => EditorCommand;
   };
   /**
-   * A value picker: swatches (`color`), a list (`select`), or a searchable list of font families
-   * (`font`: `options` and every family the plugins' `fonts` bring).
+   * A value picker: swatches (`color`), a list (`select`), a searchable list of font families
+   * (`font`: `options` and every family the plugins' `fonts` bring), or a font size (`size`: a
+   * field between − and +, `options` the sizes listed under it, values in points such as `12pt`).
+   * Where `value` is `null`, the toolbar shows what the pages have at the selection.
    */
   picker?: {
-    kind: "color" | "select" | "font";
+    kind: "color" | "select" | "font" | "size";
     options: { value: string | null; label: string; swatch?: string }[];
     value: (state: EditorState, schema: EditorSchema) => string | null;
     apply: (value: string | null) => EditorCommand;
@@ -268,11 +276,14 @@ export const fromTypstreamPlugin = (plugin: TypstreamPlugin): EditorPlugin | nul
 // ---------------------------------------------------------------------------
 // The editor's own plugins
 
+/** Marks a word processor's toolbar shows; the others (strikethrough, sub- and superscript) are further on. */
+const SHOWN_MARKS = new Set(["strong", "emph", "underline"]);
+
 const mark = (name: string, label: string, icon: string, shortcut?: string): ToolbarItem => ({
   key: name,
   label,
   icon,
-  group: "marks",
+  group: SHOWN_MARKS.has(name) ? "marks" : "script",
   shortcut,
   run: toggleMark({ name }),
   active: (s, schema) => isMarked(s, { name }, s.from, s.to, schema),
@@ -290,6 +301,70 @@ export const COLORS: { value: string; label: string }[] = [
   { value: "#db2777", label: "Pink" },
   { value: "#4b5563", label: "Gray" },
 ];
+
+/**
+ * The colours of the toolbars' colour pickers, as a word processor lays them out: ten columns, a
+ * row of greys, a row of bright colours, then each colour from light to dark. @beta
+ */
+export const PALETTE: { value: string; label: string }[] = (() => {
+  const names = [
+    "red berry",
+    "red",
+    "orange",
+    "yellow",
+    "green",
+    "cyan",
+    "cornflower blue",
+    "blue",
+    "purple",
+    "magenta",
+  ];
+  const greys: [string, string][] = [
+    ["#000000", "Black"],
+    ["#434343", "Dark grey 4"],
+    ["#666666", "Dark grey 3"],
+    ["#999999", "Dark grey 2"],
+    ["#b7b7b7", "Dark grey 1"],
+    ["#cccccc", "Grey"],
+    ["#d9d9d9", "Light grey 1"],
+    ["#efefef", "Light grey 2"],
+    ["#f3f3f3", "Light grey 3"],
+    ["#ffffff", "White"],
+  ];
+  const rows: [string, string[]][] = [
+    [
+      "",
+      ["#980000", "#ff0000", "#ff9900", "#ffff00", "#00ff00", "#00ffff", "#4a86e8", "#0000ff", "#9900ff", "#ff00ff"],
+    ],
+    [
+      "light 3",
+      ["#e6b8af", "#f4cccc", "#fce5cd", "#fff2cc", "#d9ead3", "#d0e0e3", "#c9daf8", "#cfe2f3", "#d9d2e9", "#ead1dc"],
+    ],
+    [
+      "light 2",
+      ["#dd7e6b", "#ea9999", "#f9cb9c", "#ffe599", "#b6d7a8", "#a2c4c9", "#a4c2f4", "#9fc5e8", "#b4a7d6", "#d5a6bd"],
+    ],
+    [
+      "light 1",
+      ["#cc4125", "#e06666", "#f6b26b", "#ffd966", "#93c47d", "#76a5af", "#6d9eeb", "#6fa8dc", "#8e7cc3", "#c27ba0"],
+    ],
+    [
+      "dark 1",
+      ["#a61c00", "#cc0000", "#e69138", "#f1c232", "#6aa84f", "#45818e", "#3c78d8", "#3d85c6", "#674ea7", "#a64d79"],
+    ],
+    [
+      "dark 2",
+      ["#85200c", "#990000", "#b45f06", "#bf9000", "#38761d", "#134f5c", "#1155cc", "#0b5394", "#351c75", "#741b47"],
+    ],
+  ];
+  const cap = (t: string) => t[0]?.toUpperCase() + t.slice(1);
+  return [
+    ...greys.map(([value, label]) => ({ value, label })),
+    ...rows.flatMap(([shade, colours]) =>
+      colours.map((value, i) => ({ value, label: cap(shade ? `${names[i]} ${shade}` : (names[i] as string)) })),
+    ),
+  ];
+})();
 
 /** Highlight colours: light, for under text. @beta */
 export const HIGHLIGHTS: { value: string; label: string }[] = [
@@ -326,7 +401,7 @@ const link: ToolbarItem = {
   key: "link",
   label: "Link",
   icon: "link",
-  group: "link",
+  group: "insert",
   // The toolbars open the field on it: a prompt has no command a keymap could run.
   shortcut: "Mod-k",
   active: (s, schema) => linkAt(s, schema) !== null,
@@ -357,7 +432,18 @@ const font: ToolbarItem = {
   },
 };
 
-const SIZES = ["8pt", "9pt", "10pt", "11pt", "12pt", "14pt", "16pt", "18pt", "20pt", "24pt", "28pt", "32pt"];
+/** The sizes the size field lists, as a word processor's. */
+const SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 30, 36, 48, 60, 72, 96].map((n) => `${n}pt`);
+
+/** Takes the formatting off the selection, or the word at the caret. */
+const clear: ToolbarItem = {
+  key: "clear-formatting",
+  label: "Clear formatting",
+  icon: "remove-formatting",
+  group: "clear",
+  shortcut: "Mod-\\",
+  run: clearFormatting,
+};
 
 /** Bold, italic, underline, strikethrough, sub- and superscript, colours, fonts and sizes. @beta */
 export const marksPlugin: EditorPlugin = createEditorPlugin({
@@ -375,37 +461,17 @@ export const marksPlugin: EditorPlugin = createEditorPlugin({
     "Mod-Shift-x": toggleMark({ name: "strike" }),
     "Mod-,": toggleMark({ name: "sub" }),
     "Mod-.": toggleMark({ name: "super" }),
+    "Mod-\\": clearFormatting,
   },
   toolbar: [
-    mark("strong", "Bold", "bold", "Mod-b"),
-    mark("emph", "Italic", "italic", "Mod-i"),
-    mark("underline", "Underline", "underline", "Mod-u"),
-    mark("strike", "Strikethrough", "strikethrough", "Mod-Shift-x"),
-    mark("sub", "Subscript", "subscript", "Mod-,"),
-    mark("super", "Superscript", "superscript", "Mod-."),
-    {
-      key: "color",
-      label: "Text colour",
-      icon: "baseline",
-      group: "color",
-      picker: colorPicker("text", "fill", COLORS, "Default"),
-    },
-    {
-      key: "highlight",
-      label: "Highlight",
-      icon: "highlighter",
-      group: "color",
-      picker: colorPicker("highlight", "fill", HIGHLIGHTS, "None"),
-    },
-    link,
     font,
     {
       key: "size",
       label: "Font size",
       group: "size",
       picker: {
-        kind: "select",
-        options: [{ value: null, label: "Default" }, ...SIZES.map((s) => ({ value: s, label: s.replace("pt", "") }))],
+        kind: "size",
+        options: SIZES.map((s) => ({ value: s, label: s.replace("pt", "") })),
         value: (s, schema) => {
           const v = markValue(s, { name: "text", arg: "size" }, s.from, s.to, schema);
           return typeof v === "string" ? v : null;
@@ -413,6 +479,28 @@ export const marksPlugin: EditorPlugin = createEditorPlugin({
         apply: (value) => setMark({ name: "text", arg: "size" }, value),
       },
     },
+    mark("strong", "Bold", "bold", "Mod-b"),
+    mark("emph", "Italic", "italic", "Mod-i"),
+    mark("underline", "Underline", "underline", "Mod-u"),
+    {
+      key: "color",
+      label: "Text colour",
+      icon: "baseline",
+      group: "color",
+      picker: colorPicker("text", "fill", PALETTE, "Reset"),
+    },
+    {
+      key: "highlight",
+      label: "Highlight colour",
+      icon: "highlighter",
+      group: "color",
+      picker: colorPicker("highlight", "fill", PALETTE, "None"),
+    },
+    link,
+    mark("strike", "Strikethrough", "strikethrough", "Mod-Shift-x"),
+    mark("sub", "Subscript", "subscript", "Mod-,"),
+    mark("super", "Superscript", "superscript", "Mod-."),
+    clear,
   ],
   floating: [
     mark("strong", "Bold", "bold", "Mod-b"),
@@ -424,14 +512,14 @@ export const marksPlugin: EditorPlugin = createEditorPlugin({
       label: "Text colour",
       icon: "baseline",
       group: "color",
-      picker: colorPicker("text", "fill", COLORS, "Default"),
+      picker: colorPicker("text", "fill", PALETTE, "Reset"),
     },
     {
       key: "highlight",
-      label: "Highlight",
+      label: "Highlight colour",
       icon: "highlighter",
       group: "color",
-      picker: colorPicker("highlight", "fill", HIGHLIGHTS, "None"),
+      picker: colorPicker("highlight", "fill", PALETTE, "None"),
     },
     link,
   ],
@@ -446,6 +534,37 @@ const BLOCK_TYPES: { label: string; icon: string; type: Parameters<typeof setBlo
   { label: "Bulleted list", icon: "list", type: { kind: "list" }, shortcut: "Mod-Shift-8" },
   { label: "Numbered list", icon: "list-ordered", type: { kind: "enum" }, shortcut: "Mod-Shift-7" },
 ];
+
+/** The text styles, as a word processor's styles menu lists them, each shown in its own size. */
+const STYLES: { label: string; style: TextStyle; shortcut?: string; size: number; bold?: boolean }[] = [
+  { label: "Normal text", style: "normal", shortcut: "Mod-Alt-0", size: 1 },
+  { label: "Title", style: "title", size: 1.9 },
+  { label: "Heading 1", style: 1, shortcut: "Mod-Alt-1", size: 1.45, bold: true },
+  { label: "Heading 2", style: 2, shortcut: "Mod-Alt-2", size: 1.25, bold: true },
+  { label: "Heading 3", style: 3, shortcut: "Mod-Alt-3", size: 1.1, bold: true },
+  { label: "Heading 4", style: 4, shortcut: "Mod-Alt-4", size: 1, bold: true },
+  { label: "Heading 5", style: 5, shortcut: "Mod-Alt-5", size: 0.95, bold: true },
+  { label: "Heading 6", style: 6, shortcut: "Mod-Alt-6", size: 0.9, bold: true },
+];
+
+/** The fixed toolbar's styles menu: the paragraph's style, and the others to give it. */
+const styles: ToolbarItem = {
+  key: "styles",
+  label: "Styles",
+  group: "styles",
+  current: (s, schema) => {
+    const at = textStyleAt(s, schema);
+    return STYLES.find((t) => t.style === at)?.label ?? null;
+  },
+  items: STYLES.map((t) => ({
+    key: `style-${t.style}`,
+    label: t.label,
+    shortcut: t.shortcut,
+    labelStyle: { size: t.size, bold: t.bold },
+    run: setTextStyle(t.style),
+    active: (s, schema) => textStyleAt(s, schema) === t.style,
+  })),
+};
 
 const sameType = (a: ReturnType<typeof blockType>, b: Parameters<typeof setBlockType>[0]) =>
   !!a && a.kind === b.kind && (a.kind !== "heading" || (b.kind === "heading" && a.level === b.level));
@@ -484,9 +603,8 @@ const ALIGNMENTS = [
 export const blocksPlugin: EditorPlugin = createEditorPlugin({
   key: "blocks",
   shortcuts: {
-    ...Object.fromEntries(
-      BLOCK_TYPES.filter((t) => t.shortcut).map((t) => [t.shortcut as string, setBlockType(t.type)]),
-    ),
+    // Text styles by their keys (a title's style leaves it for the heading); lists by theirs.
+    ...Object.fromEntries(STYLES.filter((t) => t.shortcut).map((t) => [t.shortcut as string, setTextStyle(t.style)])),
     "Mod-Shift-8": toggleList("list"),
     "Mod-Shift-7": toggleList("enum"),
     "Mod-Enter": exitBlock(1),
@@ -494,12 +612,13 @@ export const blocksPlugin: EditorPlugin = createEditorPlugin({
     ...Object.fromEntries(ALIGNMENTS.map((a) => [a.shortcut as string, a.run as EditorCommand])),
   },
   toolbar: [
-    turnInto,
+    styles,
     {
       key: "list",
       label: "Bulleted list",
       icon: "list",
       group: "list",
+      shortcut: "Mod-Shift-8",
       run: toggleList("list"),
       active: (s, schema) => blockType(s, schema)?.kind === "list",
     },
@@ -508,18 +627,26 @@ export const blocksPlugin: EditorPlugin = createEditorPlugin({
       label: "Numbered list",
       icon: "list-ordered",
       group: "list",
+      shortcut: "Mod-Shift-7",
       run: toggleList("enum"),
       active: (s, schema) => blockType(s, schema)?.kind === "enum",
     },
     {
       key: "outdent",
-      label: "Outdent",
+      label: "Decrease indent",
       icon: "indent-decrease",
-      group: "list",
+      group: "indent",
       shortcut: "Shift-Tab",
       run: indentItems(-1),
     },
-    { key: "indent", label: "Indent", icon: "indent-increase", group: "list", shortcut: "Tab", run: indentItems(1) },
+    {
+      key: "indent",
+      label: "Increase indent",
+      icon: "indent-increase",
+      group: "indent",
+      shortcut: "Tab",
+      run: indentItems(1),
+    },
     {
       key: "align",
       label: "Align",
@@ -703,6 +830,7 @@ export const matchesShortcut = (shortcut: string, event: KeyboardEvent, apple: b
   if (/^[a-z]$/i.test(key)) return code === `Key${key.toUpperCase()}`;
   if (key === ",") return code === "Comma";
   if (key === ".") return code === "Period";
+  if (key === "\\") return code === "Backslash";
   return false;
 };
 

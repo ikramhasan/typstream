@@ -112,6 +112,9 @@ Each is `(state, schema) => Transaction | null` (an `EditorCommand`); `null` whe
 | `setFont(family)`, `fontAt` | The font family: of a passage, a `#text(font: "…")[…]` around it (joining a `#text` that only sets a size or colour); of the whole document, when all of its text is selected, one `#set text(font: "…")` after the imports, the passages' own fonts taken off. `null` takes fonts off. `fontAt` reads the family at the selection, the document's rule included. `BASE_FONTS` are Typst's own families, which every engine has. |
 | `setLink(url)`, `linkAt` | A `#link("…")[…]` around the selection, its URL changed, or links taken off with `null`. |
 | `setBlockType(type)`, `blockType` | Paragraph, heading levels, list items (`BlockType`). `toggleList` and `indentItems` for lists. |
+| `setTextStyle(style)`, `textStyleAt` | A paragraph's style as a word processor's styles menu lists them (`TextStyle`): `normal` text, the document's `title` (Typst's `#title[…]`), or a heading's level, 1 to 6. A title's text becomes the paragraph or heading the new style makes. |
+| `findMatches(state, query, options)`, `replaceMatch(match, text)`, `replaceAll(query, text, options)` | Find and replace over the text the pages show (`FindOptions`: case, whole words): markup is left out, so `#strong[wor]d` has `word`, and escapes count as the characters they show. Each `FindMatch` is a range of the source; a replacement is typed as text is (escaped, through the marks around it), and replacing them all is one change, one step of the history. |
+| `formatAt`, `applyFormat(format)`, `clearFormatting` | The paint format brush: `formatAt` copies the marks at the selection with their values (a `TextFormat`, of `FORMAT_MARKS`: bold, italic, underline, strikethrough, sub- and superscript, the text's colour, size and font, its highlight), and `applyFormat` gives them to the selection, or to the word at the caret, its own formatting taken off first. `clearFormatting` takes them off; links and the paragraph's style stay. |
 | `setAlignment(align)`, `alignmentAt` | An `#align(…)[…]` around the blocks (`Alignment`). |
 | `insertBlock(template)`, `insertInline(template)` | Inserts Typst as a block after the caret's (on an empty line, in its place), or at the caret; `CURSOR` (`{{cursor}}`) marks where the caret goes, and sample text after it (`{{cursor}}The statement`) is selected so typing replaces it. |
 | `deleteBlock(from, to)` | Deletes a component, a table or an equation; one on a line of its own goes with its line, leaving one blank line between its neighbours. A selected component's Backspace uses it. |
@@ -181,7 +184,7 @@ layout or focus.
 <auto-type-table path="packages/editor-core/src/plugin.ts" name="PluginView" />
 
 `createEditorPlugin` type-checks one. `basicPlugins` are the editor's own: `blocksPlugin` (block types, lists,
-alignment, Markdown-like shortcuts), `marksPlugin` (marks, colours from `COLORS` and `HIGHLIGHTS`, sizes, and a
+alignment, Markdown-like shortcuts), `marksPlugin` (marks, colours from `PALETTE`, a word processor's ten columns of colours, `COLORS` and `HIGHLIGHTS` kept for apps that want fewer, sizes, clear formatting, and a
 dotted line under every link, drawn by the editor only, in `--typstream-link`: Typst gives a link no look) and
 `insertPlugin` (tables, equations, a divider, a page break). `fromTypstreamPlugin` makes one from a typstream
 plugin's `editor` facet: its components in the insert menu, with forms.

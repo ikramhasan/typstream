@@ -156,9 +156,9 @@ export type SvgChangedResult = CompileResult & {
 };
 /**
  * Where a page's source was laid out (src/positions.rs), for an editor on the pages: `glyphs` holds a glyph cluster
- * per 8 little-endian 32-bit floats (x, baseline y, advance, ascent, descent, from, to, flags), `from`/`to` its
- * UTF-16 range in /main.typ or -1, `flags` 1 = exactly its characters (text or math in markup), 2 = math, 4 = shaped
- * right to left. `elements` are the elements laid out on the page that show some of /main.typ: `from`/`to` what they
+ * per 10 little-endian 32-bit floats (x, baseline y, advance, ascent, descent, from, to, flags, size, font),
+ * `from`/`to` its UTF-16 range in /main.typ or -1, `flags` 1 = exactly its characters (text or math in markup),
+ * 2 = math, 4 = shaped right to left, `size` its font's size in points, `font` its family's index in `fonts`. `elements` are the elements laid out on the page that show some of /main.typ: `from`/`to` what they
  * cover of it, `node` their own source if /main.typ made them, `depth` how many elements they are in, (`x`, `y`)
  * where they start and (`endX`, `endY`) end, `box` around what is drawn inside them (x, y, width, height). `kind` is
  * the element function's name, `cell` for a table or grid cell (`cell` its column and row), `item-body` and
@@ -166,6 +166,7 @@ export type SvgChangedResult = CompileResult & {
  */
 export type PagePositions = {
   glyphs: Uint8Array;
+  fonts: string[];
   elements: {
     kind: string;
     from: number;
@@ -430,6 +431,8 @@ impl Engine {
                             let entry = js_sys::Object::new();
                             let bytes: Vec<u8> = p.glyphs.iter().flat_map(|v| v.to_le_bytes()).collect();
                             set(&entry, "glyphs", js_sys::Uint8Array::from(bytes.as_slice()));
+                            let fonts: js_sys::Array = p.fonts.iter().map(|f| JsValue::from_str(f)).collect();
+                            set(&entry, "fonts", fonts);
                             let elements: js_sys::Array = p.elements.iter().map(|e| e.to_js()).collect();
                             set(&entry, "elements", elements);
                             JsValue::from(entry)

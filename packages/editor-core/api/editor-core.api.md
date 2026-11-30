@@ -27,6 +27,9 @@ export type Alignment = "left" | "center" | "right";
 export const alignmentAt: (state: EditorState) => Alignment;
 
 // @beta
+export const applyFormat: (format: TextFormat) => (state: EditorState, schema?: EditorSchema) => Transaction | null;
+
+// @beta
 export const argAsContent: (at: number, caret?: number) => EditorCommand;
 
 // @beta
@@ -86,6 +89,9 @@ export const cellAt: (table: TableModel, offset: number) => {
     row: number;
     column: number;
 } | null;
+
+// @beta
+export const clearFormatting: (state: EditorState, schema?: EditorSchema) => Transaction | null;
 
 // @beta
 export const COLORS: {
@@ -243,6 +249,7 @@ export interface EditorView {
     layoutOffset(offset: number): number;
     readonly plugins: readonly EditorPlugin[];
     redo(): boolean;
+    redraw(): void;
     run(command: EditorCommand): boolean;
     runKey(key: string): boolean;
     readonly schema: EditorSchema;
@@ -268,7 +275,28 @@ export const escapeMarkup: (text: string, before?: string, after?: string) => st
 export const exitBlock: (dir: 1 | -1) => (state: EditorState, schema?: EditorSchema) => Transaction | null;
 
 // @beta
+export interface FindMatch {
+    from: number;
+    to: number;
+}
+
+// @beta
+export const findMatches: (state: EditorState, query: string, options?: FindOptions, schema?: EditorSchema) => FindMatch[];
+
+// @beta
+export interface FindOptions {
+    matchCase?: boolean;
+    wholeWord?: boolean;
+}
+
+// @beta
 export const fontAt: (state: EditorState, schema?: EditorSchema) => string | null;
+
+// @beta
+export const FORMAT_MARKS: readonly Mark[];
+
+// @beta
+export const formatAt: (state: EditorState, schema?: EditorSchema) => TextFormat;
 
 // @beta
 export const fromTypstreamPlugin: (plugin: TypstreamPlugin) => EditorPlugin | null;
@@ -278,9 +306,11 @@ export interface Glyph {
     ascent: number;
     descent: number;
     flags: number;
+    font: string;
     from: number;
     line: number;
     page: number;
+    size: number;
     to: number;
     width: number;
     x: number;
@@ -457,6 +487,12 @@ export interface PageRect {
 }
 
 // @beta
+export const PALETTE: {
+    value: string;
+    label: string;
+}[];
+
+// @beta
 export interface PluginView {
     destroy?(): void;
     update?(view: EditorView, previous: EditorState): void;
@@ -467,6 +503,12 @@ export const readString: (literal: string) => string | null;
 
 // @beta
 export const removeArg: EditorCommand;
+
+// @beta
+export const replaceAll: (query: string, replacement: string, options?: FindOptions) => (state: EditorState, schema?: EditorSchema) => Transaction | null;
+
+// @beta
+export const replaceMatch: (match: FindMatch, replacement: string) => (state: EditorState, schema?: EditorSchema) => Transaction | null;
 
 // @beta
 export const schemaOf: (plugins: readonly EditorPlugin[]) => EditorSchema;
@@ -498,6 +540,9 @@ export const setLink: (given: string | null) => (state: EditorState, schema?: Ed
 export const setMark: (mark: Mark, value: string | true | null) => (state: EditorState, schema?: EditorSchema) => Transaction | null;
 
 // @beta
+export const setTextStyle: (style: TextStyle) => (state: EditorState, schema?: EditorSchema) => Transaction | null;
+
+// @beta
 export const snap: (state: EditorState, offset: number, schema?: EditorSchema) => number;
 
 // @beta
@@ -526,6 +571,18 @@ export interface TableModel {
 export const tableTemplate: (rows: number, columns: number) => string;
 
 // @beta
+export type TextFormat = readonly {
+    mark: Mark;
+    value: string | true;
+}[];
+
+// @beta
+export type TextStyle = "normal" | "title" | 1 | 2 | 3 | 4 | 5 | 6;
+
+// @beta
+export const textStyleAt: (state: EditorState, schema?: EditorSchema) => TextStyle | null;
+
+// @beta
 export const toggleList: (kind: "list" | "enum") => (state: EditorState, schema?: EditorSchema) => Transaction | null;
 
 // @beta
@@ -541,8 +598,12 @@ export interface ToolbarItem {
     items?: ToolbarItem[];
     key: string;
     label: string;
+    labelStyle?: {
+        size?: number;
+        bold?: boolean;
+    };
     picker?: {
-        kind: "color" | "select" | "font";
+        kind: "color" | "select" | "font" | "size";
         options: {
             value: string | null;
             label: string;

@@ -14,8 +14,8 @@ to PDF and converts to Word, because it is the same layout. Nobody writes Typst:
 star), the toolbars write the markup, tables get buttons for their rows and columns, and a plugin's components (edu's
 questions, a mind map) come from the insert menu with a form for their settings.
 
-Around the pages it has the chrome of [Plate](https://platejs.org)'s editors, written for Typst: a fixed toolbar, a
-floating toolbar over a selection, an insert menu and a slash menu, and a bar over the component at the caret. It is a
+Around the pages it has the chrome a word processor has, written for Typst: a fixed toolbar laid out as Google Docs'
+is, a floating toolbar over a selection, an insert menu and a slash menu, and a bar over the component at the caret. It is a
 thin React layer over [`@typstream/editor-core`](/docs/reference/editor-core), which does the editing.
 
 ## Install
@@ -70,8 +70,27 @@ import { htmlCompat, universe } from "typstream";
   one too. Backspace at an item's start moves a nested item up a level and makes a top-level one a paragraph.
 - **Out of a component**: Ctrl+Enter (⌘+Enter) starts a paragraph after the question, table, figure or list the caret
   is in, and Ctrl+Shift+Enter one before it, so text can follow a component that ends the document.
-- **The fixed toolbar**: undo and redo, insert, the block's type (text, headings, lists), font, font size, bold, italic,
-  underline, strikethrough, sub- and superscript, text colour and highlight, alignment, lists and indentation.
+- **The fixed toolbar**, as Google Docs lays its own out: Insert, then search, undo, redo, print and paint format; the
+  zoom; the paragraph's style (Normal text, Title, Heading 1–6, each shown in its own size); the font; the font size
+  between − and +; bold, italic and underline; text and highlight colour (Docs' palette); link and image; alignment,
+  lists, indentation, clear formatting, strikethrough, sub- and superscript. The font and size show what the pages
+  have at the selection (Typst's 11pt, a template's font) where the source sets none. What doesn't fit the editor's
+  width goes into a ⋮ menu at the row's end, the least used first (superscript, then clear formatting, …); bold,
+  italic, underline, Insert and undo stay longest. Plugins' groups of items come after the editor's.
+- **Find and replace**: the search button or Ctrl+F (⌘+F) opens a find bar over the pages; Ctrl+H (⌘+H) opens it with
+  its replace row. It finds the text the pages show (through bold and other marks), highlights every match, selects the
+  one it is on, and counts them; Enter and Shift+Enter go to the next and previous, Match case and Whole words narrow
+  it, Replace and Replace all write as typing does (Replace all is one undo step), and Escape leaves it with the match
+  selected.
+- **Paint format**: the brush copies the selection's formatting (or the word's at the caret) and gives it to the next
+  selection made with the pointer, or to the word clicked; a double click keeps it for more than one use, until it is
+  clicked again or Escape. Ctrl+Alt+C and Ctrl+Alt+V copy and paste a format with the keys; Ctrl+\\ clears it.
+- **Print** (the button, or Ctrl+P in the document) prints the document's PDF, the pages exactly as they are shown.
+- **Zoom**: Fit (the editor's width) or 50–200% of the pages' size; past the editor's width they scroll sideways. The
+  `layout` prop is the zoom it starts with.
+- **Images**: Upload from computer puts the file among the document's files (`images/<name>`) and an `#image(…)` at the
+  caret; `onFilesChange` gets the files the editor added, so the app can keep them with the source. With a
+  `resolveImage`, By URL inserts an image by its address.
 - **The font picker**: Typst's own families, and each plugin's (`editor.fonts`). With
   [`@typstream/google-fonts`](/docs/reference/google-fonts) among the plugins it lists three dozen families for
   teachers' documents, and its search finds any family of the library the engine can load, also by the font it
@@ -97,9 +116,11 @@ import { htmlCompat, universe } from "typstream";
   a teacher means it: a word (`speed`, the `km` of `3km`, the `CO` of `CO_2`) as text, the letters a formula
   multiplies apart (`y = 2mx + b` is written `2m x + b`, `v = u + at` as `a t`). A new component with sample text
   has the caret in it, the sample selected, so typing replaces it.
-- **Shortcuts**: Ctrl or ⌘ with B, I, U, Shift+X (strikethrough), Z and Shift+Z, Alt+1–3 for headings, Shift+8 and
-  Shift+7 for lists, Enter and Shift+Enter to leave a component; Tab indents a list item or moves to the next table
-  cell.
+- **Shortcuts**, Google Docs' where it has them: Ctrl or ⌘ with B, I, U, Shift+X (strikethrough), comma and full stop
+  (sub- and superscript), Z and Shift+Z, Alt+0 for normal text and Alt+1–6 for headings, Shift+8 and Shift+7 for lists,
+  Shift+L, E and R to align, Shift+. and Shift+, for a bigger or smaller font, \\ to clear formatting, F and H to find
+  and replace, P to print, K for a link, Enter and Shift+Enter to leave a component; Tab indents a list item or moves
+  to the next table cell.
 
 ## API
 

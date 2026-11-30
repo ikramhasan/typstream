@@ -7,12 +7,17 @@
 
 import type { FileDelta, TypstreamPlugin } from "@typstream/core";
 import {
+  applyFormat,
   basicPlugins,
   createEditor,
   type EditorPlugin,
   type EditorView,
+  formatAt,
   fromTypstreamPlugin,
+  insertBlock,
   matchesShortcut,
+  type TextFormat,
+  typstString,
 } from "@typstream/editor-core";
 import type { DocumentOptions, Engine, EngineDocument, ImageResolver } from "@typstream/engine";
 import { acquireEngine, releaseEngine, useTypstreamDefaults } from "@typstream/react";
@@ -38,6 +43,7 @@ import { ComponentBar, EquationPanel } from "./panels";
 import { paneOf } from "./place";
 import { ensureEditorStyles } from "./styles";
 import { FixedToolbar, FloatingToolbar, openPrompt, Switches } from "./toolbar";
+import { FindBar, type FindState, matchesIn, printPdf, stepFontSize, type ToolbarActions, type Zoom } from "./tools";
 import { APPLE, Bounds } from "./ui";
 
 /** Props of {@link TypstEditor}. @beta */
@@ -61,11 +67,20 @@ export interface TypstEditorProps {
   inputs?: Record<string, string>;
   /** Files the document reads. */
   files?: FileDelta;
+  /**
+   * Called when the editor adds files to the document (an image uploaded from the toolbar), with
+   * the files it added so far: the app keeps them with the source. Without it, images can still be
+   * uploaded, but only this editor has their files.
+   */
+  onFilesChange?: (added: FileDelta) => void;
   /** Resolves images the document names but has no file for (as `<Typstream>`'s). */
   resolveImage?: DocumentOptions["resolveImage"];
   /** The engine; default the provider's, else the page's shared worker. */
   engine?: Engine;
-  /** How the pages sit in the editor: as the page view's `layout`. Default `fixed`. */
+  /**
+   * How the pages sit in the editor at first: `fixed` (default), at their size (100%), or
+   * `fit-width`, as wide as the editor (the zoom menu's Fit). The zoom menu changes it.
+   */
   layout?: "fixed" | "fit-width";
   /** Show the fixed toolbar (default true). */
   toolbar?: boolean;
@@ -108,6 +123,27 @@ const keysOf = (plugins: readonly { key: string }[]): string => plugins.map((p) 
 /** Where the open slash menu takes the document's keys (Up, Down, Enter, Escape). */
 type SlashKeys = RefObject<((event: KeyboardEvent) => boolean) | null>;
 
+/** The find bar, while it is open. */
+interface Finding {
+  find: FindState;
+  replace: boolean;
+  /** Opened again (Ctrl+F while open): its field takes the keys again. */
+  opened: number;
+}
+
+/** A file name Typst can read and a person can recognise: letters, digits, `-`, `_` and `.`. */
+const fileName = (name: string): string => {
+  const dot = name.lastIndexOf(".");
+  const ext = (dot > 0 ? name.slice(dot + 1) : "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+  const base =
+    (dot > 0 ? name.slice(0, dot) : name)
+      .normalize("NFKD")
+      .replace(/[^\w.-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "image";
+  return `${base}.${ext}`;
+};
+
 /** The editor's chrome: toolbars and panels, following the view on their own (the root doesn't re-render). */
 const Chrome = memo(function Chrome({
   view,
@@ -115,22 +151,43 @@ const Chrome = memo(function Chrome({
   slash,
   slashKeys,
   closeSlash,
+  finding,
+  setFinding,
 }: {
   view: EditorView;
   props: TypstEditorProps;
   slash: SlashSession | null;
   slashKeys: SlashKeys;
   closeSlash: () => void;
+  finding: Finding | null;
+  setFinding: (f: Finding | null) => void;
 }) {
   useViewFrame(view);
-  if (props.readOnly) return null;
   return (
     <>
-      {/* Before the floating toolbar, which keeps clear of it. */}
-      <ComponentBar view={view} />
-      {props.floatingToolbar !== false && <FloatingToolbar view={view} extra={props.floatingStart?.(view)} />}
-      <EquationPanel view={view} />
-      {slash && <SlashMenu view={view} session={slash} keys={slashKeys} onClose={closeSlash} />}
+      {finding && (
+        <FindBar
+          key={finding.opened}
+          view={view}
+          find={finding.find}
+          setFind={(find) => setFinding({ ...finding, find })}
+          replace={finding.replace && !props.readOnly}
+          setReplace={(replace) => setFinding({ ...finding, replace })}
+          onClose={() => {
+            setFinding(null);
+            view.focus();
+          }}
+        />
+      )}
+      {!props.readOnly && (
+        <>
+          {/* Before the floating toolbar, which keeps clear of it. */}
+          <ComponentBar view={view} />
+          {props.floatingToolbar !== false && <FloatingToolbar view={view} extra={props.floatingStart?.(view)} />}
+          <EquationPanel view={view} />
+          {slash && <SlashMenu view={view} session={slash} keys={slashKeys} onClose={closeSlash} />}
+        </>
+      )}
     </>
   );
 });
@@ -162,7 +219,7 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
   const recent = useRef<string[]>([]);
 
   // The document opens again when what it is opened with changes: its engine, plugins (by key, so
-  // arrays written inline don't reopen it on every render), preamble, layout. Opening again drops the
+  // arrays written inline don't reopen it on every render), preamble. Opening again drops the
   // caret and the history; the text is kept.
   const pluginKeys = keysOf(plugins);
   const editorPluginKeys = keysOf(props.editorPlugins ?? NO_EDITOR_PLUGINS);
@@ -181,6 +238,52 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
     () => ({ ...templateSpec?.inputs, ...inputs, ...switched }),
     [templateSpec, inputs, switched],
   );
+  /** A switch turned off writes an empty input over the app's or template's that had its value. */
+  const onSwitch = (input: string, on: boolean, value: string) =>
+    setSwitched((before) => {
+      const next = { ...before };
+      if (on) next[input] = value;
+      else if ({ ...templateSpec?.inputs, ...inputs }[input] === value) next[input] = "";
+      else delete next[input];
+      return next;
+    });
+  // The find bar; its search, read by the highlights it draws on the pages.
+  const [finding, setFindingState] = useState<Finding | null>(null);
+  const findRef = useRef<FindState | null>(null);
+  const setFinding = useCallback((f: Finding | null) => {
+    findRef.current = f?.find ?? null;
+    setFindingState(f);
+  }, []);
+  const openFind = useCallback(
+    (replace: boolean) =>
+      setFindingState((f) => {
+        const next: Finding = {
+          find: f?.find ?? { query: "", options: {}, current: null },
+          replace: replace || (f?.replace ?? false),
+          opened: (f?.opened ?? 0) + 1,
+        };
+        findRef.current = next.find;
+        return next;
+      }),
+    [],
+  );
+  const [zoom, setZoom] = useState<Zoom>(layout === "fit-width" ? "fit" : 1);
+  // A new `layout` is a new zoom: the pages are laid out again, the document isn't opened again.
+  const firstLayout = useRef(layout);
+  useEffect(() => {
+    if (layout === firstLayout.current) return;
+    firstLayout.current = layout;
+    setZoom(layout === "fit-width" ? "fit" : 1);
+  }, [layout]);
+  /** The paint format brush: the format it carries, and whether it stays after a use. */
+  const [paint, setPaint] = useState<{ format: TextFormat; sticky: boolean } | null>(null);
+  /** The format Ctrl+Alt+C copied, for Ctrl+Alt+V. */
+  const copiedFormat = useRef<TextFormat | null>(null);
+  const [printing, setPrinting] = useState(false);
+  /** Files the editor added (uploaded images), sent with the document's own. */
+  const added = useRef<FileDelta>({});
+  /** What the chrome's keys do, as of the latest render. */
+  const tools = useRef({ find: openFind, print: () => {}, painting: false, dropPaint: () => {} });
   const engineProp = props.engine ?? defaults.engine;
 
   useLayoutEffect(() => {
@@ -215,7 +318,31 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
         return null;
       },
       handleKeyDown: (view, e) => {
+        // Google Docs' keys for its tools: search, print, the paint format brush, the font size.
+        if (matchesShortcut("Mod-f", e, APPLE) || matchesShortcut("Mod-h", e, APPLE)) {
+          tools.current.find(matchesShortcut("Mod-h", e, APPLE));
+          return true;
+        }
+        if (matchesShortcut("Mod-p", e, APPLE)) {
+          tools.current.print();
+          return true;
+        }
+        if (matchesShortcut("Mod-Alt-c", e, APPLE)) {
+          copiedFormat.current = formatAt(view.state, view.schema);
+          return true;
+        }
         if (latest.current.readOnly) return false;
+        if (e.key === "Escape" && tools.current.painting) {
+          tools.current.dropPaint();
+          return true;
+        }
+        if (matchesShortcut("Mod-Alt-v", e, APPLE)) {
+          if (copiedFormat.current) view.run(applyFormat(copiedFormat.current));
+          return true;
+        }
+        if (matchesShortcut("Mod-Shift-.", e, APPLE) || matchesShortcut("Mod-Shift-,", e, APPLE)) {
+          return stepFontSize(view, matchesShortcut("Mod-Shift-.", e, APPLE) ? 1 : -1);
+        }
         if (slashKeys.current?.(e)) return true;
         // WAI-ARIA's key to a toolbar from what it formats.
         if (matchesShortcut("Alt-F10", e, APPLE)) {
@@ -233,7 +360,20 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
         return true;
       },
     };
-    const editorPlugins = [chrome, ...given];
+    // The find bar's matches, highlighted on the pages.
+    const highlights: EditorPlugin = {
+      key: "tse-find",
+      decorations: (state, schema) => {
+        const find = findRef.current;
+        if (!find?.query) return [];
+        return matchesIn(state, schema, find).map((m) => ({
+          from: m.from,
+          to: m.to,
+          class: m.from === find.current ? "tse-find-current" : "tse-find-match",
+        }));
+      },
+    };
+    const editorPlugins = [chrome, ...given, highlights];
     const images = !!opened.current.resolveImage;
     // Typst's parser (the commands' syntax tree) loads once, a few tens of KB.
     loadSyntax()
@@ -246,7 +386,7 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
           pageFormat: "drawing",
           positions: true,
           text: source,
-          files: files ?? {},
+          files: { ...files, ...added.current },
           ...(Object.keys(allInputs).length ? { inputs: allInputs } : {}),
           ...(plugins.length ? { plugins } : {}),
           ...(fullPreamble ? { preamble: fullPreamble } : {}),
@@ -260,7 +400,8 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
           doc: document,
           text: source,
           plugins: editorPlugins,
-          layout,
+          // Fixed pages, which the zoom scales (Fit: the editor's width).
+          layout: "fixed",
           readOnly: latest.current.readOnly,
           placeholder: latest.current.placeholder ?? "Write something, or press / to insert",
           onChange: (text) => {
@@ -288,7 +429,7 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
       setDoc(null);
       if (shared) releaseEngine();
     };
-  }, [engineProp, pluginKeys, editorPluginKeys, fullPreamble, layout, !!resolveImage]);
+  }, [engineProp, pluginKeys, editorPluginKeys, fullPreamble, !!resolveImage]);
 
   // A source from outside (an AI edit, a reload): one edit. Not one the editor itself reported a
   // moment ago: two changes in one render (a key, then a word quoted in a formula) reach the app
@@ -306,6 +447,11 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
     recent.current = [];
     view.setText(props.source);
   }, [view, props.source]);
+  // The highlights follow the find bar's search (they are drawn from a ref the state doesn't hold).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: drawn again when the search changes
+  useEffect(() => {
+    view?.redraw();
+  }, [view, finding]);
   // Inputs the same as the document's change nothing (a switch turned off leaves none at all).
   useEffect(() => {
     doc?.setInputs(allInputs);
@@ -359,23 +505,111 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
 
   const closeSlash = useCallback(() => setSlash(null), []);
 
+  // The paint format brush, once picked up: a selection made with the pointer (or a click on a word)
+  // gets its format, and the brush goes down unless it was picked up to keep (a double click).
+  useEffect(() => {
+    if (!view || !paint) return;
+    const win = view.element.ownerDocument.defaultView as Window;
+    const up = (e: PointerEvent) => {
+      if (e.button !== 0 || !view.element.contains(e.target as Node)) return;
+      // After the editor's own handlers have set the selection.
+      win.setTimeout(() => {
+        view.run(applyFormat(paint.format));
+        if (!paint.sticky) setPaint(null);
+      }, 0);
+    };
+    win.addEventListener("pointerup", up, true);
+    return () => win.removeEventListener("pointerup", up, true);
+  }, [view, paint]);
+
+  const print = useCallback(() => {
+    if (!doc || printing) return;
+    setPrinting(true);
+    doc
+      .exportPdf()
+      .then((bytes) => printPdf(bytes, (host.current ?? document.body).ownerDocument))
+      .catch((error: unknown) => setFailed(`couldn't print: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => setPrinting(false));
+  }, [doc, printing]);
+
+  /** Inserts an image of the document's files on a line of its own at the caret. */
+  const insertImage = useCallback(
+    (path: string) => {
+      if (!view) return;
+      view.run(insertBlock(`#image(${typstString(path)})`));
+      view.focus();
+    },
+    [view],
+  );
+  const uploadImage = useCallback(
+    (file: File) => {
+      if (!doc) return;
+      file.arrayBuffer().then((buffer) => {
+        const taken = { ...files, ...added.current };
+        const name = fileName(file.name);
+        let path = `images/${name}`;
+        for (let i = 2; path in taken; i++) path = `images/${name.replace(/(\.[^.]+)$/, `-${i}$1`)}`;
+        const bytes = new Uint8Array(buffer);
+        added.current = { ...added.current, [path]: bytes };
+        doc.setFiles({ [path]: bytes });
+        latest.current.onFilesChange?.(added.current);
+        insertImage(path);
+      });
+    },
+    [doc, files, insertImage],
+  );
+
+  const actions = useMemo<ToolbarActions>(
+    () => ({
+      find: openFind,
+      print,
+      printing,
+      zoom,
+      setZoom: (z) => {
+        setZoom(z);
+        view?.focus();
+      },
+      paint: paint ? { sticky: paint.sticky } : null,
+      togglePaint: (sticky) => {
+        if (!view) return;
+        setPaint((p) => (p && !sticky ? null : { format: formatAt(view.state, view.schema), sticky }));
+        view.focus();
+      },
+      uploadImage,
+      imageByUrl: resolveImage ? insertImage : null,
+    }),
+    [openFind, print, printing, zoom, paint, view, uploadImage, insertImage, resolveImage],
+  );
+  tools.current = { find: openFind, print, painting: !!paint, dropPaint: () => setPaint(null) };
+
   useImperativeHandle(ref, () => ({ view, document: doc, focus: () => view?.focus() }), [view, doc]);
 
   // Menus, popovers and forms stay inside the editor's pane, however narrow it is.
   const bounds = useCallback(() => (view ? paneOf(view) : null), [view]);
 
   const className = props.className ? `tse-root ${props.className}` : "tse-root";
+  // The pages' zoom: a factor of their size (the page view's `--typstream-zoom`), or their width the editor's.
+  const style =
+    zoom === 1 ? props.style : ({ ...props.style, "--typstream-zoom": zoom === "fit" ? 1 : zoom } as CSSProperties);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps the focus where it is
-    <div className={className} style={props.style} data-layout={layout} onMouseDown={keepKeys}>
+    <div
+      className={className}
+      style={style}
+      data-layout={layout}
+      data-zoom={zoom === 1 ? undefined : String(zoom)}
+      data-painting={paint ? "" : undefined}
+      onMouseDown={keepKeys}
+    >
       <Bounds.Provider value={bounds}>
         {view && props.toolbar !== false && !props.readOnly && (
           <FixedToolbar
             view={view}
+            actions={actions}
             end={
               view.plugins.some((p) => p.switches?.length) ? (
                 <>
-                  <Switches view={view} on={switched} onChange={setSwitched} />
+                  <Switches view={view} inputs={allInputs} onChange={onSwitch} />
                   {props.toolbarEnd}
                 </>
               ) : (
@@ -393,7 +627,17 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
             The editor couldn't start: {failed}
           </p>
         )}
-        {view && <Chrome view={view} props={props} slash={slash} slashKeys={slashKeys} closeSlash={closeSlash} />}
+        {view && (
+          <Chrome
+            view={view}
+            props={props}
+            slash={slash}
+            slashKeys={slashKeys}
+            closeSlash={closeSlash}
+            finding={finding}
+            setFinding={setFinding}
+          />
+        )}
       </Bounds.Provider>
     </div>
   );

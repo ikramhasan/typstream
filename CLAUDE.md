@@ -128,7 +128,7 @@ In `packages/engine-wasm` (Rust build, ~3 min cold):
 In `packages/engine`:
 - `pnpm test`: the `node` vitest project (client against a fake worker; server and protocol conformance against engine-wasm in-process). Needs engine-wasm's `dist/`.
 - `pnpm test:browser`: the `browser` project, the real worker in Chromium, Firefox and WebKit (vitest browser mode, Playwright). `BROWSERS=chromium` runs one.
-- `pnpm size`: main thread ≤ 10.2 KB, worker JS ≤ 40 KB, `@typstream/engine/websocket` and `@typstream/engine/images` ≤ 1.5 KB gzipped each, `@typstream/engine/prefetch` ≤ 3 KB, the DOCX writer the worker `import()`s ≤ 14.4 KB.
+- `pnpm size`: main thread ≤ 10.5 KB, worker JS ≤ 40 KB, `@typstream/engine/websocket` and `@typstream/engine/images` ≤ 1.5 KB gzipped each, `@typstream/engine/prefetch` ≤ 3 KB, the DOCX writer the worker `import()`s ≤ 14.4 KB.
 - Every compile follows the layout profile (#129): the server puts `LAYOUT_PROFILE` (`src/server/profile.ts`) before
   every compile's and export's preamble (constant 1.3em pitch, ragged right, no hyphenation, unbreakable table rows),
   so a DOCX can match the pages; heal's `layout-profile` lint removes what would beat it. In HTML compiles it changes
@@ -206,7 +206,7 @@ In `packages/editor-core` and `packages/editor-react` (#36):
 - `pnpm test`: the commands against Typst's parser (`__tests__/support.ts` marks a state with `‸` or `«…»` and checks
   the result parses). `pnpm test:browser`: the view and `<TypstEditor>` on the real worker in Chromium, Firefox and
   WebKit (Playwright clicks and keys); editor-react's tests write screenshots to `__tests__/browser/screenshots/`
-  (ignored) for a look. `pnpm size`: editor-core ≤ 44 KB, editor-react ≤ 30.0 KB gzipped.
+  (ignored) for a look. `pnpm size`: editor-core ≤ 46.5 KB, editor-react ≤ 37.5 KB gzipped.
 - Where Typst lays out nothing beside the caret (a paragraph's last space, an empty paragraph, item or cell) the view
   compiles a non-breaking space there (`caretAnchor`), never written to the source: the engine's text then differs
   from `view.state.text` by it. Tests wait for `view.laidOut`, not for `artifactInput` to equal the text, and layout

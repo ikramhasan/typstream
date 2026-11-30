@@ -42,7 +42,9 @@ const measure = async (label, entry, budget, external) => {
 // when Trusted Types (#70) had left it at 8.45. 9.5 KB until canvas pages' `pageFormat` and `setPageFormat()`
 // (#14, 44 bytes) came in after render islands (#28) had left it 4 bytes under. 9.6 KB until `engine.preload()`
 // (its warm-up documents and sample, 0.37 KB) made it 9.97 KB; the rest is room for CI's Node 24 zlib.
-const MAIN_THREAD = 10.2 * 1024;
+// 10.2 KB until the editor's positions (#36: `positions`, `setPositions()`, `artifactInput` and their mapping
+// through healing, 0.15 KB, and the glyphs' sizes and fonts) met it: 10.35 KB.
+const MAIN_THREAD = 10.5 * 1024;
 
 const ok = [
   await measure("@typstream/engine (main thread)", "src/index.ts", MAIN_THREAD, ["@typstream/heal"]),

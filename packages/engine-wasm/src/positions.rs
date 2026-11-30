@@ -39,8 +39,9 @@ use typst_layout::Page;
 use crate::js::set;
 use crate::world::MemWorld;
 
-/// Floats per glyph cluster: x, baseline y, advance, ascent, descent, from, to, flags.
-pub const GLYPH_STRIDE: usize = 8;
+/// Floats per glyph cluster: x, baseline y, advance, ascent, descent, from, to, flags, the font's
+/// size (unscaled: what the document set) and its family's index in `PagePositions::fonts`.
+pub const GLYPH_STRIDE: usize = 10;
 
 /// `flags`: the range is exactly the characters drawn (text in markup or math), not a whole node.
 const EXACT: u32 = 1;
@@ -52,6 +53,9 @@ const RTL: u32 = 4;
 /// Where a page's source went (see the module docs).
 pub struct PagePositions {
     pub glyphs: Vec<f32>,
+    /// The font families the glyphs are set in, each once, as a glyph's last float indexes them:
+    /// what an editor's font picker shows at the caret.
+    pub fonts: Vec<String>,
     /// In the order they start: only those that cover some of `/main.typ`.
     pub elements: Vec<Element>,
 }
@@ -97,12 +101,14 @@ pub fn page_positions(world: &MemWorld, page: &Page) -> PagePositions {
     let mut walker = Walker {
         spans: Spans::new(world),
         glyphs: Vec::new(),
+        fonts: Vec::new(),
         elements: Vec::new(),
         open: Vec::new(),
     };
     walker.walk(&page.frame, Transform::identity());
     PagePositions {
         glyphs: walker.glyphs,
+        fonts: walker.fonts,
         elements: walker.elements.into_iter().filter(|e| e.covers.is_some()).collect(),
     }
 }
@@ -180,6 +186,7 @@ fn union(range: &mut Option<(f32, f32)>, from: f32, to: f32) {
 struct Walker<'a> {
     spans: Spans<'a>,
     glyphs: Vec<f32>,
+    fonts: Vec<String>,
     elements: Vec<Element>,
     /// Indices of the elements started and not ended yet, outermost first.
     open: Vec<usize>,
@@ -287,6 +294,14 @@ impl Walker<'_> {
         let metrics = text.font.metrics();
         let ascent = metrics.ascender.get() * size;
         let descent = -metrics.descender.get() * size;
+        let family = &text.font.info().family;
+        let font = match self.fonts.iter().position(|f| f == family) {
+            Some(i) => i,
+            None => {
+                self.fonts.push(family.clone());
+                self.fonts.len() - 1
+            }
+        } as f32;
         let dir_flag = if crate::text::run_dir(text) == Some(typst::layout::Dir::RTL) { RTL } else { 0 };
         let mut x = 0.0;
         let mut i = 0;
@@ -316,6 +331,8 @@ impl Walker<'_> {
                 from,
                 to,
                 flags as f32,
+                size as f32,
+                font,
             ]);
             x += advance;
             i = j;

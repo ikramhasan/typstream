@@ -13,7 +13,9 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 // 28.6 KB until a component's choices, yes/no and numbers went on its bar, a formula's field opened
 // on a click or Enter, plugins' switches ("Show answers") joined the toolbar, and Escape in a form gives the
 // keys back to the document in Firefox and WebKit (2026-11-11): 1.3 KB.
-const BUDGET = 30.0 * 1024;
+// 30.0 KB until the fixed toolbar became Google Docs' (2026-11-30), 6.9 KB: find and replace, print, paint
+// format, zoom, the font size field, image upload, groups that go into a ⋮ menu, and ten icons.
+const BUDGET = 37.5 * 1024;
 
 const result = await build({
   entryPoints: ["src/index.ts"],

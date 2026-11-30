@@ -20,7 +20,7 @@ interface Glyph {
 const glyphsOf = (p: PagePositions): Glyph[] => {
   const f = new Float32Array(p.glyphs.buffer, p.glyphs.byteOffset, p.glyphs.byteLength >> 2);
   const out: Glyph[] = [];
-  for (let i = 0; i < f.length; i += 8) {
+  for (let i = 0; i < f.length; i += 10) {
     out.push({
       x: f[i] as number,
       y: f[i + 1] as number,

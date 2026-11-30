@@ -827,10 +827,26 @@ export const ComponentBar = ({ view }: { view: EditorView }) => {
       e.stopPropagation();
       setFieldOpen(true);
     };
+    // A click on the component already selected (its field closed by Escape) opens the field again:
+    // the selection doesn't change, so the effect on another component below doesn't run.
+    const win = el.ownerDocument.defaultView as Window;
+    const onUp = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const before = view.state.selection;
+      win.setTimeout(() => {
+        const c = view.components()[0];
+        const s = c ? specOf(view, c.name) : undefined;
+        const { selection } = view.state;
+        if (!c || !s?.field || !selection.node || view.state.from !== c.from || view.state.to !== c.to) return;
+        if (before.anchor === selection.anchor && before.head === selection.head && before.node) setFieldOpen(true);
+      }, 0);
+    };
     el.addEventListener("pointerdown", onDown, true);
+    el.addEventListener("pointerup", onUp, true);
     el.addEventListener("keydown", onKey, true);
     return () => {
       el.removeEventListener("pointerdown", onDown, true);
+      el.removeEventListener("pointerup", onUp, true);
       el.removeEventListener("keydown", onKey, true);
     };
   }, [view]);

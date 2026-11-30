@@ -13,7 +13,9 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 // clicks beside what draws no text.
 // 42.4 KB until code arguments were opened by a click (written as content, kept when the pages
 // show the click was on one) and a rubric's rows got their keys: 1.6 KB.
-const BUDGET = 44 * 1024;
+// 44 KB until Google Docs' toolbar (2026-11-30), 1.6 KB: text styles (Title, Heading 5 and 6), find and
+// replace, paint format and clear formatting, its palette, and the glyphs' sizes and fonts.
+const BUDGET = 46.5 * 1024;
 
 const result = await build({
   entryPoints: ["src/index.ts"],

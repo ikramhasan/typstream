@@ -160,6 +160,7 @@ export type PageLink = { url: string; x: number; y: number; width: number; heigh
 // @public
 export type PagePositions = {
     glyphs: Uint8Array;
+    fonts: string[];
     elements: {
         kind: string;
         from: number;

@@ -18,11 +18,11 @@ const words = (x: number, y: number, n: number): G[] =>
 
 const layoutOf = (...pages: G[][]): Layout => {
   const positions = pages.map((glyphs) => {
-    const f = new Float32Array(glyphs.length * 8);
+    const f = new Float32Array(glyphs.length * 10);
     glyphs.forEach(([x, y, width, size, from, to, flags = 1], i) => {
-      f.set([x, y, width, size * 0.8, size * 0.2, from, to, flags], i * 8);
+      f.set([x, y, width, size * 0.8, size * 0.2, from, to, flags, size, 0], i * 10);
     });
-    return { glyphs: new Uint8Array(f.buffer), elements: [] };
+    return { glyphs: new Uint8Array(f.buffer), fonts: ["Libertinus Serif"], elements: [] };
   });
   return new Layout({
     pages: pages.map(() => ({ width: 600, height: 800 })),

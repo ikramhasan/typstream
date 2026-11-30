@@ -4,9 +4,8 @@
 
 import type { EditorFontsSpec, FontCatalogueFile, FontCatalogueIndex } from "@typstream/core";
 import type { EditorView } from "@typstream/editor-core";
-import { ChevronDown } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, type MenuEntry, MenuList, Popover, revealHighlighted, usePopup } from "./ui";
+import { Button, Caret, type MenuEntry, MenuList, Popover, revealHighlighted, usePopup } from "./ui";
 
 /** A catalogue's `maxBytes` when it sets none (the engine's default). */
 const MAX_BYTES = 5_000_000;
@@ -199,12 +198,16 @@ export const FontMenu = ({
   view,
   label,
   value,
+  shown = value,
   options,
   onSelect,
 }: {
   view: EditorView;
   label: string;
+  /** The family the source names at the selection, if any. */
   value: string | null;
+  /** The family the button shows: the pages' where the source names none. */
+  shown?: string | null;
   options: { value: string | null; label: string }[];
   onSelect: (family: string | null) => void;
 }) => {
@@ -212,9 +215,18 @@ export const FontMenu = ({
   const specs = useMemo(() => view.plugins.flatMap((p) => (p.fonts ? [p.fonts] : [])), [view]);
   return (
     <>
-      <Button label={label} buttonRef={button} expanded={open} popup="dialog" onClick={toggle}>
-        <span className="tse-font-name">{value ?? label}</span>
-        <ChevronDown className="tse-chevron" aria-hidden="true" />
+      <Button
+        label={label}
+        buttonRef={button}
+        expanded={open}
+        popup="dialog"
+        onClick={toggle}
+        className="tse-dropdown tse-dropdown-font"
+        name={label}
+        description={shown ?? "Default"}
+      >
+        <span className="tse-dropdown-text">{shown ?? label}</span>
+        <Caret />
       </Button>
       {open && (
         <Popover anchor={anchor} onClose={close} ignore={button} label={label} className="tse-searchable tse-fonts">

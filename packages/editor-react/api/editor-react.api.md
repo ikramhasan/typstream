@@ -62,6 +62,7 @@ export interface TypstEditorProps {
     inputs?: Record<string, string>;
     layout?: "fixed" | "fit-width";
     onChange?: (source: string) => void;
+    onFilesChange?: (added: FileDelta) => void;
     onReady?: (view: EditorView) => void;
     placeholder?: string;
     plugins?: readonly TypstreamPlugin[];

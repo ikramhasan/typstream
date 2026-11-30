@@ -1,6 +1,9 @@
 // The fixed toolbar above the pages and the floating one over a text selection, from the plugins'
-// items (Plate's `FixedToolbar` and `FloatingToolbar`): toggles show whether a mark is on at the
-// selection, menus what the block is, pickers the colour, the size and the font.
+// items. The fixed one is laid out as Google Docs' is: search, undo, redo, print and paint format,
+// zoom, the text style, the font and its size, bold, italic, underline and the colours, link,
+// image and the insert menu, alignment, lists, indentation and clear formatting; what doesn't fit
+// goes, from the right, into a ⋮ menu. Toggles show whether a mark is on at the selection, menus
+// what the block is, the font and size fields what the pages show there.
 
 import type { EditorState, EditorView, ToolbarItem } from "@typstream/editor-core";
 import {
@@ -10,6 +13,7 @@ import {
   type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -20,10 +24,17 @@ import { FontMenu } from "./fonts";
 import { useViewFrame } from "./hooks";
 import { InsertMenu } from "./insert";
 import { type Box, componentBarBox, overlaps, paneOf } from "./place";
+import { FontSize, ImageMenu, laidOutText, PaintButton, type ToolbarActions, ZoomMenu } from "./tools";
 import { Button, ColorMenu, Held, Layer, Menu, Popover, Separator, usePopup } from "./ui";
 
 /** A view's prompt buttons by their item's key, in the order they were mounted: what opens their fields. */
 const prompts = new WeakMap<EditorView, { key: string; button: () => HTMLElement | null; open: () => void }[]>();
+
+/** What opens a view's ⋮ menu, while the fixed toolbar has one. */
+const overflows = new WeakMap<EditorView, () => void>();
+
+/** A prompt to open once its button is mounted (in the ⋮ menu, which was opened for it). */
+const pending = new WeakMap<EditorView, string>();
 
 /**
  * Opens a prompt item's field (the link's, on Ctrl+K) from the toolbar that shows it: the floating
@@ -35,7 +46,14 @@ export const openPrompt = (view: EditorView, key: string): boolean => {
     return p.key === key && !!b && getComputedStyle(b).visibility !== "hidden";
   });
   const one = shown.find((p) => p.button()?.closest(".tse-floating")) ?? shown[0];
-  if (!one) return false;
+  if (!one) {
+    // In the fixed toolbar's ⋮ menu: opened, then the field once its button is there.
+    const more = overflows.get(view);
+    if (!more) return false;
+    pending.set(view, key);
+    more();
+    return true;
+  }
   // In a narrow editor the fixed toolbar's button may be scrolled out of its row.
   one.button()?.scrollIntoView({ block: "nearest", inline: "nearest" });
   one.open();
@@ -82,6 +100,10 @@ const PromptButton = ({
     const list = prompts.get(view) ?? [];
     prompts.set(view, list);
     list.push(entry);
+    if (pending.get(view) === item.key) {
+      pending.delete(view);
+      entry.open();
+    }
     return () => {
       list.splice(list.indexOf(entry), 1);
     };
@@ -99,7 +121,7 @@ const PromptButton = ({
         onClick={show}
       />
       {open && (
-        <Popover anchor={anchor} onClose={close} ignore={button} label={item.prompt.label}>
+        <Popover anchor={anchor} onClose={close} ignore={button} label={item.label}>
           <form
             className="tse-field"
             style={{ padding: 4, minWidth: 260 }}
@@ -193,14 +215,18 @@ export const Item = ({ item, view }: { item: ToolbarItem; view: EditorView }) =>
           view={view}
           label={item.label}
           value={value}
+          shown={value ?? laidOutText(view)?.font ?? null}
           options={item.picker.options}
           onSelect={(v) => run(apply(v))}
         />
       );
+    if (item.picker.kind === "size")
+      return <FontSize item={item as ToolbarItem & { picker: NonNullable<ToolbarItem["picker"]> }} view={view} />;
     const current = item.picker.options.find((o) => o.value === value)?.label ?? "Default";
     return (
       <Menu
         label={item.label}
+        className="tse-dropdown"
         text={current}
         entries={item.picker.options.map((o) => ({
           key: o.label,
@@ -219,6 +245,8 @@ export const Item = ({ item, view }: { item: ToolbarItem; view: EditorView }) =>
       <Menu
         label={item.label}
         icon={icon}
+        // A word processor's box with the value in it (the text style), where it has no icon.
+        className={item.icon ? undefined : `tse-dropdown tse-dropdown-${item.key}`}
         // An icon alone says little: its tooltip has the keys of what it opens.
         shortcut={item.shortcut ?? (item.icon ? item.items.flatMap((i) => i.shortcut ?? []) : undefined)}
         text={item.icon ? undefined : (current ?? item.label)}
@@ -226,6 +254,7 @@ export const Item = ({ item, view }: { item: ToolbarItem; view: EditorView }) =>
           key: i.key,
           label: i.label,
           icon: i.icon,
+          labelStyle: i.labelStyle,
           shortcut: i.shortcut,
           active: i.active?.(state, schema),
           // What the block already is stays readable; what can't be done here is greyed.
@@ -264,8 +293,24 @@ const grouped = (items: ToolbarItem[], order: readonly string[]): ToolbarItem[][
   return [...groups.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([, v]) => v);
 };
 
-/** Groups in the order Plate's fixed toolbar has them. */
-const FIXED_ORDER = ["block", "font", "size", "marks", "color", "align", "list"];
+/** Groups in the order Google Docs' toolbar has them; a plugin's own come after. */
+const FIXED_ORDER = [
+  "add",
+  "tools",
+  "zoom",
+  "styles",
+  "block",
+  "font",
+  "size",
+  "marks",
+  "color",
+  "insert",
+  "align",
+  "list",
+  "indent",
+  "clear",
+  "script",
+];
 
 /**
  * What a toolbar shows at the view's state, as a string: it renders again only when this changes,
@@ -273,7 +318,8 @@ const FIXED_ORDER = ["block", "font", "size", "marks", "color", "align", "list"]
  */
 const stampOf = (view: EditorView, items: readonly ToolbarItem[]): string => {
   const { state, schema } = view;
-  const parts: unknown[] = [view.history.canUndo, view.history.canRedo];
+  const shown = laidOutText(view);
+  const parts: unknown[] = [view.history.canUndo, view.history.canRedo, shown?.size, shown?.font];
   const visit = (item: ToolbarItem) => {
     if (item.prompt) parts.push(item.prompt.value(state, schema));
     else if (item.picker) parts.push(item.picker.value(state, schema));
@@ -286,16 +332,68 @@ const stampOf = (view: EditorView, items: readonly ToolbarItem[]): string => {
   return JSON.stringify(parts);
 };
 
-/** The fixed toolbar's controls: its own row's, then the app's at its end. */
+/** The fixed toolbar's controls: its own row's (the ⋮ button included), then the app's at its end. */
 const CONTROLS = ":scope > .tse-fixed-items button, :scope > .tse-fixed-end button";
 
+/** Room the ⋮ button takes, with its separator. */
+const MORE_WIDTH = 44;
+
 /**
- * The toolbar above the pages: undo and redo, the insert menu, then the plugins' items, in one row
- * that scrolls sideways where the editor is narrower than it (its height, and so the pages under
- * it, never move with the selection). A WAI-ARIA toolbar: one Tab stop, the arrows between its
- * controls, Escape back to the document.
+ * Which groups go into the ⋮ menu first where the row has no room: the least used. Bold, italic
+ * and underline, the insert menu, and undo stay longest. A plugin's own groups go before all of them.
  */
-export const FixedToolbar = ({ view, end }: { view: EditorView; end?: ReactNode }) => {
+const HIDE_ORDER = [
+  "script",
+  "clear",
+  "indent",
+  "list",
+  "align",
+  "insert",
+  "zoom",
+  "color",
+  "size",
+  "font",
+  "styles",
+  "tools",
+  "marks",
+  "add",
+];
+
+/** The groups to put in the ⋮ menu so the rest fit `room`, given each group's width by key. */
+export const groupsToHide = (keys: readonly string[], widths: ReadonlyMap<string, number>, room: number): string[] => {
+  const width = (k: string) => widths.get(k) ?? 0;
+  const total = keys.reduce((a, k) => a + width(k), 0);
+  if (total <= room + 0.5) return [];
+  const rank = (k: string) => {
+    const i = HIDE_ORDER.indexOf(k);
+    return i < 0 ? -1 : i;
+  };
+  const order = [...keys].sort((a, b) => rank(a) - rank(b) || keys.indexOf(b) - keys.indexOf(a));
+  const hidden: string[] = [];
+  let used = total + MORE_WIDTH;
+  for (const k of order) {
+    if (used <= room) break;
+    hidden.push(k);
+    used -= width(k);
+  }
+  return hidden;
+};
+
+/**
+ * The toolbar above the pages, as Google Docs' (see the module's comment), in one row: groups that
+ * don't fit go, from the right, into the ⋮ menu at its end, so its height (and the pages under
+ * it) never moves. A WAI-ARIA toolbar: one Tab stop, the arrows between its controls, Escape back
+ * to the document.
+ */
+export const FixedToolbar = ({
+  view,
+  end,
+  actions,
+}: {
+  view: EditorView;
+  end?: ReactNode;
+  actions: ToolbarActions;
+}) => {
   useViewFrame(view);
   const stamp = stampOf(
     view,
@@ -303,6 +401,10 @@ export const FixedToolbar = ({ view, end }: { view: EditorView; end?: ReactNode 
   );
   const bar = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
+  /** The groups in the ⋮ menu, by key: what the row has no room for. */
+  const [hidden, setHidden] = useState<readonly string[]>([]);
+  /** Each group's width by key, as last measured in the row. */
+  const widths = useRef(new Map<string, number>());
   /** The control that is the toolbar's Tab stop: the one last focused. */
   const stop = useRef<HTMLButtonElement | null>(null);
   const controls = () => [...(bar.current?.querySelectorAll<HTMLButtonElement>(CONTROLS) ?? [])];
@@ -321,31 +423,29 @@ export const FixedToolbar = ({ view, end }: { view: EditorView; end?: ReactNode 
   };
   // After every render: a selection enables and disables controls.
   useLayoutEffect(rove);
-  // Which ends of the row have more: they fade out there. A wheel over the row scrolls it sideways.
-  useLayoutEffect(() => {
+  // How many groups fit: measured after every render (a group's width changes with what it shows) and
+  // when the toolbar's width does.
+  const measure = useCallback(() => {
     const el = row.current;
     if (!el) return;
-    const mark = () => {
-      const more = el.scrollWidth - el.clientWidth - el.scrollLeft;
-      el.dataset.more = `${el.scrollLeft > 1 ? "start" : ""} ${more > 1 ? "end" : ""}`;
-    };
-    const wheel = (e: WheelEvent) => {
-      if (e.deltaX || e.ctrlKey) return;
-      const before = el.scrollLeft;
-      el.scrollLeft += e.deltaY;
-      if (el.scrollLeft !== before) e.preventDefault();
-    };
-    mark();
-    const sizes = new ResizeObserver(mark);
-    sizes.observe(el);
-    el.addEventListener("scroll", mark);
-    el.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      sizes.disconnect();
-      el.removeEventListener("scroll", mark);
-      el.removeEventListener("wheel", wheel);
-    };
+    // Without its separator: the first shown has none, wherever it was.
+    for (const g of el.querySelectorAll<HTMLElement>(":scope > .tse-group[data-group]"))
+      widths.current.set(
+        g.dataset.group as string,
+        g.getBoundingClientRect().width + (g.querySelector(".tse-separator") ? 0 : 11),
+      );
+    const keys = (el.dataset.groups ?? "").split(" ").filter(Boolean);
+    const next = groupsToHide(keys, widths.current, el.clientWidth);
+    setHidden((h) => (h.join(" ") === next.join(" ") ? h : next));
   }, []);
+  useLayoutEffect(measure);
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(el);
+    return () => sizes.disconnect();
+  }, [measure]);
   // A popover's keys and focus come here too, through React's tree: only the toolbar's own controls count.
   const own = (target: EventTarget) => controls().includes(target as HTMLButtonElement);
   const onFocus = (e: ReactFocusEvent) => {
@@ -374,45 +474,152 @@ export const FixedToolbar = ({ view, end }: { view: EditorView; end?: ReactNode 
       onFocus={onFocus}
       onKeyDown={onKeyDown}
     >
-      <div ref={row} className="tse-fixed-items">
-        <FixedToolbarItems view={view} stamp={stamp} />
-      </div>
+      <FixedToolbarItems
+        view={view}
+        stamp={stamp}
+        actions={actions}
+        hidden={hidden}
+        rowRef={row}
+        zoom={actions.zoom}
+        paint={!!actions.paint}
+      />
       {end && <div className="tse-fixed-end">{end}</div>}
     </div>
   );
 };
 
-const FixedToolbarItems = memo(function FixedToolbarItems({ view }: { view: EditorView; stamp: string }) {
+/** The fixed toolbar's groups at the view's state: the built-in tools, then the plugins' items by group. */
+const groupsOf = (view: EditorView, actions: ToolbarActions): { key: string; content: ReactNode }[] => {
   const items = view.plugins.flatMap((p) => p.toolbar ?? []);
   const inserts = view.plugins.flatMap((p) => p.insert ?? []);
-  return (
-    <>
-      <Button label="Undo" icon="undo" shortcut="Mod-z" disabled={!view.history.canUndo} onClick={() => view.undo()} />
-      <Button
-        label="Redo"
-        icon="redo"
-        shortcut="Mod-Shift-z"
-        disabled={!view.history.canRedo}
-        onClick={() => view.redo()}
-      />
-      <Separator />
-      {inserts.length > 0 && (
+  const byGroup = grouped(items, FIXED_ORDER);
+  // The image sits with the link, as Google Docs' insert buttons do.
+  const extras = <ImageMenu actions={actions} view={view} />;
+  const groups: { key: string; content: ReactNode }[] = [
+    // The insert menu first, where Google Docs' Insert menu is: a question, a table or an equation is
+    // what a teacher adds most, so it never goes into the ⋮ menu.
+    ...(inserts.length > 0 ? [{ key: "add", content: <InsertMenu view={view} items={inserts} /> }] : []),
+    {
+      key: "tools",
+      content: (
         <>
-          <InsertMenu view={view} items={inserts} />
-          <Separator />
+          <Button
+            label="Search the document"
+            icon="search"
+            shortcut={["Mod-f", "Mod-h"]}
+            onClick={() => actions.find(false)}
+          />
+          <Button
+            label="Undo"
+            icon="undo"
+            shortcut="Mod-z"
+            disabled={!view.history.canUndo}
+            onClick={() => view.undo()}
+          />
+          <Button
+            label="Redo"
+            icon="redo"
+            shortcut="Mod-Shift-z"
+            disabled={!view.history.canRedo}
+            onClick={() => view.redo()}
+          />
+          <Button label="Print" icon="printer" shortcut="Mod-p" disabled={actions.printing} onClick={actions.print} />
+          <PaintButton actions={actions} />
         </>
-      )}
-      {grouped(items, FIXED_ORDER).map((group, i) => (
-        <Fragment key={group[0]?.key ?? i}>
-          {i > 0 && <Separator />}
+      ),
+    },
+    { key: "zoom", content: <ZoomMenu actions={actions} /> },
+  ];
+  let inserted = false;
+  for (const group of byGroup) {
+    const key = group[0]?.group ?? group[0]?.key ?? String(groups.length);
+    const isInsert = key === "insert";
+    // The insert buttons where the insert group would be, if no plugin item has it.
+    if (!inserted && !isInsert && FIXED_ORDER.indexOf(key) > FIXED_ORDER.indexOf("insert")) {
+      groups.push({ key: "insert", content: extras });
+      inserted = true;
+    }
+    groups.push({
+      key,
+      content: (
+        <>
           {group.map((item) => (
             <Item key={item.key} item={item} view={view} />
           ))}
-        </Fragment>
+          {isInsert && extras}
+        </>
+      ),
+    });
+    if (isInsert) inserted = true;
+  }
+  if (!inserted) groups.push({ key: "insert", content: extras });
+  return groups;
+};
+
+const FixedToolbarItems = memo(function FixedToolbarItems({
+  view,
+  actions,
+  hidden,
+  rowRef,
+}: {
+  view: EditorView;
+  stamp: string;
+  actions: ToolbarActions;
+  hidden: readonly string[];
+  rowRef: RefObject<HTMLDivElement | null>;
+  /** What the actions show, so a change renders the items again. */
+  zoom: ToolbarActions["zoom"];
+  paint: boolean;
+}) {
+  const groups = groupsOf(view, actions);
+  const shown = groups.filter((g) => !hidden.includes(g.key));
+  const more = groups.filter((g) => hidden.includes(g.key));
+  return (
+    <div ref={rowRef} className="tse-fixed-items" data-groups={groups.map((g) => g.key).join(" ")}>
+      {shown.map((g, i) => (
+        <div key={g.key} className="tse-group" data-group={g.key}>
+          {i > 0 && <Separator />}
+          {g.content}
+        </div>
       ))}
-    </>
+      {more.length > 0 && <MoreMenu view={view} groups={more} />}
+    </div>
   );
 });
+
+/** The ⋮ button and the row of what didn't fit, as Google Docs opens it under the toolbar. */
+const MoreMenu = ({ view, groups }: { view: EditorView; groups: { key: string; content: ReactNode }[] }) => {
+  const { open, button, close, toggle, anchor } = usePopup();
+  const latest = useRef({ open, toggle });
+  latest.current = { open, toggle };
+  useEffect(() => {
+    const show = () => {
+      if (!latest.current.open) latest.current.toggle();
+    };
+    overflows.set(view, show);
+    return () => {
+      if (overflows.get(view) === show) overflows.delete(view);
+    };
+  }, [view]);
+  return (
+    <div className="tse-group tse-more">
+      <Separator />
+      <Button label="More" icon="ellipsis-vertical" buttonRef={button} expanded={open} onClick={toggle} />
+      {open && (
+        <Popover anchor={anchor} onClose={close} ignore={button} role="presentation" className="tse-overflow">
+          <div className="tse-toolbar" role="toolbar" aria-label="More formatting">
+            {groups.map((g, i) => (
+              <Fragment key={g.key}>
+                {i > 0 && <Separator />}
+                {g.content}
+              </Fragment>
+            ))}
+          </div>
+        </Popover>
+      )}
+    </div>
+  );
+};
 
 /** Between the floating toolbar and the selection's line. */
 const GAP = 10;
@@ -526,24 +733,26 @@ export const FloatingToolbar = ({ view, extra }: { view: EditorView; extra?: Rea
 
 /**
  * The plugins' switches (edu's "Show answers"), at the fixed toolbar's end: each sets an input of
- * the document while it is on, so what it shows (the answers) is on the pages, to edit there.
+ * the document while it is on, so what it shows (the answers) is on the pages, to edit there. It is
+ * on whenever the document's input has its value, whoever set it (the app's `inputs` too).
  */
 export const Switches = ({
   view,
-  on,
+  inputs,
   onChange,
 }: {
   view: EditorView;
-  /** The inputs set now, by name. */
-  on: Record<string, string>;
-  onChange: (on: Record<string, string>) => void;
+  /** The document's inputs now, by name. */
+  inputs: Record<string, string>;
+  /** A switch turned on (`value`) or off. */
+  onChange: (input: string, on: boolean, value: string) => void;
 }) => {
   const switches = view.plugins.flatMap((p) => p.switches ?? []);
   return (
     <>
       {switches.map((s) => {
         const value = s.value ?? "true";
-        const active = on[s.input] === value;
+        const active = inputs[s.input] === value;
         return (
           // An icon where it has one, its name in the tooltip: the fixed toolbar's row has little room.
           <Button
@@ -551,12 +760,7 @@ export const Switches = ({
             label={s.label}
             icon={s.icon}
             active={active}
-            onClick={() => {
-              const next = { ...on };
-              if (active) delete next[s.input];
-              else next[s.input] = value;
-              onChange(next);
-            }}
+            onClick={() => onChange(s.input, !active, value)}
           >
             {s.icon ? undefined : s.label}
           </Button>

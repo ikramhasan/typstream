@@ -42,6 +42,21 @@ export {
   insertInline,
   setArgument,
 } from "./components";
+export {
+  applyFormat,
+  clearFormatting,
+  type FindMatch,
+  type FindOptions,
+  FORMAT_MARKS,
+  findMatches,
+  formatAt,
+  replaceAll,
+  replaceMatch,
+  setTextStyle,
+  type TextFormat,
+  type TextStyle,
+  textStyleAt,
+} from "./format";
 export { History } from "./history";
 export { baseKeymap, deleteWord, keysPlugin, moveCell } from "./keymap";
 export { type CaretBox, type Glyph, type LaidElement, Layout, type Line, type PageRect } from "./layout";
@@ -63,6 +78,7 @@ export {
   insertPlugin,
   marksPlugin,
   matchesShortcut,
+  PALETTE,
   type PluginView,
   schemaOf,
   type ToolbarItem,
