@@ -15,7 +15,7 @@ import type {
   TypstreamPlugin,
 } from "@typstream/core";
 import { alignmentAt, blockType, indentItems, setAlignment, setBlockType, toggleList } from "./blocks";
-import { DEFAULT_SCHEMA, type EditorSchema, exitBlock } from "./commands";
+import { chain, DEFAULT_SCHEMA, type EditorSchema, exitBlock } from "./commands";
 import { insertBlock, insertInline } from "./components";
 import { clearFormatting, setTextStyle, type TextStyle, textStyleAt } from "./format";
 import { fontAt, isMarked, linkAt, markValue, setFont, setLink, setMark, toggleMark, wrappers } from "./marks";
@@ -391,10 +391,25 @@ const colorPicker = (
   options: [{ value: null, label: none }, ...options.map((o) => ({ ...o, swatch: o.value }))],
   value: (s, schema) => {
     const v = markValue(s, { name, arg }, s.from, s.to, schema);
-    return typeof v === "string" ? hexOf(v) : null;
+    if (typeof v === "string") return hexOf(v);
+    // A call without the argument styles too (`#highlight[…]`, in Typst's yellow): no swatch, but not none.
+    return name !== "text" && isMarked(s, { name }, s.from, s.to, schema) ? (DEFAULT_FILLS[name] ?? "") : null;
   },
-  apply: (value) => setMark({ name, arg }, value === null ? null : rgb(value)),
+  apply: (value) => {
+    if (value !== null) return setMark({ name, arg }, rgb(value));
+    if (name === "text") return setMark({ name, arg }, null);
+    // Off: with its argument, then written without one.
+    return (s, schema) => {
+      const first = setMark({ name, arg }, null)(s, schema);
+      const mid = first ? s.apply(first).state : s;
+      const bare = setMark({ name }, null)(mid, schema);
+      return bare && bare.edits.length ? chain(s, mid, bare) : first;
+    };
+  },
 });
+
+/** What a colour mark written without its colour draws in: Typst's own (`highlight`'s yellow). */
+const DEFAULT_FILLS: Record<string, string> = { highlight: "#fffd11" };
 
 /** The link at the selection, edited in a field. */
 const link: ToolbarItem = {
@@ -526,7 +541,7 @@ export const marksPlugin: EditorPlugin = createEditorPlugin({
 });
 
 const BLOCK_TYPES: { label: string; icon: string; type: Parameters<typeof setBlockType>[0]; shortcut?: string }[] = [
-  { label: "Text", icon: "pilcrow", type: { kind: "paragraph" }, shortcut: "Mod-Alt-0" },
+  { label: "Normal text", icon: "pilcrow", type: { kind: "paragraph" }, shortcut: "Mod-Alt-0" },
   { label: "Heading 1", icon: "heading-1", type: { kind: "heading", level: 1 }, shortcut: "Mod-Alt-1" },
   { label: "Heading 2", icon: "heading-2", type: { kind: "heading", level: 2 }, shortcut: "Mod-Alt-2" },
   { label: "Heading 3", icon: "heading-3", type: { kind: "heading", level: 3 }, shortcut: "Mod-Alt-3" },
@@ -761,7 +776,8 @@ export const insertPlugin: EditorPlugin = createEditorPlugin({
     ...BLOCK_TYPES.filter((t) => t.type.kind === "heading" && t.type.level <= 3).map((t) => ({
       key: `block-${t.label}`,
       label: t.label,
-      description: t.label === "Heading 1" ? "A section's title" : "A smaller title",
+      description:
+        t.label === "Heading 1" ? "A section's title" : t.label === "Heading 2" ? "A part's title" : "A smaller title",
       icon: t.icon,
       group: "Basic",
       keywords: ["title", "section"],

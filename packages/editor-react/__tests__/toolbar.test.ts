@@ -35,6 +35,13 @@ describe("the fixed toolbar's ⋮ menu", () => {
     expect(groupsToHide(KEYS, widths, 300)).not.toContain("add");
   });
 
+  it("brings narrower groups back where a wider one left room", () => {
+    const sized = new Map(widths).set("zoom", 300);
+    // In 1000: script, clear, indent, list, align and insert go, then zoom (300), which leaves 256 free:
+    // insert and align come back.
+    expect(groupsToHide(KEYS, sized, 1000)).toEqual(["script", "clear", "indent", "list", "zoom"]);
+  });
+
   it("moves a plugin's own group before the editor's", () => {
     const keys = [...KEYS, "answers"];
     const all = new Map([...widths, ["answers", 100]]);

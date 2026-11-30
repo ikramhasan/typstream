@@ -627,8 +627,7 @@ describe("links", () => {
     const off = setLink(null);
     expect(run('un#link("https://example.org")[_b‸e_]lievable', off)).toBe("un#emph[b‸e]lievable");
     expect(run('un#link("https://example.org")[«_be_»]lievable', off)).toBe("un«#emph[be]»lievable");
-    expect(run('un#link("https://example.org")[_b«e»_]lievable', off)).toBe(
-      'un#link("https://example.org")[#emph[b]]#emph[«e»]lievable',
-    );
+    // Part of a link selected: the link comes off whole, as a word processor's Remove link does.
+    expect(run('un#link("https://example.org")[_b«e»_]lievable', off)).toBe("un#emph[b«e»]lievable");
   });
 });

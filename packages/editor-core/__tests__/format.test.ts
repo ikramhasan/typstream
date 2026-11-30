@@ -5,8 +5,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   applyFormat,
   clearFormatting,
+  DEFAULT_SCHEMA,
   findMatches,
   formatAt,
+  marksPlugin,
   replaceAll,
   replaceMatch,
   setTextStyle,
@@ -106,5 +108,19 @@ describe("paint format and clear formatting", () => {
       '#link("https://typst.app")[«guide»]',
     );
     expect(run("plain ‸text", clearFormatting)).toBeNull();
+  });
+});
+
+describe("the colour pickers", () => {
+  const highlight = marksPlugin.toolbar?.find((i) => i.key === "highlight")?.picker;
+
+  it("takes off a highlight written without its colour, Typst's yellow", () => {
+    const picker = highlight as NonNullable<typeof highlight>;
+    expect(picker.value(state("A #highlight[«word»] here"), DEFAULT_SCHEMA)).toBe("#fffd11");
+    expect(run("A #highlight[«word»] here", (s) => picker.apply(null)(s, DEFAULT_SCHEMA))).toBe("A «word» here");
+    expect(run('A #highlight(fill: rgb("#d9ead3"))[«word»] here', (s) => picker.apply(null)(s, DEFAULT_SCHEMA))).toBe(
+      "A «word» here",
+    );
+    expect(picker.value(state("A «word» here"), DEFAULT_SCHEMA)).toBeNull();
   });
 });

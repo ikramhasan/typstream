@@ -160,6 +160,7 @@ export const EDITOR_CSS: string = `
   outline: none;
 }
 .tse-size-field:focus { border: 2px solid var(--tse-pressed-fg); }
+.tse-size-field:disabled { opacity: 0.38; }
 .tse-size-list { min-width: 64px; }
 .tse-size-list .tse-menu-item { justify-content: center; }
 .tse-swatch-dot { width: 18px; height: 3px; border-radius: 1px; margin-top: -1px; }

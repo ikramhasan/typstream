@@ -804,8 +804,9 @@ export const setLink =
     const around = wrappers(state)
       .filter((w) => w.name === "link" && w.innerFrom <= state.from && state.to <= w.innerTo)
       .at(-1);
-    if (around && quoted === null && (state.empty || (state.from <= around.innerFrom && around.innerTo <= state.to))) {
-      // The link the caret (or the whole link) is in comes off whole: its text stays.
+    if (around && quoted === null) {
+      // The link the caret or the selection is in comes off whole, as a word processor's Remove link does
+      // (and as a new address changes it whole, below): its text stays.
       const off = [
         { from: around.from, to: around.innerFrom, insert: "" },
         { from: around.innerTo, to: around.to, insert: "" },

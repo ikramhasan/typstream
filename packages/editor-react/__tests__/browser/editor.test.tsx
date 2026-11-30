@@ -731,11 +731,13 @@ describe("<TypstEditor>", () => {
   it("opens the link's field on Ctrl+K, makes a Heading 4 on Ctrl+Alt+4, and shows shortcuts in the menus", async () => {
     const { view } = await mount("Read the guide today.");
     view.focus();
-    // Nothing to link at a caret in plain words.
+    // At a caret in a word: the field, for the word, as the Link button opens it; Escape leaves the word be.
     act(() => view.select({ anchor: 2, head: 2 }));
     await userEvent.keyboard("{Control>}k{/Control}");
-    await frames();
-    expect(screen.queryByRole("textbox", { name: /Link to/ })).toBeNull();
+    await waitFor(() => !!screen.queryByRole("textbox", { name: /Link to/ }), 5000, "for the field at a caret");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => !screen.queryByRole("textbox", { name: /Link to/ }), 5000, "for the field to close");
+    expect(view.state.text).toBe("Read the guide today.");
     act(() => view.select({ anchor: 5, head: 14 }));
     await floating();
     await userEvent.keyboard("{Control>}k{/Control}");
@@ -1740,6 +1742,63 @@ describe("<TypstEditor>: Google Docs' toolbar", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Fit" }));
     await frames();
     expect(pageEl().getBoundingClientRect().width).toBeLessThanOrEqual(pane.right - pane.left + 1);
+  });
+
+  it("reaches the ⋮ menu's controls with the keys, and leaves it with Escape", async () => {
+    const { view } = await mount("First line.");
+    view.focus();
+    act(() => view.select({ anchor: 0, head: 5 }));
+    await userEvent.keyboard("{Alt>}{F10}{/Alt}{End}");
+    // The last control of the row is ⋮ (the app's switch is at the toolbar's end, after it).
+    while ((document.activeElement as HTMLElement).getAttribute("aria-label") !== "More")
+      await userEvent.keyboard("{ArrowLeft}");
+    await userEvent.keyboard("{Enter}");
+    const more = () => screen.queryByRole("toolbar", { name: "More formatting" });
+    await waitFor(() => !!more()?.contains(document.activeElement), 5000, "for the focus in the ⋮ menu");
+    const first = document.activeElement;
+    await userEvent.keyboard("{ArrowRight}");
+    expect(document.activeElement).not.toBe(first);
+    expect(more()?.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => !more(), 5000, "for the ⋮ menu to close");
+    expect((document.activeElement as HTMLElement).getAttribute("aria-label")).toBe("More");
+  });
+
+  it("greys out text styling while a component is selected whole", async () => {
+    const { view } = await mount('Salt is #ce("NaCl") here.');
+    selectNode(view, '#ce("NaCl")');
+    await frames();
+    for (const title of ["Text colour", "Font", "Increase font size"])
+      expect(((await tool(title)) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("textbox", { name: "Font size" }) as HTMLInputElement).disabled).toBe(true);
+    act(() => view.select({ anchor: 2, head: 2 }));
+    await frames();
+    expect(((await tool("Text colour")) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("opens the link's field on Ctrl+K at a caret in a word, and links the word", async () => {
+    const { view } = await mount("Read the guide today.");
+    view.focus();
+    act(() => view.select({ anchor: 11, head: 11 }));
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await waitFor(() => !!screen.queryByRole("textbox", { name: /Link to/ }), 5000, "for the field");
+    await userEvent.type(page.getByRole("textbox", { name: "Link to" }), "https://typst.app{Enter}");
+    expect(view.state.text).toBe('Read the #link("https://typst.app")[guide] today.');
+  });
+
+  it("puts an image in the line at a caret in text, as a word processor does", async () => {
+    const { view } = await mount("Before the picture, after it.");
+    view.focus();
+    act(() => view.select({ anchor: 19, head: 19 }));
+    await tool("Insert image");
+    const input = document.querySelector<HTMLInputElement>("input[type=file]") as HTMLInputElement;
+    const png = Uint8Array.from(
+      atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),
+      (c) => c.charCodeAt(0),
+    );
+    await userEvent.upload(input, new File([png], "dot.png", { type: "image/png" }));
+    await waitFor(() => view.state.text.includes("#image("), 5000, "for the image");
+    expect(view.state.text).toBe('Before the picture,#image("images/dot.png") after it.');
   });
 
   it("inserts an image uploaded from the computer as a file of the document, and tells the app", async () => {

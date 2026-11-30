@@ -116,9 +116,11 @@ export const stepFontSize = (view: EditorView, by: 1 | -1): boolean => {
 export const FontSize = ({
   item,
   view,
+  disabled,
 }: {
   item: ToolbarItem & { picker: NonNullable<ToolbarItem["picker"]> };
   view: EditorView;
+  disabled?: boolean;
 }) => {
   const { picker } = item;
   const explicit = points(picker.value(view.state, view.schema));
@@ -150,13 +152,20 @@ export const FontSize = ({
     }));
   return (
     <span ref={box} className="tse-size">
-      <Button label="Decrease font size" icon="minus" shortcut="Mod-Shift-," onClick={() => step(-1)} />
+      <Button
+        label="Decrease font size"
+        icon="minus"
+        shortcut="Mod-Shift-,"
+        disabled={disabled}
+        onClick={() => step(-1)}
+      />
       <input
         ref={field}
         className="tse-size-field"
         aria-label={item.label}
         title={item.label}
         inputMode="decimal"
+        disabled={disabled}
         value={draft ?? label}
         onFocus={(e) => {
           e.currentTarget.select();
@@ -179,7 +188,13 @@ export const FontSize = ({
           e.stopPropagation();
         }}
       />
-      <Button label="Increase font size" icon="plus" shortcut="Mod-Shift-." onClick={() => step(1)} />
+      <Button
+        label="Increase font size"
+        icon="plus"
+        shortcut="Mod-Shift-."
+        disabled={disabled}
+        onClick={() => step(1)}
+      />
       {listOpen && (
         <Popover
           anchor={() => field.current?.getBoundingClientRect() ?? null}

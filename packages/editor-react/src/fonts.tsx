@@ -201,8 +201,10 @@ export const FontMenu = ({
   shown = value,
   options,
   onSelect,
+  disabled,
 }: {
   view: EditorView;
+  disabled?: boolean;
   label: string;
   /** The family the source names at the selection, if any. */
   value: string | null;
@@ -221,6 +223,7 @@ export const FontMenu = ({
         expanded={open}
         popup="dialog"
         onClick={toggle}
+        disabled={disabled}
         className="tse-dropdown tse-dropdown-font"
         name={label}
         description={shown ?? "Default"}

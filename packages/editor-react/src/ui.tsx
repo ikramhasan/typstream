@@ -445,7 +445,8 @@ export const Menu = ({
         disabled={disabled}
         onClick={toggle}
         className={className}
-        name={text ? label : undefined}
+        // Its name is what it is; a value shown in it (the text style) is its description.
+        name={label}
         description={text}
       >
         {text && <span className="tse-dropdown-text">{text}</span>}

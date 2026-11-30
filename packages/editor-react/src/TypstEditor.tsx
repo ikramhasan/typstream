@@ -15,6 +15,7 @@ import {
   formatAt,
   fromTypstreamPlugin,
   insertBlock,
+  insertInline,
   matchesShortcut,
   type TextFormat,
   typstString,
@@ -200,6 +201,8 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
   const defaults = useTypstreamDefaults();
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<EditorView | null>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  viewRef.current = view;
   const [doc, setDoc] = useState<EngineDocument | null>(null);
   const [slash, setSlash] = useState<SlashSession | null>(null);
   const slashKeys: SlashKeys = useRef(null);
@@ -257,8 +260,15 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
   const openFind = useCallback(
     (replace: boolean) =>
       setFindingState((f) => {
+        // Words selected are what is looked for, as a word processor's find starts (plain text on one line only).
+        const state = viewRef.current?.state;
+        const selected = state && !state.empty && !state.selection.node ? state.text.slice(state.from, state.to) : "";
+        const query = selected && selected.length <= 100 && !/[\n#[\]*_\\$`<@=]/.test(selected) ? selected : null;
         const next: Finding = {
-          find: f?.find ?? { query: "", options: {}, current: null },
+          find:
+            query !== null
+              ? { query, options: f?.find.options ?? {}, current: state?.from ?? null }
+              : (f?.find ?? { query: "", options: {}, current: null }),
           replace: replace || (f?.replace ?? false),
           opened: (f?.opened ?? 0) + 1,
         };
@@ -351,12 +361,15 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
           first?.focus();
           return !!first;
         }
-        // A field's shortcut (the link's, Ctrl+K): the field opens where there is something to put in it.
+        // A field's shortcut (the link's, Ctrl+K): the field opens where what is typed in it would go (a
+        // selection, a link, the word at the caret, as its button links it), not on an empty line.
         const field = fields.find((i) => i.shortcut && matchesShortcut(i.shortcut, e, APPLE));
         if (!field?.prompt) return false;
         const { state, schema } = view;
-        if ((!state.empty && !state.selection.node) || field.prompt.value(state, schema) !== null)
-          openPrompt(view, field.key);
+        const takes =
+          field.prompt.value(state, schema) !== null || field.prompt.apply("https://typst.app")(state, schema) !== null;
+        if (!state.selection.node && takes) openPrompt(view, field.key);
+        // Taken either way: the browser's own Ctrl+K would take the keys out of the document.
         return true;
       },
     };
@@ -532,11 +545,19 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
       .finally(() => setPrinting(false));
   }, [doc, printing]);
 
-  /** Inserts an image of the document's files on a line of its own at the caret. */
+  /**
+   * Inserts an image at the caret: in the text where the caret is in some (as a word processor puts
+   * one in its line), on a line of its own from an empty line.
+   */
   const insertImage = useCallback(
     (path: string) => {
       if (!view) return;
-      view.run(insertBlock(`#image(${typstString(path)})`));
+      const { text, selection } = view.state;
+      const at = selection.head;
+      const line = text.slice(text.lastIndexOf("\n", at - 1) + 1, (text.indexOf("\n", at) + 1 || text.length + 1) - 1);
+      const call = `#image(${typstString(path)})`;
+      // An empty line is written `~` (EMPTY_LINE).
+      view.run(line.trim() === "" || line.trim() === "~" ? insertBlock(call) : insertInline(call));
       view.focus();
     },
     [view],

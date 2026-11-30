@@ -118,6 +118,8 @@ const PromptButton = ({
         expanded={open}
         popup="dialog"
         active={current !== null}
+        // A component selected whole: a link would only take part of its text.
+        disabled={!!view.state.selection.node}
         onClick={show}
       />
       {open && (
@@ -199,6 +201,8 @@ export const Item = ({ item, view }: { item: ToolbarItem; view: EditorView }) =>
   if (item.picker) {
     const value = item.picker.value(state, schema);
     const apply = item.picker.apply;
+    // Text styling has nothing to style in a component selected whole (its marks are its own).
+    const off = !!state.selection.node;
     if (item.picker.kind === "color")
       return (
         <ColorMenu
@@ -207,6 +211,7 @@ export const Item = ({ item, view }: { item: ToolbarItem; view: EditorView }) =>
           value={value}
           options={item.picker.options}
           onSelect={(v) => run(apply(v))}
+          disabled={off}
         />
       );
     if (item.picker.kind === "font")
@@ -218,15 +223,23 @@ export const Item = ({ item, view }: { item: ToolbarItem; view: EditorView }) =>
           shown={value ?? laidOutText(view)?.font ?? null}
           options={item.picker.options}
           onSelect={(v) => run(apply(v))}
+          disabled={off}
         />
       );
     if (item.picker.kind === "size")
-      return <FontSize item={item as ToolbarItem & { picker: NonNullable<ToolbarItem["picker"]> }} view={view} />;
+      return (
+        <FontSize
+          item={item as ToolbarItem & { picker: NonNullable<ToolbarItem["picker"]> }}
+          view={view}
+          disabled={off}
+        />
+      );
     const current = item.picker.options.find((o) => o.value === value)?.label ?? "Default";
     return (
       <Menu
         label={item.label}
         className="tse-dropdown"
+        disabled={off}
         text={current}
         entries={item.picker.options.map((o) => ({
           key: o.label,
@@ -319,7 +332,13 @@ const FIXED_ORDER = [
 const stampOf = (view: EditorView, items: readonly ToolbarItem[]): string => {
   const { state, schema } = view;
   const shown = laidOutText(view);
-  const parts: unknown[] = [view.history.canUndo, view.history.canRedo, shown?.size, shown?.font];
+  const parts: unknown[] = [
+    view.history.canUndo,
+    view.history.canRedo,
+    shown?.size,
+    shown?.font,
+    !!state.selection.node,
+  ];
   const visit = (item: ToolbarItem) => {
     if (item.prompt) parts.push(item.prompt.value(state, schema));
     else if (item.picker) parts.push(item.picker.value(state, schema));
@@ -332,8 +351,12 @@ const stampOf = (view: EditorView, items: readonly ToolbarItem[]): string => {
   return JSON.stringify(parts);
 };
 
-/** The fixed toolbar's controls: its own row's (the ⋮ button included), then the app's at its end. */
-const CONTROLS = ":scope > .tse-fixed-items button, :scope > .tse-fixed-end button";
+/**
+ * The fixed toolbar's controls: its own row's (the ⋮ button and the font size's field included), then
+ * the app's at its end.
+ */
+const CONTROLS =
+  ":scope > .tse-fixed-items button, :scope > .tse-fixed-items input.tse-size-field, :scope > .tse-fixed-end button";
 
 /** Room the ⋮ button takes, with its separator. */
 const MORE_WIDTH = 44;
@@ -376,6 +399,12 @@ export const groupsToHide = (keys: readonly string[], widths: ReadonlyMap<string
     hidden.push(k);
     used -= width(k);
   }
+  // Room left by a wide group that went: the narrower ones after it in the order come back, most used first.
+  for (const k of [...hidden].reverse()) {
+    if (used + width(k) > room) continue;
+    hidden.splice(hidden.indexOf(k), 1);
+    used += width(k);
+  }
   return hidden;
 };
 
@@ -406,9 +435,9 @@ export const FixedToolbar = ({
   /** Each group's width by key, as last measured in the row. */
   const widths = useRef(new Map<string, number>());
   /** The control that is the toolbar's Tab stop: the one last focused. */
-  const stop = useRef<HTMLButtonElement | null>(null);
-  const controls = () => [...(bar.current?.querySelectorAll<HTMLButtonElement>(CONTROLS) ?? [])];
-  const rove = (to?: HTMLButtonElement) => {
+  const stop = useRef<HTMLButtonElement | HTMLInputElement | null>(null);
+  const controls = () => [...(bar.current?.querySelectorAll<HTMLButtonElement | HTMLInputElement>(CONTROLS) ?? [])];
+  const rove = (to?: HTMLButtonElement | HTMLInputElement) => {
     const all = controls();
     const enabled = all.filter((b) => !b.disabled);
     const next = to ?? (stop.current && enabled.includes(stop.current) ? stop.current : (enabled[0] ?? null));
@@ -418,7 +447,7 @@ export const FixedToolbar = ({
       if (b.tabIndex !== index) b.tabIndex = index;
     }
     // A control disabled under the focus (Undo, with nothing left to undo) would keep it, and take no keys.
-    const active = bar.current?.ownerDocument.activeElement as HTMLButtonElement | null;
+    const active = bar.current?.ownerDocument.activeElement as HTMLButtonElement | HTMLInputElement | null;
     if (active?.disabled && all.includes(active)) next?.focus();
   };
   // After every render: a selection enables and disables controls.
@@ -592,6 +621,21 @@ const MoreMenu = ({ view, groups }: { view: EditorView; groups: { key: string; c
   const { open, button, close, toggle, anchor } = usePopup();
   const latest = useRef({ open, toggle });
   latest.current = { open, toggle };
+  const row = useRef<HTMLDivElement>(null);
+  /** Opened from the keys (the button had the focus): the focus goes into its row. */
+  const fromKeys = useRef(false);
+  /** The row's controls, not those of the popups opened from it (another layer). */
+  const controls = () => [
+    ...(row.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input.tse-size-field") ?? []),
+  ];
+  useEffect(() => {
+    if (!open || !fromKeys.current) return;
+    fromKeys.current = false;
+    const frame = requestAnimationFrame(() =>
+      row.current?.querySelector<HTMLElement>("button:not(:disabled), input.tse-size-field")?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
   useEffect(() => {
     const show = () => {
       if (!latest.current.open) latest.current.toggle();
@@ -604,10 +648,38 @@ const MoreMenu = ({ view, groups }: { view: EditorView; groups: { key: string; c
   return (
     <div className="tse-group tse-more">
       <Separator />
-      <Button label="More" icon="ellipsis-vertical" buttonRef={button} expanded={open} onClick={toggle} />
+      <Button
+        label="More"
+        icon="ellipsis-vertical"
+        buttonRef={button}
+        expanded={open}
+        onClick={() => {
+          fromKeys.current = button.current?.ownerDocument.activeElement === button.current;
+          toggle();
+        }}
+      />
       {open && (
         <Popover anchor={anchor} onClose={close} ignore={button} role="presentation" className="tse-overflow">
-          <div className="tse-toolbar" role="toolbar" aria-label="More formatting">
+          {/* A toolbar of its own: the arrows between its controls, Tab out (Escape is the popover's). */}
+          <div
+            ref={row}
+            className="tse-toolbar"
+            role="toolbar"
+            aria-label="More formatting"
+            onKeyDown={(e) => {
+              const all = controls();
+              const at = all.indexOf(e.target as HTMLElement);
+              if (at < 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+              const n = all.length;
+              if (e.key === "ArrowRight") all[(at + 1) % n]?.focus();
+              else if (e.key === "ArrowLeft") all[(at + n - 1) % n]?.focus();
+              else if (e.key === "Home") all[0]?.focus();
+              else if (e.key === "End") all[n - 1]?.focus();
+              else if (e.key === "Tab") return close();
+              else return;
+              e.preventDefault();
+            }}
+          >
             {groups.map((g, i) => (
               <Fragment key={g.key}>
                 {i > 0 && <Separator />}
