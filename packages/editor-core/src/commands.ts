@@ -1065,6 +1065,8 @@ const continues = (state: EditorState, eol: number, schema: EditorSchema): boole
   const line = text.slice(eol + 1, end < 0 ? undefined : end);
   if (line.trim() === "" || line.trim().startsWith("]") || BLOCK_START.test(line)) return false;
   const start = eol + 1 + (line.length - line.trimStart().length);
+  // An equation on display (`$ x $`): a block of its own.
+  if (/^\$\s[^$]*\s\$/.test(text.slice(start))) return false;
   const component = text[start] === "#" ? componentsAt(state, start, schema).find((c) => c.from === start) : null;
   return !(component && !schema.inline.has(component.name) && ownLines(text, component.from, component.to));
 };
@@ -1261,13 +1263,23 @@ const BLOCK_START = /^[ \t]*(?:[-+/=]|\d+\.)(?:[ \t]|$)/;
  */
 const CALL_START = /^[ \t]*#[\p{L}_][\p{L}\p{N}_.-]*[([]/u;
 
-/** Whether the line `at` is on ends at `at`'s block: nothing after it, and a blank line, a block or the end next. */
-const endsBlock = (text: string, at: number): boolean => {
+/** A heading's line: it ends with the line, whatever the next one is. */
+const HEADING_LINE = /^[ \t]*=+(?:[ \t]|$)/;
+
+/**
+ * Whether the line `at` is on ends at `at`'s block: nothing after it, and a blank line, a block or
+ * the end next. A heading ends with its line, and a list's item where the next line isn't further
+ * in than its marker (that line is a paragraph of its own).
+ */
+const endsBlock = (state: EditorState, at: number, schema: EditorSchema): boolean => {
+  const text = state.text;
   const eol = text.indexOf("\n", at);
   if (eol < 0) return text.slice(at).trim() === "";
   if (text.slice(at, eol).trim() !== "") return false;
-  const next = text.slice(eol + 1, text.indexOf("\n", eol + 1) < 0 ? undefined : text.indexOf("\n", eol + 1));
-  return next.trim() === "" || next.trim().startsWith("]") || BLOCK_START.test(next);
+  const line = text.slice(text.lastIndexOf("\n", at - 1) + 1, eol);
+  if (HEADING_LINE.test(line)) return true;
+  if (!continues(state, eol, schema)) return true;
+  return BLOCK_START.test(line) && indentOf(text, eol + 1) <= indentOf(text, at);
 };
 
 /** A unit Typst draws glyphs for: text, a quote, an equation (not a line break, which draws nothing). */
@@ -1276,11 +1288,12 @@ const drawn = (text: string, u: Unit | undefined): u is Unit =>
 
 /**
  * Where a caret has no glyph beside it, so the view can't draw it from the layout: Typst lays out
- * nothing there. After a space ending a paragraph (Typst drops it), in an empty paragraph, list
- * item, heading or table cell, after a line break ending a paragraph. The view compiles its text
- * with a placeholder at that offset (a non-breaking space: a glyph, and the line's height) while
- * the caret is there, so the caret stands where the next character will. `null` where a glyph is
- * beside the caret, or it isn't in markup.
+ * nothing there. After a space ending a paragraph, a heading, a list's item or a term (Typst drops
+ * it), in an empty paragraph, list item, heading or table cell, after a line break ending a
+ * paragraph. The view compiles its text with a placeholder at that offset (a non-breaking space in
+ * a box as wide as nothing: a glyph, and the line's height) while the caret is there, so the caret
+ * stands where the next character will. `null` where a glyph is beside the caret, or it isn't in
+ * markup.
  * @beta
  */
 export const caretAnchor = (state: EditorState, schema: EditorSchema = DEFAULT_SCHEMA): number | null => {
@@ -1293,10 +1306,13 @@ export const caretAnchor = (state: EditorState, schema: EditorSchema = DEFAULT_S
   // Between the newlines of a blank line: an empty paragraph. In a space running onto the next
   // line: only where the paragraph ends with the line (a list item's last space), else the space
   // is laid out between the words.
-  if (inside) return inside.kind === "break" || (inside.kind === "space" && endsBlock(text, at)) ? at : null;
+  if (inside) return inside.kind === "break" || (inside.kind === "space" && endsBlock(state, at, schema)) ? at : null;
   const tight = (from: number, to: number) => !/\s/.test(text.slice(from, to));
   const before = units[unitBefore(units, at)];
   if (drawn(text, before) && tight(before.to, at)) return null;
+  // A term's last space, before its colon: Typst trims the term as it does a paragraph.
+  const lineStart = text.lastIndexOf("\n", at - 1) + 1;
+  if (text[at] === ":" && /^[ \t]*\/[ \t]+[^:]*[ \t]$/.test(text.slice(lineStart, at))) return at;
   const i = unitAfter(units, at);
   const after = units[i];
   if (drawn(text, after) && tight(at, after.from)) return null;

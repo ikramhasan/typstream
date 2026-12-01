@@ -284,6 +284,9 @@ export class Layout {
     const { before, after, inside } = this.glyphsAround(offset);
     const end = (g: Glyph): CaretBox => box(g, g.flags & RTL ? g.x : g.x + g.width);
     const start = (g: Glyph): CaretBox => box(g, g.flags & RTL ? g.x + g.width : g.x);
+    // Inside a whole node (a space and the newline and indent after it, laid out as one space): past
+    // it, where the next character typed goes.
+    if (inside && !(inside.flags & EXACT)) return end(inside);
     if (inside) {
       // Inside a cluster (a ligature): in proportion.
       const share = (offset - inside.from) / (inside.to - inside.from);

@@ -44,6 +44,26 @@ describe("caretAnchor: where Typst lays out nothing beside the caret", () => {
     expect(anchored("= Title ‸")).toBe("= Title ·");
   });
 
+  it("after a space ending a heading, an item or a paragraph whatever the next line is", () => {
+    // A heading ends with its line.
+    expect(anchored("= Title ‸\nText")).toBe("= Title ·\nText");
+    expect(anchored("#question[\n  = Head ‸\n  Text\n]")).toBe("#question[\n  = Head ·\n  Text\n]");
+    // An item, where the next line isn't further in than its marker.
+    expect(anchored("- item ‸\nText")).toBe("- item ·\nText");
+    expect(anchored("  - inner ‸\n- outer")).toBe("  - inner ·\n- outer");
+    expect(anchored("- item ‸\n  more")).toBe("- item \n  more");
+    // A paragraph, before a component or an equation on display; not before what goes on with it.
+    expect(anchored("Text ‸\n#question[Q]")).toBe("Text ·\n#question[Q]");
+    expect(anchored("Text ‸\n$ x + 1 $")).toBe("Text ·\n$ x + 1 $");
+    expect(anchored("Text ‸\n$x$ more")).toBe("Text \n$x$ more");
+    expect(anchored("Text ‸\n#strong[more]")).toBe("Text \n#strong[more]");
+  });
+
+  it("after a term's last space, before its colon", () => {
+    expect(anchored("/ Term ‸: text")).toBe("/ Term ·: text");
+    expect(anchored("/ Term: text ‸: more")).toBe("/ Term: text : more");
+  });
+
   it("in empty paragraphs, items, headings and cells", () => {
     expect(anchored("‸")).toBe("·");
     expect(anchored("A\n\n‸\n\nB")).toBe("A\n\n·\n\nB");

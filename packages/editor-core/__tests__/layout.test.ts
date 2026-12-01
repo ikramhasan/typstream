@@ -86,3 +86,17 @@ describe("text shown on several pages", () => {
     expect(split.lineRange(split.lines[1] as never)).toEqual({ from: 0, to: 9 });
   });
 });
+
+describe("a space laid out from several characters", () => {
+  it("puts a caret inside it past it, where the next character goes", () => {
+    // `one \n  two`: the space, the newline and the indent are one space on the line.
+    const layout = layoutOf([...run(50, 80, 10, 0, 3), [65, 80, 3, 10, 3, 7, 0], ...run(68, 80, 10, 7, 3)]);
+    for (const offset of [4, 5, 6]) expect(layout.caret(offset)?.x).toBe(68);
+    expect(layout.caret(3)?.x).toBe(65);
+  });
+
+  it("but in proportion inside a ligature", () => {
+    const layout = layoutOf([[50, 80, 10, 10, 0, 2, 1]]);
+    expect(layout.caret(1)?.x).toBe(55);
+  });
+});

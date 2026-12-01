@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { Engine, initSync } from "@typstream/engine-wasm";
 import { baseFonts } from "@typstream/engine-wasm/fonts";
 import { beforeAll, describe, expect, it } from "vitest";
-import { compile, fromCompiled, MARKER, markersOf, toCompiled } from "../src/compiled";
+import { compile, fromCompiled, MARKER, markersOf, PLACEHOLDER, toCompiled } from "../src/compiled";
 import { DEFAULT_SCHEMA, EditorState } from "../src/index";
 import { load } from "./support";
 
@@ -46,6 +46,42 @@ describe("markers around calls", () => {
     expect(toCompiled(c, to)).toBe(to + 2 * MARKER.length);
     for (let at = 0; at <= text.length; at++) expect(fromCompiled(c, toCompiled(c, at))).toBe(at);
     expect(markersOf(c, from, to)).toEqual({ open: 2, close: 2 + MARKER.length + (to - from) });
+  });
+});
+
+describe("the caret's placeholder", () => {
+  const focused = (text: string, at: number) =>
+    compile(new EditorState(text, { anchor: at, head: at }), DEFAULT_SCHEMA, true);
+
+  it("goes where Typst lays out nothing beside the caret, the caret at its glyph", () => {
+    const text = "Some text ";
+    const at = text.length;
+    const c = focused(text, at);
+    expect(c.text).toBe(`Some text ${PLACEHOLDER}`);
+    // The caret at the placeholder's glyph, inside its box; every offset in the box is the caret's.
+    expect(c.text[toCompiled(c, at)]).toBe("\u00a0");
+    for (let i = 0; i < PLACEHOLDER.length; i++) expect(fromCompiled(c, at + i)).toBe(at);
+    for (let o = 0; o <= text.length; o++) expect(fromCompiled(c, toCompiled(c, o))).toBe(o);
+    // Text beside the caret: nothing to place.
+    expect(focused("Some text", 9).text).toBe("Some text");
+  });
+
+  it("compiles wherever it goes", () => {
+    for (const marked of [
+      "= Heading ‸\nText",
+      "#align(center)[Centered ‸]",
+      "#align(right)[*Right ‸*]",
+      "- item ‸\nNext",
+      "/ Term ‸: text",
+      "A\n\n‸\n\nB",
+      "#table(columns: 2, [a], [‸])",
+      "Line ‸\\\nNext",
+    ]) {
+      const at = marked.indexOf("‸");
+      const c = focused(marked.replace("‸", ""), at);
+      expect(c.text, marked).toContain(PLACEHOLDER);
+      expect(() => pages(c.text), marked).not.toThrow();
+    }
   });
 });
 

@@ -32,8 +32,16 @@ export interface Compiled {
   inserts: Insertion[];
 }
 
-/** The caret's placeholder: a glyph, invisible (a zero-width space has the line's height but no glyph). */
-export const PLACEHOLDER = "\u00a0";
+/**
+ * The caret's placeholder: a glyph, invisible (a zero-width space has the line's height but no
+ * glyph), in a box as wide as nothing, so a centred or right-aligned line isn't laid out wider (the
+ * caret would then stay where it was as a space is typed), the glyph at the box's start whatever the
+ * line's alignment.
+ */
+export const PLACEHOLDER = "#box(width: 0pt)[#set align(start); \u00a0]";
+
+/** Where the placeholder's glyph is in it. */
+const PLACEHOLDER_GLYPH = PLACEHOLDER.indexOf("\u00a0");
 
 /** A marker: placed, tagged, laid out as nothing. */
 export const MARKER = '#metadata("typstream")';
@@ -106,13 +114,18 @@ export const compile = (state: EditorState, schema: EditorSchema, focused: boole
 };
 
 /**
- * An offset of the editor's text in the compiled text: past a call's end marker, before the caret's
- * placeholder and the next call's start marker (the glyph after the offset comes after the former).
+ * An offset of the editor's text in the compiled text: past a call's end marker, at the caret's
+ * placeholder's glyph and before the next call's start marker (the glyph after the offset comes after
+ * the former).
  */
 export const toCompiled = (c: Compiled, at: number): number => {
   let shift = 0;
   for (const ins of c.inserts) {
-    if (ins.at > at || (ins.at === at && ins.kind !== "close")) break;
+    if (ins.at > at || (ins.at === at && ins.kind !== "close")) {
+      // At the caret's placeholder: its glyph, the one the caret stands by.
+      if (ins.at === at && ins.kind === "caret") shift += PLACEHOLDER_GLYPH;
+      break;
+    }
     shift += ins.text.length;
   }
   return at + shift;
