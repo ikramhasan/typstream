@@ -1,6 +1,6 @@
 {
   "name": "@typstream/editor-core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "A visual editor for Typst on its own pages: caret, selection and commands over the engine's layout, every change a minimal edit of the source.",
   "license": "MIT",
   "repository": {

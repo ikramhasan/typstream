@@ -1,6 +1,6 @@
 {
   "name": "@typstream/editor-react",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The typstream editor for React: Typst documents edited on their own pages, with fixed and floating toolbars, menus and forms for components.",
   "license": "MIT",
   "repository": {

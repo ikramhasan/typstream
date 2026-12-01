@@ -1,5 +1,19 @@
 # @typstream/docx-check
 
+## 0.0.3
+
+### Patch Changes
+
+- Updated dependencies [c374578]
+- Updated dependencies [47499e4]
+- Updated dependencies [c374578]
+  - @typstream/edu@0.2.0
+  - @typstream/docx@0.2.0
+  - @typstream/mindmap@0.2.0
+  - @typstream/conformance@0.0.3
+  - @typstream/heal@0.2.0
+  - @typstream/node@0.1.2
+
 ## 0.0.2
 
 ### Patch Changes

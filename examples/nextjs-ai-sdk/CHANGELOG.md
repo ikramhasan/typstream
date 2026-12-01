@@ -1,5 +1,24 @@
 # @typstream/example-nextjs-ai-sdk
 
+## 0.0.3
+
+### Patch Changes
+
+- Updated dependencies [c374578]
+- Updated dependencies [c374578]
+- Updated dependencies [c374578]
+- Updated dependencies [47499e4]
+- Updated dependencies [0441dc0]
+- Updated dependencies [c374578]
+  - @typstream/editor-react@0.1.0
+  - @typstream/edu@0.2.0
+  - typstream@0.2.0
+  - @typstream/mindmap@0.2.0
+  - @typstream/google-fonts@0.2.0
+  - @typstream/ai@0.1.2
+  - @typstream/mermaid@0.1.2
+  - @typstream/universe@0.1.2
+
 ## 0.0.2
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@typstream/syntax",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Typst's syntax tree in JavaScript: typst-syntax 0.15.1, the parser Typst uses, compiled to wasm.",
   "license": "MIT",
   "repository": {

@@ -1,5 +1,14 @@
 # @typstream/universe
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [c374578]
+- Updated dependencies [c374578]
+- Updated dependencies [c374578]
+  - @typstream/core@0.2.0
+
 ## 0.1.1
 
 ### Patch Changes
