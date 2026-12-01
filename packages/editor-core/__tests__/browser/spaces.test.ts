@@ -49,6 +49,11 @@ const CASES = [
   "#student-info()\n\n= Section A‸\n\n#question(points: 1)[Q]",
   "#question(points: 2)[\n  = Head‸\n  Text\n]",
   "#title[The quiz‸]\n\nText.",
+  // The AI SDK example's replay: headings with a line under them.
+  "= The Pythagorean theorem‸\n_Grade 8 · Worksheet 4 · 30 minutes_\n\n== Warm-up\nIn a right triangle the side.",
+  "= The Pythagorean theorem\n_Grade 8 · Worksheet 4 · 30 minutes‸_\n\n== Warm-up\nIn a right triangle the side.",
+  "= The Pythagorean theorem\n_Grade 8 · Worksheet 4 · 30 minutes_\n\n== Warm-up‸\nIn a right triangle the side.",
+  "== Warm-up\nIn a right triangle the‸\nsquare on the hypotenuse.",
   // Paragraphs: at their end, before a block, or on a line that goes on with them.
   "Some text‸\n\nMore.",
   "Some text‸\nmore lines.",
