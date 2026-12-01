@@ -3,7 +3,9 @@
 // code ships), with its license texts and NOTICE files, identical texts once. build.sh runs it after the cargo
 // build, so the crates' sources are in Cargo's registry and the list is exactly what was built.
 //
-//   node scripts/notices.mjs <out>
+//   node scripts/notices.mjs <out> [<crate dir> <package> <what the wasm is>]
+//
+// With a crate dir, the notices of another package's crate (@typstream/syntax's), with its own heading.
 //
 // Most crates ship their license files. Those that don't (Typst's own crates, wasmi, krilla, …) get the SPDX text
 // of the license they name: Apache-2.0 from licenses/Apache-2.0.txt, and for a choice of licenses the MIT one,
@@ -15,9 +17,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const out = process.argv[2];
-if (!out) {
-  console.error("usage: node scripts/notices.mjs <out>");
+const [out, crate, packageName, what] = process.argv.slice(2);
+if (!out || (crate && (!packageName || !what))) {
+  console.error("usage: node scripts/notices.mjs <out> [<crate dir> <package> <what the wasm is>]");
   process.exit(1);
 }
 
@@ -25,7 +27,7 @@ const metadata = JSON.parse(
   execFileSync(
     "cargo",
     ["metadata", "--format-version", "1", "--filter-platform", "wasm32-unknown-unknown", "--locked"],
-    { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
+    { cwd: crate ?? root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
   ),
 );
 const packages = new Map(metadata.packages.map((p) => [p.id, p]));
@@ -119,8 +121,17 @@ for (const p of sorted) {
 }
 
 const rule = "=".repeat(80);
+const heading = crate
+  ? `Third-party notices for ${packageName}
+
+${what} and the Rust crates it links, compiled to WebAssembly. Their licenses and notices follow, each text once,
+after the crates it applies to.
+
+${sorted.length} crates.`
+  : null;
 const parts = [
-  `Third-party notices for @typstream/engine-wasm
+  heading ??
+    `Third-party notices for @typstream/engine-wasm
 
 engine_bg.wasm is Typst 0.15.1 (https://github.com/typst/typst, Apache-2.0) and the Rust crates it links,
 compiled to WebAssembly. Their licenses and notices follow, each text once, after the crates it applies to.

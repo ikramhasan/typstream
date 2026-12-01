@@ -19,7 +19,13 @@ export type {
   TypstreamHtmlExportOptions,
 } from "@typstream/dom";
 export type { DocumentState, DocumentStatus, Engine, PreloadOptions } from "@typstream/engine";
-export { type TypstreamDefaults, TypstreamProvider, type TypstreamProviderProps } from "./context";
+export {
+  type TypstreamDefaults,
+  TypstreamProvider,
+  type TypstreamProviderProps,
+  useTypstreamDefaults,
+} from "./context";
+export { acquireEngine, releaseEngine } from "./engine";
 export type { IslandComponent, IslandComponents } from "./islands";
 export {
   PRELOAD_HOLD_MS,

@@ -124,6 +124,13 @@ A path held in a variable (`#let src = "cat.png"`, then `#image(src)`) shows a p
 only strings written in the `image` call are. So is a file that isn't the format its extension says, such as a `.png`
 URL that sends a JPEG: Typst then goes by its content.
 
+## Images teachers upload in the editor
+
+`<TypstEditor>` uploads an image a teacher picks, pastes or drops through your `uploadImage`, shows it under an
+"Uploading…" veil meanwhile, and writes its URL into the document when your upload is done. The URL is then fetched
+like any other, so allow its host in the `resolveImage` you show the document with.
+See [Images in your storage](/docs/reference/editor-react#images-in-your-storage).
+
 ## See also
 
 - [Security](/docs/guides/security)
