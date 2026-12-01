@@ -1,5 +1,20 @@
 # @typstream/website
 
+## 0.0.3
+
+### Patch Changes
+
+- Updated dependencies [c374578]
+- Updated dependencies [c374578]
+- Updated dependencies [47499e4]
+- Updated dependencies [0441dc0]
+- Updated dependencies [c374578]
+  - @typstream/core@0.2.0
+  - @typstream/edu@0.2.0
+  - typstream@0.2.0
+  - @typstream/mindmap@0.2.0
+  - @typstream/heal@0.2.0
+
 ## 0.0.2
 
 ### Patch Changes
