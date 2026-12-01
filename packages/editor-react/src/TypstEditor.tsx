@@ -43,9 +43,20 @@ import { SlashMenu, type SlashSession, slashSession } from "./insert";
 import { ComponentBar, EquationPanel } from "./panels";
 import { paneOf } from "./place";
 import { ensureEditorStyles } from "./styles";
-import { FixedToolbar, FloatingToolbar, openPrompt, Switches } from "./toolbar";
+import { FixedToolbar, FloatingToolbar, openPrompt, Switches, type ToolbarLayout } from "./toolbar";
 import { FindBar, type FindState, matchesIn, printPdf, stepFontSize, type ToolbarActions, type Zoom } from "./tools";
 import { APPLE, Bounds, REPLACE_KEY } from "./ui";
+import {
+  fileKeyOf,
+  imageCall,
+  imageFiles,
+  type Upload,
+  UploadError,
+  UploadStatus,
+  UploadVeils,
+  withoutImage,
+  withUrl,
+} from "./uploads";
 
 /** Props of {@link TypstEditor}. @beta */
 export interface TypstEditorProps {
@@ -69,10 +80,25 @@ export interface TypstEditorProps {
   /** Files the document reads. */
   files?: FileDelta;
   /**
-   * Called when the editor adds files to the document (an image uploaded from the toolbar), with
-   * the files it added so far: the app keeps them with the source (and gives them back as `files`).
-   * The toolbar offers uploads only with it: the source names the files, so without them the
-   * pictures would be gone outside this editor.
+   * Uploads an image the teacher picked, pasted or dropped to the app's storage (S3, a CDN, its own
+   * server), resolving with the URL the document will name it by. The image shows at once, read
+   * from the file, under a veil that says it is uploading; once this resolves, the source names the
+   * URL (`#image("https://…")`), in the undo history too, and `onChange` reports it. If it rejects,
+   * the image comes out again and the editor says why. Give a URL that lasts (a presigned GET URL
+   * expires), from a host `resolveImage` allows, so the document shows it wherever it's opened next.
+   */
+  uploadImage?: (file: File) => Promise<string>;
+  /**
+   * Called when the number of images uploading changes (`uploadImage`): until it is 0, the source
+   * names a temporary path for each, so an app that saves on its own can wait for it.
+   */
+  onUploadingChange?: (uploading: number) => void;
+  /**
+   * Called when the editor adds files to the document (an image uploaded from the toolbar, pasted or
+   * dropped), with the files it added so far: the app keeps them with the source (and gives them
+   * back as `files`). For apps without `uploadImage`; with it, images are the app's URLs instead.
+   * The editor offers uploads only with one of the two: the source names the files, so without them
+   * the pictures would be gone outside this editor.
    */
   onFilesChange?: (added: FileDelta) => void;
   /** Resolves images the document names but has no file for (as `<Typstream>`'s). */
@@ -86,6 +112,19 @@ export interface TypstEditorProps {
   layout?: "fixed" | "fit-width";
   /** Show the fixed toolbar (default true). */
   toolbar?: boolean;
+  /**
+   * Which controls the fixed toolbar shows, in which groups and order: a layout (groups of keys), or
+   * a function from the default layout to yours, so new controls keep coming in. Keys it doesn't name
+   * are left out. Default: Google Docs' layout, every control.
+   * @example Without print and paint format, bold, italic and underline first:
+   * ```tsx
+   * toolbarItems={(groups) => [
+   *   ["strong", "emph", "underline"],
+   *   ...groups.map((g) => g.filter((k) => !["print", "paint", "strong", "emph", "underline"].includes(k))),
+   * ]}
+   * ```
+   */
+  toolbarItems?: ToolbarLayout | ((defaults: ToolbarLayout) => ToolbarLayout);
   /** Show the floating toolbar over a selection (default true). */
   floatingToolbar?: boolean;
   /** At the fixed toolbar's end: the app's own buttons (Done, Save). */
@@ -155,6 +194,10 @@ const Chrome = memo(function Chrome({
   closeSlash,
   finding,
   setFinding,
+  uploads,
+  uploadSaid,
+  uploadFailed,
+  dismissUpload,
 }: {
   view: EditorView;
   props: TypstEditorProps;
@@ -163,10 +206,17 @@ const Chrome = memo(function Chrome({
   closeSlash: () => void;
   finding: Finding | null;
   setFinding: (f: Finding | null) => void;
+  uploads: readonly Upload[];
+  uploadSaid: string;
+  uploadFailed: string | null;
+  dismissUpload: () => void;
 }) {
   useViewFrame(view);
   return (
     <>
+      <UploadVeils view={view} uploads={uploads} />
+      <UploadStatus uploads={uploads} said={uploadSaid} />
+      {uploadFailed && <UploadError view={view} message={uploadFailed} onClose={dismissUpload} />}
       {finding && (
         <FindBar
           key={finding.opened}
@@ -293,8 +343,25 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
   const [printing, setPrinting] = useState(false);
   /** Files the editor added (uploaded images), sent with the document's own. */
   const added = useRef<FileDelta>({});
+  /**
+   * Images on their way to `uploadImage`, by their temporary path, and those it uploaded, by their
+   * URL's key: the document has them from the file, so it shows them at once and fetches nothing.
+   */
+  const held = useRef<FileDelta>({});
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const uploadIds = useRef(0);
+  /** What the last upload came to, for a screen reader; a failure's message, shown. */
+  const [uploadSaid, setUploadSaid] = useState("");
+  const [uploadFailed, setUploadFailed] = useState<string | null>(null);
+  const docRef = useRef<EngineDocument | null>(null);
   /** What the chrome's keys do, as of the latest render. */
-  const tools = useRef({ find: openFind, print: () => {}, painting: false, dropPaint: () => {} });
+  const tools = useRef({
+    find: openFind,
+    print: () => {},
+    painting: false,
+    dropPaint: () => {},
+    addImages: null as ((files: File[], at?: number) => void) | null,
+  });
   const engineProp = props.engine ?? defaults.engine;
 
   useLayoutEffect(() => {
@@ -387,7 +454,18 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
         }));
       },
     };
-    const editorPlugins = [chrome, ...given, highlights];
+    // An image pasted (a screenshot, a picture copied from a page) goes in as one uploaded from the toolbar.
+    const pasted: EditorPlugin = {
+      key: "tse-images",
+      handlePaste: (_view, data) => {
+        const images = imageFiles(data);
+        const add = tools.current.addImages;
+        if (images.length === 0 || !add) return false;
+        add(images);
+        return true;
+      },
+    };
+    const editorPlugins = [chrome, pasted, ...given, highlights];
     const images = !!opened.current.resolveImage;
     // Typst's parser (the commands' syntax tree) loads once, a few tens of KB.
     loadSyntax()
@@ -400,7 +478,7 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
           pageFormat: "drawing",
           positions: true,
           text: source,
-          files: { ...files, ...added.current },
+          files: { ...files, ...added.current, ...held.current },
           ...(Object.keys(allInputs).length ? { inputs: allInputs } : {}),
           ...(plugins.length ? { plugins } : {}),
           ...(fullPreamble ? { preamble: fullPreamble } : {}),
@@ -427,6 +505,7 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
           },
         });
         emitted.current = source;
+        docRef.current = document;
         setDoc(document);
         setView(mounted);
         latest.current.onReady?.(mounted);
@@ -438,6 +517,7 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
       cancelled = true;
       mounted?.destroy();
       document?.dispose();
+      docRef.current = null;
       setSlash(null);
       setView(null);
       setDoc(null);
@@ -556,32 +636,122 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
       const { text, selection } = view.state;
       const at = selection.head;
       const line = text.slice(text.lastIndexOf("\n", at - 1) + 1, (text.indexOf("\n", at) + 1 || text.length + 1) - 1);
-      const call = `#image(${typstString(path)})`;
+      const call = imageCall(path);
       // An empty line is written `~` (EMPTY_LINE).
       view.run(line.trim() === "" || line.trim() === "~" ? insertBlock(call) : insertInline(call));
       view.focus();
     },
     [view],
   );
-  const uploadImage = useCallback(
-    (file: File) => {
-      if (!doc) return;
-      file.arrayBuffer().then((buffer) => {
-        const taken = { ...files, ...added.current };
-        const name = fileName(file.name);
-        let path = `images/${name}`;
-        for (let i = 2; path in taken; i++) path = `images/${name.replace(/(\.[^.]+)$/, `-${i}$1`)}`;
-        const bytes = new Uint8Array(buffer);
-        added.current = { ...added.current, [path]: bytes };
-        doc.setFiles({ [path]: bytes });
-        latest.current.onFilesChange?.(added.current);
-        insertImage(path);
-      });
+  /**
+   * Adds image files at the caret (or at `at`, where they were dropped), one after the other: to the
+   * app's storage through `uploadImage`, else into the document's files for `onFilesChange`.
+   */
+  const addImages = useCallback(
+    (images: File[], at?: number) => {
+      const v = viewRef.current;
+      if (!v || images.length === 0) return;
+      if (at !== undefined) v.select({ anchor: at, head: at });
+      // Read in order, inserted in order: each after the one before.
+      let chain = Promise.resolve();
+      for (const file of images)
+        chain = chain.then(() =>
+          file.arrayBuffer().then((buffer) => {
+            const view = viewRef.current;
+            const document = docRef.current;
+            if (!view || !document) return;
+            const bytes = new Uint8Array(buffer);
+            const taken = { ...files, ...added.current, ...held.current };
+            const name = fileName(file.name);
+            let path = `images/${name}`;
+            for (let i = 2; path in taken || view.state.text.includes(typstString(path)); i++)
+              path = `images/${name.replace(/(\.[^.]+)$/, `-${i}$1`)}`;
+            const upload = latest.current.uploadImage;
+            if (!upload) {
+              added.current = { ...added.current, [path]: bytes };
+              document.setFiles({ [path]: bytes });
+              latest.current.onFilesChange?.(added.current);
+              insertImage(path);
+              return;
+            }
+            held.current = { ...held.current, [path]: bytes };
+            document.setFiles({ [path]: bytes });
+            insertImage(path);
+            const id = ++uploadIds.current;
+            setUploads((u) => [...u, { id, path, name: file.name }]);
+            setUploadFailed(null);
+            const done = () => {
+              const { [path]: _, ...rest } = held.current;
+              held.current = rest;
+              setUploads((u) => u.filter((x) => x.id !== id));
+            };
+            Promise.resolve()
+              .then(() => upload(file))
+              .then(
+                (url) => {
+                  if (typeof url !== "string" || url === "") throw new Error("the upload gave no URL");
+                  done();
+                  // The URL's file is this one: the document shows it without fetching it again.
+                  const key = fileKeyOf(url);
+                  held.current = { ...held.current, [key]: bytes };
+                  docRef.current?.setFiles({ [key]: bytes, [path]: null });
+                  viewRef.current?.rewrite((text) => withUrl(text, path, url));
+                  setUploadSaid(`${file.name} uploaded`);
+                },
+                (error: unknown) => {
+                  done();
+                  docRef.current?.setFiles({ [path]: null });
+                  viewRef.current?.rewrite((text) => withoutImage(text, path));
+                  const reason = error instanceof Error ? error.message : String(error);
+                  const message = `Couldn't upload ${file.name}${reason ? `: ${reason}` : ""}`;
+                  setUploadFailed(message);
+                  setUploadSaid(message);
+                },
+              );
+          }),
+        );
     },
-    [doc, files, insertImage],
+    [files, insertImage],
   );
+  // The app hears how many are on their way, so it can wait to save.
+  const uploadCount = uploads.length;
+  const reported = useRef(0);
+  useEffect(() => {
+    if (uploadCount === reported.current) return;
+    reported.current = uploadCount;
+    latest.current.onUploadingChange?.(uploadCount);
+  }, [uploadCount]);
+  // Images dropped on the pages go in where they were dropped.
+  useEffect(() => {
+    const el = host.current;
+    if (!view || !el) return;
+    const images = (e: DragEvent) => !!tools.current.addImages && !!e.dataTransfer?.types.includes("Files");
+    const over = (e: DragEvent) => {
+      if (!images(e) || latest.current.readOnly) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    };
+    const drop = (e: DragEvent) => {
+      if (!images(e) || latest.current.readOnly) return;
+      const files = imageFiles(e.dataTransfer);
+      if (files.length === 0) return;
+      e.preventDefault();
+      view.focus();
+      tools.current.addImages?.(files, view.offsetAt(e.clientX, e.clientY) ?? undefined);
+    };
+    el.addEventListener("dragover", over);
+    el.addEventListener("drop", drop);
+    return () => {
+      el.removeEventListener("dragover", over);
+      el.removeEventListener("drop", drop);
+    };
+  }, [view]);
 
-  const keepsFiles = !!props.onFilesChange;
+  const keepsFiles = !!props.onFilesChange || !!props.uploadImage;
+  const dismissUpload = useCallback(() => {
+    setUploadFailed(null);
+    viewRef.current?.focus();
+  }, []);
   const actions = useMemo<ToolbarActions>(
     () => ({
       find: openFind,
@@ -599,12 +769,31 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
         view.focus();
       },
       // Only where the app keeps the files: the source names them, and without them the picture is gone elsewhere.
-      uploadImage: keepsFiles ? uploadImage : null,
+      uploadImage: keepsFiles ? (file: File) => addImages([file]) : null,
       imageByUrl: resolveImage ? insertImage : null,
+      layout: props.toolbarItems,
     }),
-    [openFind, print, printing, zoom, paint, view, uploadImage, insertImage, resolveImage, keepsFiles],
+    [
+      openFind,
+      print,
+      printing,
+      zoom,
+      paint,
+      view,
+      addImages,
+      insertImage,
+      resolveImage,
+      keepsFiles,
+      props.toolbarItems,
+    ],
   );
-  tools.current = { find: openFind, print, painting: !!paint, dropPaint: () => setPaint(null) };
+  tools.current = {
+    find: openFind,
+    print,
+    painting: !!paint,
+    dropPaint: () => setPaint(null),
+    addImages: keepsFiles && !props.readOnly ? addImages : null,
+  };
 
   useImperativeHandle(ref, () => ({ view, document: doc, focus: () => view?.focus() }), [view, doc]);
 
@@ -660,6 +849,10 @@ export const TypstEditor = forwardRef<TypstEditorHandle, TypstEditorProps>(funct
             closeSlash={closeSlash}
             finding={finding}
             setFinding={setFinding}
+            uploads={uploads}
+            uploadSaid={uploadSaid}
+            uploadFailed={uploadFailed}
+            dismissUpload={dismissUpload}
           />
         )}
       </Bounds.Provider>

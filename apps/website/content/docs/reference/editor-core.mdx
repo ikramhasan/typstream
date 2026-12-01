@@ -86,6 +86,8 @@ Backspace and Delete remove the line, new table cells are `[~]`.
 `EditorState` holds the source, its syntax tree (parsed on first use) and the `Selection`. Commands return a
 `Transaction`: edits to the old text and the selection after them. `mapThrough` and `mapSelection` carry offsets
 through edits; `History` is the undo history the view keeps (typing within a second joins one entry).
+`EditorView.rewrite` changes the text and every text in the history alike, as no undo step: `<TypstEditor>` replaces
+an uploaded image's temporary path with its URL that way.
 
 <auto-type-table path="packages/editor-core/src/state.ts" name="Selection" />
 

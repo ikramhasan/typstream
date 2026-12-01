@@ -104,6 +104,14 @@ export interface EditorView {
   readonly history: { readonly canUndo: boolean; readonly canRedo: boolean };
   /** Replaces the whole source (an AI edit, a reload): one edit, kept in the history. */
   setText(text: string): void;
+  /**
+   * Changes the source and every source the undo history holds by `change`, as no undo step (an
+   * uploaded image's temporary path, replaced by its URL once the upload is done): undo and redo
+   * never bring back what it replaced. `change` must give the same text for the same text.
+   */
+  rewrite(change: (text: string) => string): void;
+  /** The offset a click at a client point would put the caret at (the end of a component clicked); `null` off the text. */
+  offsetAt(clientX: number, clientY: number): number | null;
   /** Sets the selection. */
   select(selection: Selection): void;
   /** Focuses the editor (its input). */
@@ -1785,6 +1793,18 @@ export const createEditor = (container: HTMLElement, options: EditorOptions): Ed
       if (!edit) return;
       const head = mapThrough(state.selection.head, [edit], 1);
       setState(new EditorState(text, { anchor: head, head }), edit, {});
+    },
+    rewrite(change) {
+      history.rewrite(change);
+      const edit = diffEdit(state.text, change(state.text));
+      if (!edit) return;
+      const next = state.apply({ edits: [edit], selection: mapSelection(state.selection, [edit]) }).state;
+      setState(next, edit, null);
+    },
+    offsetAt(clientX, clientY) {
+      const hit = resolve(clientX, clientY, docEl.elementFromPoint(clientX, clientY));
+      if (!hit) return null;
+      return "offset" in hit ? hit.offset : hit.node.to;
     },
     select,
     focus: focusInput,

@@ -15,7 +15,7 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 // keys back to the document in Firefox and WebKit (2026-11-11): 1.3 KB.
 // 30.0 KB until the fixed toolbar became Google Docs' (2026-11-30), 7.5 KB: find and replace, print, paint
 // format, zoom, the font size field, image upload, groups that go into a ⋮ menu and its keys, and ten icons.
-const BUDGET = 38.0 * 1024;
+const BUDGET = 40.0 * 1024;
 
 const result = await build({
   entryPoints: ["src/index.ts"],

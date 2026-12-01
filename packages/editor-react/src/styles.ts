@@ -7,6 +7,29 @@
 // Tailwind. Injected as a constructable stylesheet, so strict CSPs need no `'unsafe-inline'`.
 
 /**
+ * The dark palette: under the system's dark mode (unless the app is in a `.light` or
+ * `[data-theme="light"]` element), and in a `.dark` or `[data-theme="dark"]` element (shadcn's and
+ * next-themes' switches) whatever the system's.
+ */
+const DARK = `    --tse-bg: var(--background, #0a0a0a);
+    --tse-fg: var(--foreground, #fafafa);
+    --tse-muted: var(--muted, #27272a);
+    --tse-muted-fg: var(--muted-foreground, #a1a1aa);
+    --tse-accent: var(--accent, #27272a);
+    --tse-accent-fg: var(--accent-foreground, #fafafa);
+    --tse-border: var(--border, #27272a);
+    --tse-popover: var(--popover, #18181b);
+    --tse-popover-fg: var(--popover-foreground, #fafafa);
+    --tse-primary: var(--primary, #fafafa);
+    --tse-primary-fg: var(--primary-foreground, #18181b);
+    --tse-bar: var(--typstream-toolbar, #282a2c);
+    --tse-bar-fg: var(--typstream-toolbar-foreground, #e3e3e3);
+    --tse-bar-hover: var(--typstream-toolbar-hover, rgb(227 227 227 / 0.08));
+    --tse-pressed: var(--typstream-toolbar-pressed, #004a77);
+    --tse-pressed-fg: var(--typstream-toolbar-pressed-foreground, #c2e7ff);
+`;
+
+/**
  * The CSS of the editor's toolbars, menus and panels (the pages are the page view's), for an app that
  * renders them somewhere `ensureEditorStyles` can't reach (a shadow root). @beta
  */
@@ -350,27 +373,49 @@ export const EDITOR_CSS: string = `
 .tse-status { margin-top: 6px; color: var(--tse-muted-fg); font-size: 12px; }
 
 @media (prefers-color-scheme: dark) {
-  .tse-root:where(:not(.light *)), .tse-layer:where(:not(.light *)) {
-    --tse-bg: var(--background, #0a0a0a);
-    --tse-fg: var(--foreground, #fafafa);
-    --tse-muted: var(--muted, #27272a);
-    --tse-muted-fg: var(--muted-foreground, #a1a1aa);
-    --tse-accent: var(--accent, #27272a);
-    --tse-accent-fg: var(--accent-foreground, #fafafa);
-    --tse-border: var(--border, #27272a);
-    --tse-popover: var(--popover, #18181b);
-    --tse-popover-fg: var(--popover-foreground, #fafafa);
-    --tse-primary: var(--primary, #fafafa);
-    --tse-primary-fg: var(--primary-foreground, #18181b);
-    --tse-bar: var(--typstream-toolbar, #282a2c);
-    --tse-bar-fg: var(--typstream-toolbar-foreground, #e3e3e3);
-    --tse-bar-hover: var(--typstream-toolbar-hover, rgb(227 227 227 / 0.08));
-    --tse-pressed: var(--typstream-toolbar-pressed, #004a77);
-    --tse-pressed-fg: var(--typstream-toolbar-pressed-foreground, #c2e7ff);
-  }
+  .tse-root:where(:not(.light *, [data-theme="light"] *)), .tse-layer:where(:not(.light *, [data-theme="light"] *)) {
+${DARK}  }
 }
-@media (prefers-reduced-motion: reduce) { .tse-floating, .tse-bar, .tse-popover, .tse-panel, .tse-find { animation: none; } }
-@media print { .tse-fixed, .tse-floating, .tse-bar, .tse-panel, .tse-edge, .tse-popover, .tse-find { display: none !important; } }
+:where(.dark, [data-theme="dark"]) :is(.tse-root, .tse-layer), :is(.tse-root, .tse-layer):where(.dark, [data-theme="dark"]) {
+${DARK}}
+.tse-uploading {
+  position: fixed; z-index: 2; display: flex; align-items: center; justify-content: center;
+  background: rgb(255 255 255 / 0.55); outline: 2px solid var(--tse-pressed-fg); outline-offset: -2px;
+  border-radius: 2px; pointer-events: none; animation: tse-fade 0.15s ease-out;
+}
+@keyframes tse-fade { from { opacity: 0; } }
+.tse-uploading span {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+  background: var(--tse-popover); color: var(--tse-popover-fg); box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
+  font-size: 12px; white-space: nowrap;
+}
+.tse-uploading b { font-weight: 500; }
+.tse-uploading[data-small] span { padding: 4px; }
+.tse-uploading[data-small] b { display: none; }
+.tse-spinner {
+  display: block; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--tse-pressed); border-top-color: var(--tse-pressed-fg);
+  animation: tse-spin 0.8s linear infinite;
+}
+@keyframes tse-spin { to { transform: rotate(360deg); } }
+.tse-toast {
+  position: fixed; z-index: 4; transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
+  max-width: min(480px, calc(100vw - 32px)); padding: 8px 8px 8px 14px; border-radius: var(--tse-radius);
+  background: var(--tse-fg); color: var(--tse-bg); box-shadow: 0 4px 12px rgb(0 0 0 / 0.2); font-size: 13px;
+  animation: tse-in 0.12s ease-out;
+}
+.tse-toast button {
+  flex: none; padding: 4px 8px; border: 0; border-radius: calc(var(--tse-radius) - 4px); background: transparent;
+  color: inherit; font: inherit; font-weight: 500; cursor: pointer;
+}
+.tse-toast button:hover { background: rgb(127 127 127 / 0.25); }
+.tse-toast button:focus-visible { outline: 2px solid var(--tse-ring); }
+.tse-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .tse-floating, .tse-bar, .tse-popover, .tse-panel, .tse-find, .tse-uploading, .tse-toast { animation: none; }
+  .tse-spinner { animation-duration: 2.4s; }
+}
+@media print { .tse-fixed, .tse-floating, .tse-bar, .tse-panel, .tse-edge, .tse-popover, .tse-find, .tse-uploading, .tse-toast { display: none !important; } }
 `;
 
 const SHEET = Symbol.for("typstream.editor-react.css");

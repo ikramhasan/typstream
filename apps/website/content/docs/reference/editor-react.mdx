@@ -76,7 +76,8 @@ import { htmlCompat, universe } from "typstream";
   lists, indentation, clear formatting, strikethrough, sub- and superscript. The font and size show what the pages
   have at the selection (Typst's 11pt, a template's font) where the source sets none. What doesn't fit the editor's
   width goes into a ⋮ menu at the row's end, the least used first (superscript, then clear formatting, …); bold,
-  italic, underline, Insert and undo stay longest. Plugins' groups of items come after the editor's.
+  italic, underline, Insert and undo stay longest. Plugins' groups of items come after the editor's. `toolbarItems`
+  chooses the controls and their order ([Customising the look](#choosing-the-toolbars-controls)).
 - **Find and replace**: the search button or Ctrl+F (⌘+F) opens a find bar over the pages; Ctrl+H (⌘+Shift+H: ⌘+H hides the browser) opens it with
   its replace row. It finds the text the pages show (through bold and other marks), highlights every match, selects the
   one it is on, and counts them; Enter and Shift+Enter go to the next and previous, Match case and Whole words narrow
@@ -88,10 +89,11 @@ import { htmlCompat, universe } from "typstream";
 - **Print** (the button, or Ctrl+P in the document) prints the document's PDF, the pages exactly as they are shown.
 - **Zoom**: Fit (the editor's width) or 50–200% of the pages' size; past the editor's width they scroll sideways. The
   `layout` prop is the zoom it starts with.
-- **Images**: Upload from computer puts the file among the document's files (`images/<name>`) and an `#image(…)` at the
-  caret; `onFilesChange` gets the files the editor added, so the app can keep them with the source (the
-  upload is offered only with it). With a
-  `resolveImage`, By URL inserts an image by its address.
+- **Images**: Upload from computer, an image pasted (a screenshot) or dropped on the pages goes in at the caret (or
+  where it was dropped): in the line in text, on a line of its own from an empty line. With `uploadImage` it goes to
+  your storage and the document names its URL ([below](#images-in-your-storage)); with `onFilesChange` instead, it
+  becomes one of the document's files (`images/<name>`) that the app keeps with the source. Uploads are offered only
+  with one of the two. With a `resolveImage`, By URL inserts an image by its address.
 - **The font picker**: Typst's own families, and each plugin's (`editor.fonts`). With
   [`@typstream/google-fonts`](/docs/reference/google-fonts) among the plugins it lists three dozen families for
   teachers' documents, and its search finds any family of the library the engine can load, also by the font it
@@ -122,6 +124,244 @@ import { htmlCompat, universe } from "typstream";
   Shift+L, E and R to align, Shift+. and Shift+, for a bigger or smaller font, \\ to clear formatting, F and H (Shift+H on a Mac) to find
   and replace, P to print, K for a link, Enter and Shift+Enter to leave a component; Tab indents a list item or moves
   to the next table cell.
+
+## Customising the look
+
+### Colours
+
+The toolbars, menus and panels are drawn on [shadcn/ui](https://ui.shadcn.com)'s CSS variables, so in a shadcn app
+they take its theme as they are; elsewhere they have defaults. The fixed toolbar's tinted bar has variables of its
+own, Google Docs' light blue by default:
+
+| Variable | What it colours |
+| --- | --- |
+| `--foreground`, `--background` | The editor's text; a failed upload's message (the two swapped) |
+| `--popover`, `--popover-foreground` | Menus, popovers, the floating toolbar and the components' bars |
+| `--muted`, `--muted-foreground`, `--accent`, `--accent-foreground` | Hovered and selected entries, secondary text |
+| `--border`, `--ring`, `--radius` | Borders, focus rings, corners |
+| `--primary`, `--primary-foreground`, `--destructive` | Buttons that confirm, and Delete |
+| `--typstream-toolbar`, `--typstream-toolbar-foreground` | The fixed toolbar, and its icons |
+| `--typstream-toolbar-hover` | A control under the pointer |
+| `--typstream-toolbar-pressed`, `--typstream-toolbar-pressed-foreground` | A control that is on (Bold in bold text) |
+
+Set them where the editor is, or on `:root`:
+
+```css title="app.css"
+:root {
+  --typstream-toolbar: #f4f4f5;
+  --typstream-toolbar-foreground: #27272a;
+  --typstream-toolbar-pressed: #e4e4e7;
+  --typstream-toolbar-pressed-foreground: #09090b;
+}
+.dark {
+  --typstream-toolbar: #18181b;
+  --typstream-toolbar-foreground: #e4e4e7;
+  --typstream-toolbar-hover: rgb(255 255 255 / 0.08);
+  --typstream-toolbar-pressed: #3f3f46;
+  --typstream-toolbar-pressed-foreground: #fafafa;
+}
+```
+
+The pages are paper: they stay white in any theme, as they print.
+
+### Dark mode
+
+The editor's dark palette applies in an element with the `dark` class or `data-theme="dark"`, as shadcn/ui and
+next-themes switch themes, and otherwise when the system is in dark mode. A `light` class or `data-theme="light"`
+keeps it light in a dark system. Variables you set win over the palette's defaults in both.
+
+### Choosing the toolbar's controls
+
+`toolbarItems` says which controls the fixed toolbar shows, in which groups and in which order: a `ToolbarLayout`,
+groups of keys with a separator between groups. Give a layout, or a function that changes the default one, so that controls added in a
+later version, or by a plugin, still come in:
+
+```tsx
+// Without print and paint format.
+<TypstEditor
+  source={source}
+  onChange={setSource}
+  toolbarItems={(groups) => groups.map((g) => g.filter((k) => k !== "print" && k !== "paint"))}
+/>
+
+// Only these, in this order.
+<TypstEditor
+  source={source}
+  onChange={setSource}
+  toolbarItems={[["undo", "redo"], ["styles"], ["strong", "emph", "underline"], ["list", "enum"], ["link", "image"]]}
+/>
+```
+
+The default layout, Google Docs':
+
+```ts
+[
+  ["add"],
+  ["search", "undo", "redo", "print", "paint"],
+  ["zoom"],
+  ["styles"],
+  ["font"],
+  ["size"],
+  ["strong", "emph", "underline"],
+  ["color", "highlight"],
+  ["link", "image"],
+  ["align"],
+  ["list", "enum"],
+  ["outdent", "indent"],
+  ["clear-formatting"],
+  ["strike", "sub", "super"],
+]
+```
+
+| Key | Control |
+| --- | --- |
+| `add` | The Insert menu (shown when there is something to insert) |
+| `search`, `undo`, `redo`, `print`, `paint` | Find and replace, undo, redo, print, the paint format brush |
+| `zoom` | The zoom menu |
+| `styles`, `font`, `size` | Normal text, Title and headings; the font; the font size and its − and + |
+| `strong`, `emph`, `underline`, `strike`, `sub`, `super` | Bold, italic, underline, strikethrough, sub- and superscript |
+| `color`, `highlight` | Text colour and highlight colour |
+| `link`, `image` | Link, and the image menu (shown with `uploadImage`, `onFilesChange` or `resolveImage`) |
+| `align`, `list`, `enum`, `outdent`, `indent` | Alignment, bulleted and numbered lists, indentation |
+| `clear-formatting` | Clear formatting |
+
+A plugin's toolbar items (`ToolbarItem`) have their own `key`, and come after the editor's groups by default. Keys
+a layout doesn't name are left out, and so are keys it names that the editor doesn't have. Where the toolbar is too
+narrow for every group, the least used go into the ⋮ menu first, whatever the layout. A control left out still has
+its shortcut: Ctrl+B makes text bold without a Bold button.
+
+### Your own controls
+
+- `toolbarEnd` puts the app's own buttons at the fixed toolbar's end (Done, Save, a share menu), and `floatingStart`
+  at the floating toolbar's start (an "Ask AI").
+- `editorPlugins` adds toolbar items, insert items and shortcuts ([Plugins](#plugins)).
+- `toolbar={false}` and `floatingToolbar={false}` hide the toolbars, for an app that draws its own: the `EditorView`
+  from `onReady` or the ref runs the same commands (`view.run(toggleMark({ name: "strong" }))`), and `subscribe`
+  says when the selection changed.
+
+### Any other style
+
+`className` and `style` go on the editor's root, `.tse-root`. Its parts have classes of their own: `.tse-fixed` (the
+fixed toolbar), `.tse-floating` (the floating toolbar), `.tse-bar` (a component's bar), `.tse-popover` (menus),
+`.tse-panel` (forms and the equation's field), `.tse-find` (the find bar), `.tse-button`, `.tse-separator`,
+`.tse-uploading` (the veil over an image uploading) and `.tse-toast` (a failed upload's message). The editor's CSS
+comes after the page's own stylesheets (`EDITOR_CSS`, adopted by the document), so a rule of yours needs a more
+specific selector to win:
+
+```css
+.my-editor .tse-fixed {
+  border-radius: 8px;
+  margin-bottom: 0;
+}
+```
+
+## Images in your storage
+
+Give `uploadImage` a function that uploads a file to your storage (S3, R2, a CDN, your own server) and resolves with
+the URL the document should name it by. The editor then calls it for every image picked from the toolbar, pasted or
+dropped:
+
+1. The image goes into the document **at once**, read from the file, so the teacher sees it and keeps typing. Until
+   the upload is done, the source names it by a temporary path (`#image("images/photo.png")`), and a veil with a
+   spinner and "Uploading…" covers it on the page.
+2. When your promise **resolves**, the source names the URL instead (`#image("https://…")`) and `onChange` reports
+   it. The undo history is rewritten too, so no undo or redo brings the temporary path back. The document keeps the
+   file's bytes under the URL, so the editor doesn't download the image it just sent.
+3. When your promise **rejects**, the image comes out again and the editor shows "Couldn't upload photo.png: …" with
+   your error's message, until the teacher dismisses it. Screen readers hear both outcomes.
+
+`onUploadingChange` tells you how many uploads are still running. While it isn't 0 the source still names temporary
+paths, so if you save on your own (autosave, a Save button), wait for 0 first.
+
+Return a URL that lasts: a public object, a CDN's, or your own route that serves the image. A presigned GET URL
+expires, and the document would then show a broken image. Wherever the document is shown later (the page view, the
+editor opened again, an export), `resolveImage` fetches the URL, so allow its host there.
+
+### Example: S3 with presigned uploads
+
+The server signs a PUT for one object; the browser uploads the file straight to S3 and hands the editor its public
+URL. A Next.js route:
+
+```ts title="app/api/uploads/route.ts"
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+const s3 = new S3Client({ region: process.env.AWS_REGION });
+const BUCKET = process.env.UPLOADS_BUCKET as string;
+const PUBLIC = `https://${BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com`;
+const TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/svg+xml", "image/webp"]);
+
+export async function POST(request: Request) {
+  // Check who is asking here, as for any upload.
+  const { type, size } = await request.json();
+  if (!TYPES.has(type) || size > 10_000_000) {
+    return Response.json({ error: "only images up to 10 MB" }, { status: 400 });
+  }
+  const key = `images/${crypto.randomUUID()}`;
+  const command = new PutObjectCommand({ Bucket: BUCKET, Key: key, ContentType: type });
+  const upload = await getSignedUrl(s3, command, { expiresIn: 60 });
+  return Response.json({ upload, url: `${PUBLIC}/${key}` });
+}
+```
+
+And the page:
+
+```tsx title="EditDocument.tsx"
+"use client";
+import { TypstEditor } from "@typstream/editor-react";
+import { fetchImages } from "@typstream/engine/images";
+import { useState } from "react";
+
+// The bucket's host: the editor and the page view fetch images from it.
+const IMAGES = fetchImages({ hosts: ["my-bucket.s3.eu-west-1.amazonaws.com"] });
+
+async function uploadImage(file: File): Promise<string> {
+  const signed = await fetch("/api/uploads", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: file.type, size: file.size }),
+  });
+  const { upload, url, error } = await signed.json();
+  if (!signed.ok) throw new Error(error ?? `HTTP ${signed.status}`);
+  const put = await fetch(upload, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+  if (!put.ok) throw new Error(`the storage answered ${put.status}`);
+  return url;
+}
+
+export function EditDocument({ initial, save }: { initial: string; save: (source: string) => void }) {
+  const [source, setSource] = useState(initial);
+  const [uploading, setUploading] = useState(0);
+  return (
+    <TypstEditor
+      source={source}
+      onChange={setSource}
+      uploadImage={uploadImage}
+      onUploadingChange={setUploading}
+      resolveImage={IMAGES}
+      toolbarEnd={
+        <button type="button" disabled={uploading > 0} onClick={() => save(source)}>
+          {uploading > 0 ? "Uploading…" : "Save"}
+        </button>
+      }
+    />
+  );
+}
+```
+
+The bucket's CORS rules must allow `PUT` from your site (the upload) and `GET` (`fetchImages` downloads the image
+in the browser). The error you throw is what the teacher reads after "Couldn't upload photo.png:", so make it
+readable.
+
+For a private bucket, return a URL of your own instead (`https://app.example.com/api/images/<key>`) whose route
+checks access and serves the object or redirects to a fresh presigned URL, and allow that host. Or keep S3's URL in
+the document and pass `fetchImages` a `proxy` that sends each download through such a route
+([Images](/docs/guides/images)).
+
+### Without your own storage
+
+Without `uploadImage`, give `onFilesChange`: an image becomes one of the document's files (`images/<name>`), and
+`onFilesChange` gets the files the editor added so far. Keep them with the source and pass them back as `files`
+(to the editor and the page view), or the image is gone outside this editor.
 
 ## API
 

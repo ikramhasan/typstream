@@ -393,7 +393,8 @@ export const groupsToHide = (keys: readonly string[], widths: ReadonlyMap<string
   const total = keys.reduce((a, k) => a + width(k), 0);
   if (total <= room + 0.5) return [];
   const rank = (k: string) => {
-    const i = HIDE_ORDER.indexOf(k);
+    // A group an app's layout made again (`marks+3`) goes when the one it is part of would.
+    const i = HIDE_ORDER.indexOf(k.replace(/\+\d+$/, ""));
     return i < 0 ? -1 : i;
   };
   const order = [...keys].sort((a, b) => rank(a) - rank(b) || keys.indexOf(b) - keys.indexOf(a));
@@ -522,27 +523,41 @@ export const FixedToolbar = ({
   );
 };
 
-/** The fixed toolbar's groups at the view's state: the built-in tools, then the plugins' items by group. */
-const groupsOf = (view: EditorView, actions: ToolbarActions): { key: string; content: ReactNode }[] => {
+/** A control of the fixed toolbar, by its key, and the group it is in by default. */
+interface Control {
+  key: string;
+  group: string;
+  node: ReactNode;
+}
+
+/** The fixed toolbar's controls at the view's state, in groups: the built-in tools, then the plugins' items by group. */
+const controlsOf = (view: EditorView, actions: ToolbarActions): Control[][] => {
   const items = view.plugins.flatMap((p) => p.toolbar ?? []);
   const inserts = view.plugins.flatMap((p) => p.insert ?? []);
   const byGroup = grouped(items, FIXED_ORDER);
   // The image sits with the link, as Google Docs' insert buttons do.
-  const extras = <ImageMenu actions={actions} view={view} />;
-  const groups: { key: string; content: ReactNode }[] = [
+  const image: Control = { key: "image", group: "insert", node: <ImageMenu actions={actions} view={view} /> };
+  const groups: Control[][] = [
     // The insert menu first, where Google Docs' Insert menu is: a question, a table or an equation is
     // what a teacher adds most, so it never goes into the ⋮ menu.
-    ...(inserts.length > 0 ? [{ key: "add", content: <InsertMenu view={view} items={inserts} /> }] : []),
-    {
-      key: "tools",
-      content: (
-        <>
+    ...(inserts.length > 0 ? [[{ key: "add", group: "add", node: <InsertMenu view={view} items={inserts} /> }]] : []),
+    [
+      {
+        key: "search",
+        group: "tools",
+        node: (
           <Button
             label="Search the document"
             icon="search"
             shortcut={["Mod-f", REPLACE_KEY]}
             onClick={() => actions.find(false)}
           />
+        ),
+      },
+      {
+        key: "undo",
+        group: "tools",
+        node: (
           <Button
             label="Undo"
             icon="undo"
@@ -550,6 +565,12 @@ const groupsOf = (view: EditorView, actions: ToolbarActions): { key: string; con
             disabled={!view.history.canUndo}
             onClick={() => view.undo()}
           />
+        ),
+      },
+      {
+        key: "redo",
+        group: "tools",
+        node: (
           <Button
             label="Redo"
             icon="redo"
@@ -557,12 +578,18 @@ const groupsOf = (view: EditorView, actions: ToolbarActions): { key: string; con
             disabled={!view.history.canRedo}
             onClick={() => view.redo()}
           />
+        ),
+      },
+      {
+        key: "print",
+        group: "tools",
+        node: (
           <Button label="Print" icon="printer" shortcut="Mod-p" disabled={actions.printing} onClick={actions.print} />
-          <PaintButton actions={actions} />
-        </>
-      ),
-    },
-    { key: "zoom", content: <ZoomMenu actions={actions} /> },
+        ),
+      },
+      { key: "paint", group: "tools", node: <PaintButton actions={actions} /> },
+    ],
+    [{ key: "zoom", group: "zoom", node: <ZoomMenu actions={actions} /> }],
   ];
   let inserted = false;
   for (const group of byGroup) {
@@ -570,24 +597,67 @@ const groupsOf = (view: EditorView, actions: ToolbarActions): { key: string; con
     const isInsert = key === "insert";
     // The insert buttons where the insert group would be, if no plugin item has it.
     if (!inserted && !isInsert && FIXED_ORDER.indexOf(key) > FIXED_ORDER.indexOf("insert")) {
-      groups.push({ key: "insert", content: extras });
+      groups.push([image]);
       inserted = true;
     }
-    groups.push({
-      key,
-      content: (
-        <>
-          {group.map((item) => (
-            <Item key={item.key} item={item} view={view} />
-          ))}
-          {isInsert && extras}
-        </>
-      ),
-    });
+    groups.push([
+      ...group.map((item) => ({ key: item.key, group: key, node: <Item key={item.key} item={item} view={view} /> })),
+      ...(isInsert ? [image] : []),
+    ]);
     if (isInsert) inserted = true;
   }
-  if (!inserted) groups.push({ key: "insert", content: extras });
+  if (!inserted) groups.push([image]);
   return groups;
+};
+
+/**
+ * The layout of the fixed toolbar's controls: groups of keys, in order, with a separator between
+ * groups. The editor's own: `add` (the Insert menu), `search`, `undo`, `redo`, `print`, `paint`,
+ * `zoom` and `image`; the plugins' items by their `key` (`styles`, `font`, `size`, `strong`, `emph`,
+ * `underline`, `color`, `highlight`, `link`, `align`, `list`, `enum`, `outdent`, `indent`,
+ * `clear-formatting`, `strike`, `sub`, `super`, and a plugin's own).
+ * @beta
+ */
+export type ToolbarLayout = readonly (readonly string[])[];
+
+/** The fixed toolbar's groups: its controls by default, or laid out as the app's `layout` says. */
+const groupsOf = (view: EditorView, actions: ToolbarActions): { key: string; content: ReactNode }[] => {
+  const defaults = controlsOf(view, actions);
+  const layout = actions.layout;
+  const groups = layout
+    ? arrange(defaults, typeof layout === "function" ? layout(defaults.map((g) => g.map((c) => c.key))) : layout)
+    : defaults;
+  return groups.map((g, i) => ({
+    // A group by the default group of its first control (which goes into the ⋮ menu when), once each.
+    key:
+      groups.findIndex((o) => o[0]?.group === g[0]?.group) === i
+        ? (g[0] as Control).group
+        : `${(g[0] as Control).group}+${i}`,
+    content: (
+      <>
+        {g.map((c) => (
+          <Fragment key={c.key}>{c.node}</Fragment>
+        ))}
+      </>
+    ),
+  }));
+};
+
+/** The controls in the groups `layout` names, in its order: unknown keys, repeats and empty groups left out. */
+const arrange = (defaults: Control[][], layout: ToolbarLayout): Control[][] => {
+  const byKey = new Map(defaults.flat().map((c) => [c.key, c]));
+  const used = new Set<string>();
+  const out: Control[][] = [];
+  for (const keys of layout) {
+    const group = keys.flatMap((k) => {
+      const c = byKey.get(k);
+      if (!c || used.has(k)) return [];
+      used.add(k);
+      return [c];
+    });
+    if (group.length) out.push(group);
+  }
+  return out;
 };
 
 const FixedToolbarItems = memo(function FixedToolbarItems({

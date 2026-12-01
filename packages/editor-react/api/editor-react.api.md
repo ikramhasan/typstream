@@ -41,6 +41,9 @@ export { InsertItem }
 export { ToolbarItem }
 
 // @beta
+export type ToolbarLayout = readonly (readonly string[])[];
+
+// @beta
 export const TypstEditor: react.ForwardRefExoticComponent<TypstEditorProps & react.RefAttributes<TypstEditorHandle>>;
 
 // @beta
@@ -64,6 +67,7 @@ export interface TypstEditorProps {
     onChange?: (source: string) => void;
     onFilesChange?: (added: FileDelta) => void;
     onReady?: (view: EditorView) => void;
+    onUploadingChange?: (uploading: number) => void;
     placeholder?: string;
     plugins?: readonly TypstreamPlugin[];
     preamble?: string;
@@ -74,6 +78,8 @@ export interface TypstEditorProps {
     template?: string;
     toolbar?: boolean;
     toolbarEnd?: ReactNode;
+    toolbarItems?: ToolbarLayout | ((defaults: ToolbarLayout) => ToolbarLayout);
+    uploadImage?: (file: File) => Promise<string>;
 }
 
 // (No @packageDocumentation comment for this package)

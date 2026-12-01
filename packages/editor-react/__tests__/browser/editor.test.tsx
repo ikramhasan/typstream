@@ -1831,3 +1831,234 @@ describe("<TypstEditor>: Google Docs' toolbar", () => {
     expect(view.errors).toEqual([]);
   });
 });
+
+describe("the look an app gives the toolbar", () => {
+  /** The fixed toolbar's controls, by their labels, in order. */
+  const labels = () =>
+    [...fixedBar().querySelectorAll<HTMLElement>(".tse-fixed-items > .tse-group button[aria-label]")].map(
+      (b) => b.getAttribute("aria-label") as string,
+    );
+
+  it("shows the controls an app lays out, in its groups and order", async () => {
+    const { view } = await mount("Some text.", [htmlCompat, edu], 1400, {
+      toolbarItems: [["strong", "emph", "underline"], ["undo", "redo"], ["link", "nothing-of-that-name"], ["strong"]],
+    });
+    await frames();
+    expect(view.layout).not.toBeNull();
+    expect(labels()).toEqual(["Bold", "Italic", "Underline", "Undo", "Redo", "Link"]);
+    expect(fixedBar().querySelectorAll(".tse-fixed-items > .tse-group").length).toBe(3);
+  });
+
+  it("changes the default layout with a function: new controls keep coming in", async () => {
+    let defaults: readonly (readonly string[])[] = [];
+    await mount("Some text.", [htmlCompat, edu], 1400, {
+      toolbarItems: (groups) => {
+        defaults = groups;
+        return groups.map((g) => g.filter((k) => k !== "print" && k !== "paint"));
+      },
+    });
+    await frames();
+    // Google Docs' layout, as the reference documents it.
+    expect(defaults).toEqual([
+      ["add"],
+      ["search", "undo", "redo", "print", "paint"],
+      ["zoom"],
+      ["styles"],
+      ["font"],
+      ["size"],
+      ["strong", "emph", "underline"],
+      ["color", "highlight"],
+      ["link", "image"],
+      ["align"],
+      ["list", "enum"],
+      ["outdent", "indent"],
+      ["clear-formatting"],
+      ["strike", "sub", "super"],
+    ]);
+    const shown = labels();
+    expect(shown).not.toContain("Print");
+    expect(shown).not.toContain("Paint format");
+    expect(shown).toContain("Undo");
+    expect(shown).toContain("Bold");
+  });
+
+  it("takes the dark palette from the app's theme class, whatever the system's", async () => {
+    const bar = () => getComputedStyle(fixedBar()).backgroundColor;
+    await mount("Some text.");
+    await frames();
+    const light = bar();
+    for (const [attr, value] of [
+      ["class", "dark"],
+      ["data-theme", "dark"],
+    ]) {
+      document.documentElement.setAttribute(attr as string, value as string);
+      try {
+        expect(bar()).toBe("rgb(40, 42, 44)");
+      } finally {
+        document.documentElement.removeAttribute(attr as string);
+      }
+    }
+    expect(bar()).toBe(light);
+  });
+});
+
+describe("images uploaded to the app's storage", () => {
+  // A 1×1 PNG.
+  const png = () =>
+    Uint8Array.from(
+      atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),
+      (c) => c.charCodeAt(0),
+    );
+  /** An upload the test settles: the files given to it, and its resolve and reject. */
+  const pending = () => {
+    const files: File[] = [];
+    const settle: { resolve: (url: string) => void; reject: (e: Error) => void }[] = [];
+    const uploadImage = (file: File) =>
+      new Promise<string>((resolve, reject) => {
+        files.push(file);
+        settle.push({ resolve, reject });
+      });
+    return { files, settle, uploadImage };
+  };
+  /** A photo-sized picture (480×300), drawn. */
+  const picture = async (name: string) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 480;
+    canvas.height = 300;
+    const g = canvas.getContext("2d") as CanvasRenderingContext2D;
+    g.fillStyle = "#4a90d9";
+    g.fillRect(0, 0, 480, 300);
+    g.fillStyle = "#f5d76e";
+    g.beginPath();
+    g.arc(360, 80, 40, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#3c8d40";
+    g.fillRect(0, 210, 480, 90);
+    const blob = await new Promise<Blob>((r) => canvas.toBlob((b) => r(b as Blob), "image/png"));
+    return new File([blob], name, { type: "image/png" });
+  };
+  const pick = async (name = "dot.png", file?: File) => {
+    await tool("Insert image");
+    const input = document.querySelector<HTMLInputElement>("input[type=file]") as HTMLInputElement;
+    await userEvent.upload(input, file ?? new File([png()], name, { type: "image/png" }));
+  };
+
+  it("shows the image at once under a veil, then names its URL, in the history too", async () => {
+    const up = pending();
+    const counts: number[] = [];
+    const { view, changes } = await mount("Intro.\n\n", [htmlCompat, edu], 820, {
+      uploadImage: up.uploadImage,
+      onUploadingChange: (n) => counts.push(n),
+    });
+    view.focus();
+    act(() => view.select({ anchor: 8, head: 8 }));
+    await pick("dot.png", await picture("dot.png"));
+    await waitFor(() => view.state.text.includes("#image("), 5000, "for the image");
+    // In the document from the file, under a temporary path, while the upload runs.
+    expect(view.state.text).toBe('Intro.\n\n#image("images/dot.png")');
+    expect(up.files.map((f) => f.name)).toEqual(["dot.png"]);
+    await waitFor(() => !!document.querySelector(".tse-uploading"), 10_000, "for the veil");
+    const veil = document.querySelector(".tse-uploading") as HTMLElement;
+    expect(veil.textContent).toContain("Uploading");
+    // Over the image, as big as it is.
+    await waitFor(() => view.laidOut, 10_000, "for the pages");
+    await frames();
+    const call = view.state.text.indexOf("#image(");
+    const image = view.boxesOf(call, view.state.text.length)[0] as DOMRect;
+    const veilBox = veil.getBoundingClientRect();
+    expect(image.width).toBeGreaterThan(100);
+    expect(Math.abs(veilBox.left - image.left)).toBeLessThan(1);
+    expect(Math.abs(veilBox.width - image.width)).toBeLessThan(1);
+    expect(Math.abs(veilBox.height - image.height)).toBeLessThan(1);
+    await page.screenshot({ path: "screenshots/uploading.png" });
+    expect(counts).toEqual([1]);
+    expect(document.querySelector(".tse-sr")?.textContent).toBe("Uploading dot.png…");
+    // Typing goes on meanwhile.
+    act(() => view.select({ anchor: 6, head: 6 }));
+    await userEvent.keyboard(" More.");
+    act(() => (up.settle[0] as { resolve: (url: string) => void }).resolve("https://cdn.example.org/a/dot.png"));
+    await waitFor(() => view.state.text.includes("https://"), 5000, "for the URL");
+    expect(view.state.text).toBe('Intro. More.\n\n#image("https://cdn.example.org/a/dot.png")');
+    expect(changes.at(-1)).toBe(view.state.text);
+    await waitFor(() => !document.querySelector(".tse-uploading"), 5000, "for the veil to go");
+    expect(counts).toEqual([1, 0]);
+    expect(document.querySelector(".tse-sr")?.textContent).toBe("dot.png uploaded");
+    // The document has the file under its URL: no resolver, nothing fetched, no error.
+    await waitFor(() => view.laidOut, 10_000, "for the pages");
+    expect(view.errors).toEqual([]);
+    // Undo and redo never bring the temporary path back.
+    const seen: string[] = [];
+    while (view.undo()) seen.push(view.state.text);
+    while (view.redo()) seen.push(view.state.text);
+    expect(seen.some((t) => t.includes("images/dot.png"))).toBe(false);
+    expect(view.state.text).toBe('Intro. More.\n\n#image("https://cdn.example.org/a/dot.png")');
+  });
+
+  it("takes the image out again when the upload fails, and says why", async () => {
+    const up = pending();
+    const { view } = await mount("Intro.\n\n", [htmlCompat, edu], 820, { uploadImage: up.uploadImage });
+    view.focus();
+    act(() => view.select({ anchor: 8, head: 8 }));
+    await pick("big.png");
+    await waitFor(() => up.settle.length === 1, 5000, "for the upload");
+    // A tiny picture (1×1) still gets a veil a spinner fits in.
+    await waitFor(() => !!document.querySelector(".tse-uploading"), 10_000, "for the veil");
+    expect(
+      (document.querySelector(".tse-uploading") as HTMLElement).getBoundingClientRect().width,
+    ).toBeGreaterThanOrEqual(27);
+    act(() => (up.settle[0] as { reject: (e: Error) => void }).reject(new Error("the bucket is full")));
+    await waitFor(() => !view.state.text.includes("#image("), 5000, "for the image to go");
+    expect(view.state.text.trim()).toBe("Intro.");
+    await waitFor(() => !!screen.queryByRole("alert"), 5000, "for the message");
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't upload big.png: the bucket is full");
+    await page.screenshot({ path: "screenshots/upload-failed.png" });
+    expect(document.querySelector(".tse-uploading")).toBeNull();
+    // Nothing to undo back to a picture that never got anywhere.
+    while (view.undo()) expect(view.state.text).not.toContain("images/big.png");
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("uploads an image pasted or dropped on the pages", async () => {
+    const up = pending();
+    const { view } = await mount("First paragraph.\n\nSecond paragraph.", [htmlCompat, edu], 820, {
+      uploadImage: up.uploadImage,
+    });
+    view.focus();
+    act(() => view.select({ anchor: 16, head: 16 }));
+    const data = new DataTransfer();
+    data.items.add(new File([png()], "shot.png", { type: "image/png" }));
+    const input = view.element.querySelector(".typstream-editor-input") as HTMLElement;
+    // Firefox empties the data of a paste made in script: the event carries it as a real one does.
+    const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: data });
+    input.dispatchEvent(paste);
+    await waitFor(() => view.state.text.includes("#image("), 5000, "for the pasted image");
+    expect(view.state.text).toBe('First paragraph.#image("images/shot.png")\n\nSecond paragraph.');
+    act(() => (up.settle[0] as { resolve: (url: string) => void }).resolve("https://cdn.example.org/shot.png"));
+    await waitFor(() => view.state.text.includes("https://"), 5000, "for its URL");
+    await waitFor(() => view.laidOut, 10_000, "for the pages");
+    // Dropped on "Second": in front of the word.
+    const second = view.state.text.indexOf("Second");
+    const at = view.layoutOffset(second);
+    const glyph = view.layout?.glyphs.find((g) => g.from === at) as NonNullable<EditorView["layout"]>["glyphs"][0];
+    const box = view.toClient({ page: glyph.page, x: glyph.x + 0.5, y: glyph.y - 4, width: 1, height: 1 }) as DOMRect;
+    const dropped = new DataTransfer();
+    dropped.items.add(new File([png()], "drop.png", { type: "image/png" }));
+    const target = document.elementFromPoint(box.left, box.top) as HTMLElement;
+    for (const type of ["dragover", "drop"])
+      target.dispatchEvent(
+        new DragEvent(type, {
+          dataTransfer: dropped,
+          clientX: box.left,
+          clientY: box.top,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    await waitFor(() => view.state.text.includes("images/drop.png"), 5000, "for the dropped image");
+    expect(view.state.text).toBe(
+      'First paragraph.#image("https://cdn.example.org/shot.png")\n\n#image("images/drop.png")Second paragraph.',
+    );
+  });
+});

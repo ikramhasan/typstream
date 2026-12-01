@@ -3,7 +3,8 @@
 // last keystroke left it, up to a pause between words, and no further than a few words. A run of
 // Backspaces is one entry likewise, apart from the typing before it.
 
-import type { Selection } from "./state";
+import { diffEdit } from "@typstream/core";
+import { mapSelection, type Selection } from "./state";
 
 interface Entry {
   before: string;
@@ -107,6 +108,33 @@ export class History {
   /** Whether there is something to redo. */
   get canRedo(): boolean {
     return this.undone.length > 0;
+  }
+
+  /**
+   * Changes every text the history holds by `change`, as the document's text changed outside it (an
+   * uploaded image's temporary path, its URL now): undo and redo go on from the changed text, and
+   * never bring back what it replaced. `change` must give the same text for the same text.
+   */
+  rewrite(change: (text: string) => string): void {
+    const memo = new Map<string, string>();
+    const changed = (text: string): string => {
+      let next = memo.get(text);
+      if (next === undefined) {
+        next = change(text);
+        memo.set(text, next);
+      }
+      return next;
+    };
+    const map = (text: string, selection: Selection): Selection => {
+      const edit = diffEdit(text, changed(text));
+      return edit ? mapSelection(selection, [edit]) : selection;
+    };
+    for (const e of [...this.done, ...this.undone]) {
+      e.selectionBefore = map(e.before, e.selectionBefore);
+      e.selectionAfter = map(e.after, e.selectionAfter);
+      e.before = changed(e.before);
+      e.after = changed(e.after);
+    }
   }
 
   /** Forgets everything (a new document). */

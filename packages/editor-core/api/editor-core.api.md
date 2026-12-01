@@ -247,9 +247,11 @@ export interface EditorView {
     readonly laidOut: boolean;
     readonly layout: Layout | null;
     layoutOffset(offset: number): number;
+    offsetAt(clientX: number, clientY: number): number | null;
     readonly plugins: readonly EditorPlugin[];
     redo(): boolean;
     redraw(): void;
+    rewrite(change: (text: string) => string): void;
     run(command: EditorCommand): boolean;
     runKey(key: string): boolean;
     readonly schema: EditorSchema;
@@ -333,6 +335,7 @@ class History_2 {
         text: string;
         selection: Selection_2;
     } | null;
+    rewrite(change: (text: string) => string): void;
     undo(current: string): {
         text: string;
         selection: Selection_2;

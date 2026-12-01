@@ -126,3 +126,22 @@ describe("history", () => {
     expect(h.canRedo).toBe(false);
   });
 });
+
+describe("a rewrite of the history's texts", () => {
+  it("changes every text alike: undo and redo go on from the changed text, and never bring back the old", () => {
+    const h = new History();
+    const a = "Intro.";
+    const b = 'Intro.\n\n#image("images/a.png")';
+    const c = 'Intro. More.\n\n#image("images/a.png")';
+    h.record(a, b, { anchor: 6, head: 6 }, { anchor: b.length, head: b.length });
+    h.record(b, c, { anchor: 6, head: 6 }, { anchor: 12, head: 12 });
+    const url = (t: string) => t.replace('"images/a.png"', '"https://cdn.example.org/a.png"');
+    h.rewrite(url);
+    const back = h.undo(url(c));
+    expect(back).toEqual({ text: url(b), selection: { anchor: 6, head: 6 } });
+    const first = h.undo(url(b));
+    expect(first?.text).toBe(a);
+    expect(h.redo(a)).toEqual({ text: url(b), selection: { anchor: url(b).length, head: url(b).length } });
+    expect(h.redo(url(b))?.text).toBe(url(c));
+  });
+});

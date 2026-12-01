@@ -17,6 +17,7 @@ import {
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useViewFrame } from "./hooks";
 import { paneOf } from "./place";
+import type { ToolbarLayout } from "./toolbar";
 import { Button, Caret, keepFocus, Layer, type MenuEntry, MenuList, Popover, REPLACE_KEY, usePopup } from "./ui";
 
 /** How the pages are scaled: a factor, or to the editor's width. @beta */
@@ -45,6 +46,8 @@ export interface ToolbarActions {
   uploadImage: ((file: File) => void) | null;
   /** Inserts an image by its address, `null` without a resolver for addresses. */
   imageByUrl: ((url: string) => void) | null;
+  /** The app's layout of the fixed toolbar (`TypstEditorProps.toolbarItems`), if it has one. */
+  layout?: ToolbarLayout | ((defaults: ToolbarLayout) => ToolbarLayout);
 }
 
 // ---------------------------------------------------------------------------
