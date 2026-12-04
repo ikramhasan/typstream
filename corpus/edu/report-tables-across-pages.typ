@@ -1,14 +1,9 @@
 #let accent = rgb("#0B5E7E")
-#let muted = rgb("#5B6770")
 #set page(
   paper: "a4",
   margin: (x: 2.2cm, top: 2.4cm, bottom: 2.2cm),
-  header: context if counter(page).get().first() > 1 [
-    #text(8pt, fill: muted)[Year 9 science #h(1fr) End-of-term report]
-  ],
-  footer: context [
-    #text(8pt, fill: muted)[Ms. Okafor's class #h(1fr) Page #counter(page).display("1 of 1", both: true)]
-  ],
+  header: text(8pt)[Year 9 science #h(1fr) End-of-term report],
+  footer: context text(8pt)[Ms. Okafor's class #h(1fr) Page #counter(page).display("1 of 1", both: true)],
 )
 #set text(size: 10.5pt)
 
@@ -33,7 +28,7 @@
 
 = End-of-term report: ecology unit
 
-#block(fill: rgb("#EAF3F7"), inset: 12pt, width: 100%, stroke: (left: 3pt + accent))[
+#block(fill: rgb("#EAF3F7"), inset: 12pt, width: 100%)[
   #text(weight: "bold", fill: accent)[Summary] \
   Sixteen students finished the ecology unit. Most handed in every field sheet; four need a catch-up plan before the
   next unit starts. The tables below go on to the next page, as long class lists do.
