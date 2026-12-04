@@ -34,6 +34,8 @@
 // --scripts: the documents in other scripts than Latin instead (#134: Arabic, Bengali, Devanagari, Chinese), their
 // lines compared by `scriptLinesOf`. --fonts: the fonts the native example and the layout engine see (default
 // engine-wasm's; a CJK face, say, which the engine doesn't ship).
+// --full-fonts: embed the fonts whole, not as subsets of the glyphs each document uses (the default): a baseline for
+// the subsets, whose sizes the run reports beside the PDFs'.
 // --native: the model and PDF from engine-wasm's native example (`cargo run --release --example docx_model`), for
 // working on the model without a wasm build.
 import { execFileSync } from "node:child_process";
@@ -63,6 +65,7 @@ const googleDocs = args.includes("--google-docs");
 const pages = args.includes("--pages");
 const googleDocx = args.includes("--google-docx");
 const scripts = args.includes("--scripts");
+const fullFonts = args.includes("--full-fonts");
 const option = (name) => {
   const at = args.indexOf(name);
   return at >= 0 ? args.splice(at, 2)[1] : undefined;
@@ -174,7 +177,8 @@ for (const doc of documents()) {
       writeFileSync(join(dir, name), data);
     }
     try {
-      execFileSync(example, [typ, "--out", dir, "--fonts", fonts, "--packages", packages], { stdio: "pipe" });
+      const flags = fullFonts ? ["--full-fonts"] : [];
+      execFileSync(example, [typ, "--out", dir, "--fonts", fonts, "--packages", packages, ...flags], { stdio: "pipe" });
     } catch (e) {
       results.push({ id: doc.id, error: String(e.stderr ?? e).slice(0, 300) });
       continue;
@@ -196,7 +200,10 @@ for (const doc of documents()) {
       preamble: plugins.map((p) => p.preamble).join("") || undefined,
       files: { ...universeFiles, ...assetFiles(dirname(doc.path)), ...Object.assign({}, ...plugins.map((p) => p.files)) },
     };
-    const [pdf, out] = await Promise.all([render(text, "pdf", options), renderDocxModel(text, options)]);
+    const [pdf, out] = await Promise.all([
+      render(text, "pdf", options),
+      renderDocxModel(text, { ...options, ...(fullFonts ? { fonts: "full" } : {}) }),
+    ]);
     if (!pdf.ok || !out.ok) {
       results.push({ id: doc.id, error: (pdf.ok ? out : pdf).diagnostics.map((d) => d.message).join("; ").slice(0, 300) });
       continue;
@@ -382,6 +389,11 @@ if (googleDocs)
     (overlapping.length ? ` (${overlapping.join(", ")})` : "") +
     `; pictures missing in ${missing.length}` +
     (missing.length ? ` (${missing.join(", ")})` : "");
+// What the files weigh: the DOCX files against Typst's PDFs of the same documents.
+const kb = (files) => Math.round(files.reduce((n, f) => n + (existsSync(f) ? readFileSync(f).length : 0), 0) / 1024);
+summary.push(
+  `files: DOCX ${kb(docx.map((d) => d.file))} KB (fonts ${fullFonts ? "whole" : "subset"}), PDF ${kb(docx.map((d) => join(d.dir, "typst.pdf")))} KB`,
+);
 for (const line of summary.slice(1)) console.log(line);
 if (withPictures.worst)
   console.log(
