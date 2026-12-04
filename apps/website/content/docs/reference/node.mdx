@@ -13,7 +13,7 @@ the preview. A watchdog stops runaway documents without taking the process down.
 Use it on the server, where `@typstream/engine` (a Web Worker) doesn't run:
 
 - **validate** a document before you save it, with lint warnings for Markdown habits;
-- **render** it to PDF, HTML or SVG pages;
+- **render** it to PDF, HTML, SVG pages or DOCX (beta);
 - turn its diagnostics into a **repair prompt** and run the **fix loop** with your model;
 - **serve the engine protocol** over WebSocket to browsers that shouldn't download the 6 MB engine.
 
@@ -76,7 +76,7 @@ Typst Universe packages are not fetched. A document can import one only if you m
 | Export | What it does |
 | --- | --- |
 | [`validate(source, options?)`](#validate) | Compiles without exporting and adds lint warnings: `{ ok, diagnostics, pageCount?, ms }`. |
-| [`render(source, format, options?)`](#render) | Compiles and exports `"pdf"`, `"html"` or `"svg"`. |
+| [`render(source, format, options?)`](#render) | Compiles and exports `"pdf"`, `"html"`, `"svg"` or `"docx"` (beta). |
 | [`formatDiagnosticsForLLM(source, diagnostics, options?)`](#formatdiagnosticsforllm) | A compact repair prompt in the Typst CLI's layout. |
 | [`fixLoop(options)`](#fixloop) | Validate, ask the model for a fix, repeat, and keep the best attempt. |
 | [`createEngine(options?)`](#createengine) | A worker pool with its own fonts and budgets. |
@@ -107,12 +107,15 @@ const { ok, diagnostics, pageCount } = await validate(source, { target: "html" }
 
 ```ts
 const render: <F extends RenderFormat>(source: string, format: F, options?: DocumentOptions) => Promise<RenderResult<F>>;
-type RenderFormat = "pdf" | "html" | "svg";
+type RenderFormat = "pdf" | "html" | "svg" | "docx";
+type RenderResult<F extends RenderFormat = RenderFormat> =
+  | { ok: true; diagnostics: Diagnostic[]; data: RenderData[F]; pageCount?: number; ms: number }
+  | { ok: false; diagnostics: Diagnostic[]; ms: number };
 ```
 
-Compiles and exports a document. `data` is PDF bytes (`Uint8Array`) for `"pdf"`, an HTML document (`string`) for
-`"html"`, and one SVG string per page (`string[]`) for `"svg"`. Diagnostics are Typst's only (no lint). `ok: false`
-means it didn't compile and there is no `data`.
+Compiles and exports a document. `data` depends on `format`, as `RenderData` below lists: PDF bytes, an HTML document,
+one SVG string per page, or DOCX bytes. `pageCount` comes with every format but HTML. Diagnostics are Typst's only (no lint).
+`ok: false` means it didn't compile and there is no `data`.
 
 ```ts
 const pdf = await render(source, "pdf", { preamble: eduPreamble, files: eduFiles });
@@ -120,16 +123,16 @@ if (pdf.ok) await writeFile("worksheet.pdf", pdf.data);
 else console.error(pdf.diagnostics);
 ```
 
-```ts
-type RenderResult<F extends RenderFormat = RenderFormat> =
-  | { ok: true; diagnostics: Diagnostic[]; data: RenderData[F]; pageCount?: number; ms: number }
-  | { ok: false; diagnostics: Diagnostic[]; ms: number };
+<auto-type-table path="packages/node/src/validate.ts" name="RenderData" />
 
-interface RenderData {
-  pdf: Uint8Array;
-  html: string;
-  svg: string[];
-}
+**DOCX (beta).** `"docx"` writes an editable Word document laid out as the PDF is, with the fonts embedded, the same
+file `exportDocx()` gives in the browser. What Word can't draw (images, canvases) is a picture of Typst's drawing, and
+free-form drawing that becomes one, such as a box with rounded corners, is a warning in `diagnostics`
+(`code: "docx/fallback"`). See [Exports](/docs/guides/exports#docx).
+
+```ts
+const docx = await render(source, "docx", { preamble: eduPreamble, files: eduFiles });
+if (docx.ok) await writeFile("worksheet.docx", docx.data);
 ```
 
 ### formatDiagnosticsForLLM
