@@ -5,10 +5,10 @@
 //! A frame doesn't clip what it draws, and strokes are centred on their paths: a picture's bounds are its items' ink,
 //! which may reach past the room Typst gave it (half a box's stroke, a canvas's label). Its `x` and `y` say where.
 
-use typst::foundations::{Content, Smart};
+use typst::foundations::{Bytes, Content, Smart};
 use typst::layout::{Abs, Frame, FrameItem, Point, Sides, Size, Transform};
 use typst::syntax::Span;
-use typst::visualize::{CurveItem, Geometry, Paint, Shape};
+use typst::visualize::{CurveItem, Geometry, Image, ImageKind, Paint, Shape, SvgImage};
 use typst_layout::Page;
 
 /// Pixels per point of the PNG: 300 dots per inch.
@@ -59,6 +59,10 @@ pub fn render(
             item.clone(),
         );
     }
+    frame.retain(|item| {
+        drawn_svg_images(item);
+        true
+    });
     let page = Page {
         frame,
         bleed: Sides::default(),
@@ -100,6 +104,74 @@ pub fn render(
         svg,
         png,
     })
+}
+
+/// An SVG image in `item` (in a group at any depth) as Typst draws it: written back from the tree Typst parsed it into
+/// (usvg's, which its PDF and typst-render draw), a path where the image has a stroke first. The image's text then is
+/// glyph paths in the fonts Typst chose, and its style sheet is applied, where typst-svg writes the image's own data:
+/// `<text>` that LibreOffice sets in a font of its own (an ECharts chart's labels, in a system font stack), and a
+/// halo (`paint-order="stroke"`, SVG 2) that it paints over the text's fill (`split_paint_order`).
+fn drawn_svg_images(item: &mut FrameItem) {
+    match item {
+        FrameItem::Group(group) => group.frame.retain(|item| {
+            drawn_svg_images(item);
+            true
+        }),
+        FrameItem::Image(image, ..) => {
+            let ImageKind::Svg(svg) = image.kind() else {
+                return;
+            };
+            let written = split_paint_order(&svg.tree().to_string(&usvg::WriteOptions::default()));
+            if let Ok(drawn) = SvgImage::new(Bytes::from_string(written)) {
+                *image = Image::new(drawn, image.alt().map(Into::into), image.scaling());
+            }
+        }
+        _ => {}
+    }
+}
+
+/// usvg's SVG with each path painted stroke first (`paint-order="stroke"`, SVG 2) as two: its stroke, then its fill.
+/// LibreOffice (26.8 and before) ignores `paint-order` and paints the stroke over the fill, so a label's white halo
+/// covered the label; Word's SVG renderer is SVG 1.1's.
+fn split_paint_order(svg: &str) -> String {
+    const FILL: &[&str] = &["fill", "fill-opacity", "fill-rule"];
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(at) = rest.find("<path ") {
+        out.push_str(&rest[..at]);
+        let Some(end) = tag_end(&rest[at..]).map(|e| at + e) else {
+            break;
+        };
+        let tag = &rest[at..=end];
+        rest = &rest[end + 1..];
+        let attrs = attributes(tag);
+        let get = |name: &str| {
+            attrs
+                .iter()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.as_str())
+        };
+        let stroked = get("stroke").is_some_and(|s| s != "none");
+        if get("paint-order") != Some("stroke") || !stroked || !tag.ends_with("/>") {
+            out.push_str(tag);
+            continue;
+        }
+        let path = |keep: &dyn Fn(&str) -> bool, extra: &str| {
+            let mut s = String::from("<path");
+            for (k, v) in attrs.iter().filter(|(k, _)| k != "paint-order" && keep(k)) {
+                s.push_str(&format!(" {k}=\"{v}\""));
+            }
+            format!("{s}{extra}/>")
+        };
+        // The stroke without the id, which the fill keeps.
+        out.push_str(&path(
+            &|k| k != "id" && !FILL.contains(&k),
+            " fill=\"none\"",
+        ));
+        out.push_str(&path(&|k| !k.starts_with("stroke"), ""));
+    }
+    out.push_str(rest);
+    out
 }
 
 /// typst-svg's SVG images inlined: an `<image>` whose data is SVG (`data:image/svg+xml;base64,…`, a Mermaid diagram's
@@ -500,7 +572,19 @@ fn first_text(frame: &Frame) -> Option<Span> {
 
 #[cfg(test)]
 mod tests {
-    use super::{base64_decode, flat_gradients, inline_svg_images};
+    use super::{base64_decode, flat_gradients, inline_svg_images, split_paint_order};
+
+    #[test]
+    fn paints_a_halo_under_its_text() {
+        let halo = r##"<g><path id="p1" fill="#333333" stroke="#ffffff" stroke-width="2" stroke-miterlimit="2" paint-order="stroke" transform="matrix(1 0 0 1 4 5)" d="M 0 0 L 1 1 Z"/></g>"##;
+        assert_eq!(
+            split_paint_order(halo),
+            r##"<g><path stroke="#ffffff" stroke-width="2" stroke-miterlimit="2" transform="matrix(1 0 0 1 4 5)" d="M 0 0 L 1 1 Z" fill="none"/><path id="p1" fill="#333333" transform="matrix(1 0 0 1 4 5)" d="M 0 0 L 1 1 Z"/></g>"##
+        );
+        // Paths painted fill first, or without a stroke, stay as they are.
+        let plain = r##"<path fill="#333333" stroke="#ffffff" d="M 0 0"/><path fill="#333333" paint-order="stroke" d="M 0 0"/>"##;
+        assert_eq!(split_paint_order(plain), plain);
+    }
 
     /// Standard base64, for the tests' data URLs.
     fn base64(bytes: &[u8]) -> String {
