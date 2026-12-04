@@ -3927,20 +3927,51 @@ impl Builder {
             }) if *p == page => r.x,
             _ => at.x.to_pt(),
         };
+        // Only a group that closes among its items is the table's. Where it goes on to a page, Typst inlines its frame
+        // there into the page's flow (a frame is inlined into an empty one): with a page header or footer, that flow is
+        // a group of its own, opened before the table's next row and its end tag and closed after them, the page's
+        // whole body. Taken for the grid's frame, it made the table's last row there reach the page's bottom.
+        let mut closed: HashSet<usize> = HashSet::new();
+        let mut open_groups: Vec<usize> = Vec::new();
+        for &id in &ids[1..] {
+            match self.items[id].kind {
+                Kind::Group(..) => open_groups.push(id),
+                Kind::GroupEnd => {
+                    closed.extend(open_groups.pop());
+                }
+                _ => {}
+            }
+        }
         let mut frames: HashMap<usize, Rect> = HashMap::new();
         let mut drawn: HashSet<usize> = HashSet::new();
         // What it draws on each page, as (x0, y0, x1, y1): where a page has no frame of its own (the flow inlines it
-        // where a row moved on whole), where it ends there.
+        // where a row moved on whole), where it ends there. Its groups count (a row's, as tall as its insets make it).
         let mut extents: HashMap<usize, (f64, f64, f64, f64)> = HashMap::new();
+        let mut groups_bottom: HashMap<usize, f64> = HashMap::new();
         for &id in &ids[1..] {
             let page = self.items[id].page;
+            if let (Kind::Group(r, _), true) = (&self.items[id].kind, closed.contains(&id)) {
+                let b = groups_bottom.entry(page).or_insert(r.bottom());
+                *b = b.max(r.bottom());
+            }
             let extent = match &self.items[id].kind {
-                Kind::Seg(s) => Some((
-                    s.x0.min(s.x1),
-                    s.y0.min(s.y1),
-                    s.x0.max(s.x1),
-                    s.y0.max(s.y1),
-                )),
+                Kind::Group(r, _) if closed.contains(&id) => {
+                    Some((r.x, r.y, r.right(), r.bottom()))
+                }
+                // Typst draws a grid's lines half their thickness past the cells at either end (for the corners).
+                Kind::Seg(s) => {
+                    let (dx, dy) = if s.horizontal() {
+                        ((s.thickness / 2.0).min((s.x1 - s.x0).abs() / 2.0), 0.0)
+                    } else {
+                        (0.0, (s.thickness / 2.0).min((s.y1 - s.y0).abs() / 2.0))
+                    };
+                    Some((
+                        s.x0.min(s.x1) + dx,
+                        s.y0.min(s.y1) + dy,
+                        s.x0.max(s.x1) - dx,
+                        s.y0.max(s.y1) - dy,
+                    ))
+                }
                 Kind::Fill(r, _) => Some((r.x, r.y, r.right(), r.bottom())),
                 Kind::Text(t) => Some((
                     t.x,
@@ -3957,6 +3988,7 @@ impl Builder {
             match &self.items[id].kind {
                 Kind::Group(r, _)
                     if !drawn.contains(&page)
+                        && closed.contains(&id)
                         && (r.x - x0).abs() < 0.5
                         && frames.get(&page).is_none_or(|f| r.w >= f.w - 0.5) =>
                 {
@@ -3972,6 +4004,9 @@ impl Builder {
                 _ => {}
             }
         }
+        // And the grid's frame holds its groups there: where Typst repeats a header on a page, the header's cells come
+        // first and the first group is a row's.
+        frames.retain(|p, f| groups_bottom.get(p).is_none_or(|b| *b <= f.bottom() + 0.5));
         let frame = frames.get(&page).copied();
         // Cells, and what is drawn outside them (strokes, fills).
         let mut cells: Vec<(Node, Vec<usize>)> = Vec::new();
