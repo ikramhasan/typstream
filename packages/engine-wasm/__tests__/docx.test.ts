@@ -395,7 +395,7 @@ describe("compile_docx_model", () => {
       header?: boolean;
       pageBreak?: boolean;
       height?: number;
-      cells: { margins: Record<string, number>; blocks: { runs?: { text?: string }[] }[] }[];
+      cells: { margins: Record<string, number>; blocks: { type: string; runs?: { text?: string }[] }[] }[];
     };
     type Block = { type: string; rows?: Row[]; runs?: { text?: string }[] };
     // A page with a header or footer lays its body out in a frame of its own, which the table's rows there are
@@ -435,6 +435,34 @@ describe("compile_docx_model", () => {
       // The table's end tag goes on to the next page, inside that page's body: its frame isn't the table's.
       const rows = rowsOf(doc({ room: 85, header: false, marginals: true, stroke: true }));
       expect(rows.some((r) => r.pageBreak)).toBe(false);
+    });
+
+    it("ends the row before the break on its page where the repeated header's cells are frames (edu's rubric)", () => {
+      // A repeated header's cells are left out, their frames (`layout`'s) not: they went to the row above them.
+      const source = doc({ room: 120, header: true, marginals: true, stroke: true }).replace(
+        "table.header([Ward], [Exposed])",
+        "table.header(..([Ward], [Exposed]).map(c => layout(_ => c)))",
+      );
+      expect(
+        rowsOf(source)
+          .filter((r) => r.pageBreak)
+          .map(text),
+      ).toEqual(["Langa Langa"]);
+    });
+
+    it("keeps a grid's row breakable where its cell goes on to a page with a header (edu's question)", () => {
+      const out: Block[] = model(
+        "#set page(height: 220pt, header: [Head], footer: [Foot])\n#v(100pt)\n" +
+          "#block(width: 100%, grid(columns: (2em, 1fr), column-gutter: 0.4em, [*5.*], [Read the passage.\n\n" +
+          "Then write two sentences about it.\n\nSay what you liked.\n\nSay what you would change.\n\nGive one reason.]))\n" +
+          "After the question.\n",
+      ).sections[0].blocks;
+      const [row] = out.find((b) => b.type === "table")?.rows ?? [];
+      // Engines break the row where Typst did: no height to hold it together, no margin under each part.
+      expect(row?.height).toBeUndefined();
+      expect(row?.cells.map((c) => c.margins.bottom)).toEqual([0, 0]);
+      expect(row?.cells[1]?.blocks.map((b) => b.type)).toEqual(["p", "p", "p", "drawing", "p", "p"]);
+      expect(out.at(-1)?.runs?.[0]?.text).toBe("After the question.");
     });
   });
 });
