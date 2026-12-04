@@ -78,7 +78,8 @@ laid-out pages as the PDF, and written as Word's own structure, so a teacher can
   maps, edu's number lines, graph paper and coordinate planes (with their descriptions as alt text), and `place`d
   drawings anchored to the page. Each is Typst's own drawing as SVG, which Word 2016 and later, LibreOffice and
   ONLYOFFICE draw, with a 300 DPI PNG for older Word and other apps;
-- Typst's fonts, embedded, so Word sets the text in the faces the PDF uses, and text in every script: Arabic and
+- Typst's fonts, embedded as subsets of the glyphs the document uses (see [Fonts in the file](#fonts-in-the-file)),
+  so Word sets the text in the faces the PDF uses, and text in every script: Arabic and
   Hebrew right to left (right-to-left paragraphs, with their lists and tables mirrored as Typst mirrors them),
   Bengali and Devanagari as written, each run with its language;
 - the [layout profile](/docs/concepts/render-targets#layout-profile)'s settings, which make Word break lines and pages
@@ -105,6 +106,27 @@ to the document. What Word can't reproduce exactly:
   the colour Word reads), and inline fractions are set at display size, so a line with one is taller;
 - text decorations Word has no equivalent for, or sets otherwise: an overline, small capitals from the font, letter
   and word spacing, and a word framed by a box in a line (Word underlines it).
+
+### Fonts in the file
+
+A font embedded whole is hundreds of kilobytes a face, more than the rest of most files: a two-page brief in Liberation
+Sans was 472 KB with its regular and bold faces whole, and is 107 KB with them subset (its PDF is 43 KB). So each
+face is embedded as a subset, as Word's "Embed only the characters used in the document" does, and the file says so
+(`w:saveSubsetFonts`, so Word keeps saving subsets). A subset keeps:
+
+- every glyph the pages draw, and those of the characters the file's text holds, which Word shapes again;
+- what Word needs to shape them as Typst did: ligatures, kerning, Arabic joining, Indic conjuncts, mark placement,
+  and in the math font the `MATH` table, the bigger brackets and radicals and their pieces;
+- Basic Latin and Latin-1 whatever the document uses, so most text typed into the file later keeps its font.
+
+A character typed later that the subset lacks (a Greek letter in a Latin worksheet, say) shows in another font on a
+machine without the font installed. If the file will be edited that way, embed the fonts whole:
+
+```ts
+const docx = await doc.exportDocx({ fonts: "full" });
+// @typstream/node
+const result = await render(source, "docx", { fonts: "full" });
+```
 
 Google Docs opens the file with its own spacing: it has no exact line heights, so lines are spaced as multiples of
 the font's and its pages can break in other places. Pictures and the space around them keep their size there, so text
