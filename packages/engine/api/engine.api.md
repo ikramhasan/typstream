@@ -11,6 +11,7 @@ import { CompileTarget } from '@typstream/core';
 import { Diagnostic } from '@typstream/core';
 import { DocumentEvent } from '@typstream/core';
 import { DocumentUri } from '@typstream/core';
+import { DocxFonts } from '@typstream/core';
 import { FileContent } from '@typstream/core';
 import { FileDelta } from '@typstream/core';
 import { FontCatalogue } from '@typstream/core';
@@ -217,6 +218,7 @@ export class ExportError extends Error {
 // @public
 export interface ExportOptions {
     anchors?: boolean;
+    fonts?: DocxFonts;
     inputs?: Record<string, string>;
 }
 

@@ -1071,7 +1071,7 @@ class Server implements EngineServer {
         : { uri, rev, diagnostics, status: "ok", data: r.html };
     },
 
-    "export/docx": async ({ uri, rev, inputs }: ExportParams): Promise<ExportResult<Uint8Array>> => {
+    "export/docx": async ({ uri, rev, inputs, fonts }: ExportParams): Promise<ExportResult<Uint8Array>> => {
       const doc = this.current(uri, rev);
       const exportModel = doc.compiler.exportDocxModel?.bind(doc.compiler);
       if (!this.adapter.exports.includes("docx") || !exportModel) this.unsupported("DOCX export");
@@ -1080,7 +1080,7 @@ class Server implements EngineServer {
       this.sync(doc, inputs);
       // Laid-out pages don't keep their margins: the probe records them where the document ends.
       this.writeFixed(doc, doc.text + DOCX_MARGIN_PROBE, false, (p) => p);
-      const r = await this.exportOnce(doc, () => exportModel({ mode: "final" }));
+      const r = await this.exportOnce(doc, () => exportModel({ mode: "final", fullFonts: fonts === "full" }));
       const diagnostics = this.diagnostics(doc, r.diagnostics);
       if (r.model === null) return { uri, rev, diagnostics, status: "error" };
       // The writer loads on the first DOCX export: it isn't part of the worker's own code.

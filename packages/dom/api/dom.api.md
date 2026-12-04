@@ -9,6 +9,7 @@ import { Diagnostic } from '@typstream/core';
 import { DocumentOptions } from '@typstream/engine';
 import { DocumentState } from '@typstream/engine';
 import { DocumentStatus } from '@typstream/engine';
+import { DocxFonts } from '@typstream/core';
 import { Engine } from '@typstream/engine';
 import { EngineDocument } from '@typstream/engine';
 import { FallbackEvent } from '@typstream/core';
@@ -125,7 +126,7 @@ export interface MountedTypstream {
     readonly document: EngineDocument | null;
     readonly element: HTMLElement;
     // @beta
-    exportDocx(options?: TypstreamExportOptions): Promise<Uint8Array>;
+    exportDocx(options?: TypstreamDocxExportOptions): Promise<Uint8Array>;
     exportHtml(options?: TypstreamHtmlExportOptions): Promise<string>;
     exportPdf(options?: TypstreamExportOptions): Promise<Uint8Array>;
     exportSource(): string;
@@ -224,6 +225,11 @@ export interface TypstFont {
     style?: "normal" | "italic";
     url: string | URL;
     weight?: number;
+}
+
+// @public
+export interface TypstreamDocxExportOptions extends TypstreamExportOptions {
+    fonts?: DocxFonts;
 }
 
 // @public

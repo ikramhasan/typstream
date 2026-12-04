@@ -13,6 +13,7 @@ import {
   type Diagnostic,
   type DocumentEvent,
   type DocumentUri,
+  type DocxFonts,
   diffEdit,
   type ExportFormat,
   type ExportResult,
@@ -309,6 +310,12 @@ export interface ExportOptions {
    * and footer: for laying the export out as pages (`@typstream/dom`'s `standalonePages`). Default false.
    */
   anchors?: boolean;
+  /**
+   * DOCX only: embed each font as a subset of the glyphs the document uses (`"subset"`, the default: a few
+   * kilobytes a face instead of hundreds), or whole (`"full"`). A character typed into the file later that the subset
+   * lacks shows in a fallback font; Basic Latin and Latin-1 are always kept, so most typing doesn't.
+   */
+  fonts?: DocxFonts;
 }
 
 /**
@@ -403,6 +410,7 @@ export interface ExportJob {
   format: ExportFormat;
   inputs: Record<string, string> | undefined;
   anchors?: boolean;
+  fonts?: DocxFonts;
   resolve(data: Uint8Array | string): void;
   reject(error: ExportError): void;
 }
@@ -706,6 +714,7 @@ export class DocumentImpl implements EngineDocument {
           format,
           inputs: options.inputs ?? this.inputs,
           ...(format === "html" && options.anchors ? { anchors: true } : {}),
+          ...(format === "docx" && options.fonts ? { fonts: options.fonts } : {}),
           resolve,
           reject,
         });

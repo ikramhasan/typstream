@@ -99,7 +99,7 @@ const poolAdapter = (engine: NodeEngine, options: ProtocolServerOptions): Engine
       const run = (
         op: JobOp,
         mode: CompileMode | undefined,
-        extra: { baseline?: string | null; token?: string } = {},
+        extra: { baseline?: string | null; token?: string; fullFonts?: boolean } = {},
       ) => compile(engine, { text: main, main: true, op, files, inputs, timeoutMs: budget(mode), affinity, ...extra });
       const timings = (c: Compiled) => ({ compileMs: c.result?.compileMs, exportMs: c.result?.exportMs });
 
@@ -160,8 +160,8 @@ const poolAdapter = (engine: NodeEngine, options: ProtocolServerOptions): Engine
           const c = await run("pdf", "final");
           return { pdf: c.ok ? (c.result?.pdf ?? null) : null, diagnostics: c.diagnostics, ...timings(c) };
         },
-        async exportDocxModel() {
-          const c = await run("docx", "final");
+        async exportDocxModel(o) {
+          const c = await run("docx", "final", o?.fullFonts ? { fullFonts: true } : {});
           return {
             model: c.ok ? (c.result?.model ?? null) : null,
             fonts: c.result?.fonts ?? [],

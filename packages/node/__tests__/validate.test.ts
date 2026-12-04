@@ -6,6 +6,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createEngine, render, validate } from "../src";
 
 const engine = createEngine({ workers: 3 });
+/** The subset fixture's DOCX, at most: 177 KB measured, 1.59 MB with whole fonts. */
+const SUBSET_DOCX_BYTES = 200_000;
 afterAll(() => engine.close());
 
 /** Files corpus documents read, by the path they use. */
@@ -167,6 +169,35 @@ describe("render", () => {
     for (const text of ["Title", "Some words.", "Page two."]) expect(doc).toContain(text);
     expect(doc).toContain("<w:pageBreakBefore/>");
     expect(r.pageCount).toBe(2);
+  });
+
+  it('embeds DOCX fonts as subsets of what the document uses, or whole with `fonts: "full"`', async () => {
+    // Two pages: regular, bold and italic text, a heading, an equation.
+    const para = "The *committee* reviewed _every_ ward's exposure figures, and the office's staff affirmed them. ";
+    const source = `= Decision brief\n\n${para.repeat(14)}\n\n$ sum_(i=1)^n x_i^2 = sqrt(a + b) $\n\n#pagebreak()\n${para.repeat(6)}`;
+    const subset = await render(source, "docx", { engine });
+    const full = await render(source, "docx", { engine, fonts: "full" });
+    if (!subset.ok || !full.ok) throw new Error("didn't export");
+    const sizes = (data: Uint8Array) =>
+      Object.entries(unzipSync(data))
+        .filter(([name]) => name.endsWith(".odttf"))
+        .map(([, f]) => f.length);
+    expect(subset.pageCount).toBe(2);
+    expect(sizes(subset.data)).toHaveLength(sizes(full.data).length);
+    // Each face a fraction of the whole, the file an eighth at most.
+    for (const [i, n] of sizes(subset.data).entries())
+      expect(n, `font ${i + 1}`).toBeLessThan((sizes(full.data)[i] as number) / 3);
+    expect(subset.data.length).toBeLessThan(SUBSET_DOCX_BYTES);
+    expect(full.data.length).toBeGreaterThan(subset.data.length * 8);
+    const files = unzipSync(subset.data);
+    expect(strFromU8(files["word/settings.xml"] as Uint8Array)).toContain("<w:saveSubsetFonts/>");
+    expect(strFromU8(files["word/fontTable.xml"] as Uint8Array)).toContain('w:subsetted="1"');
+    const whole = unzipSync(full.data);
+    expect(strFromU8(whole["word/settings.xml"] as Uint8Array)).not.toContain("saveSubsetFonts");
+    // The same document either way.
+    expect(strFromU8(files["word/document.xml"] as Uint8Array)).toBe(
+      strFromU8(whole["word/document.xml"] as Uint8Array),
+    );
   });
 
   it("exports what Word can't draw as pictures (#133): SVG with a PNG, and a warning for a rounded box's text", async () => {

@@ -264,8 +264,8 @@ export const engineWasm = (options: EngineWasmOptions = {}): EngineAdapter => {
           const result = { pdf: r.ok ? (r.pdf ?? null) : null, diagnostics: r.diagnostics, compileMs: r.ms };
           return withPending(result, r.missingFonts);
         },
-        exportDocxModel() {
-          const r = engine.compile_docx_model();
+        exportDocxModel(options) {
+          const r = engine.compile_docx_model(options?.fullFonts ?? false);
           const result = {
             model: r.ok ? (r.model ?? null) : null,
             fonts: r.fonts ?? [],

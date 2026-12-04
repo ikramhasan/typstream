@@ -701,7 +701,19 @@ export interface ExportParams extends DocumentParams {
    * settings, header and footer, for an export laid out as pages (`@typstream/dom`'s `standalonePages`). Default false.
    */
   anchors?: boolean;
+  /**
+   * DOCX only: embed each font as a subset of the glyphs the document uses (`"subset"`, the default: a few
+   * kilobytes a face instead of hundreds), or whole (`"full"`). A character typed into the file later that the subset
+   * lacks shows in a fallback font; Basic Latin and Latin-1 are always kept, so most typing doesn't.
+   */
+  fonts?: DocxFonts;
 }
+
+/**
+ * How a DOCX export embeds its fonts: subsets of the glyphs the document uses, or whole files.
+ * @public
+ */
+export type DocxFonts = "subset" | "full";
 
 /**
  * `ok` carries the bytes or text; `error` means the document doesn't compile.

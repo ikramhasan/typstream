@@ -227,6 +227,9 @@ export interface DocumentSetFilesParams extends DocumentParams {
 // @public
 export type DocumentUri = string;
 
+// @public
+export type DocxFonts = "subset" | "full";
+
 // @beta
 export interface EditorComponentSpec {
     description?: string;
@@ -322,6 +325,7 @@ export type ExportFormat = "pdf" | "html" | "docx";
 // @public
 export interface ExportParams extends DocumentParams {
     anchors?: boolean;
+    fonts?: DocxFonts;
     inputs?: Record<string, string>;
 }
 

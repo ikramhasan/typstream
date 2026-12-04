@@ -713,7 +713,8 @@ type ExportResult<Data> = DocumentParams & { diagnostics: Diagnostic[] } & (
 ```
 
 `export/pdf` and `export/html` take `ExportParams` (`uri`, `rev`, optional `inputs`) and export the current revision
-in a final, anchor-free form. `error` means the document doesn't compile; diagnostics are included either way.
+in a final, anchor-free form. `export/docx` also takes `fonts`, a `DocxFonts`: `"subset"` (the default) embeds each
+font as a subset of the glyphs the document uses, `"full"` whole. `error` means the document doesn't compile; diagnostics are included either way.
 
 ### Resolving positions (beta)
 

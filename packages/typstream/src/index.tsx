@@ -170,6 +170,7 @@ export {
   type StandaloneHtmlOptions,
   type TelemetryHooks,
   type TypstreamDefaults,
+  type TypstreamDocxExportOptions,
   type TypstreamExportOptions,
   type TypstreamHandle,
   type TypstreamHtmlExportOptions,

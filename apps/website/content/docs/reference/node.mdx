@@ -106,7 +106,7 @@ const { ok, diagnostics, pageCount } = await validate(source, { target: "html" }
 ### render
 
 ```ts
-const render: <F extends RenderFormat>(source: string, format: F, options?: DocumentOptions) => Promise<RenderResult<F>>;
+const render: <F extends RenderFormat>(source: string, format: F, options?: RenderOptions) => Promise<RenderResult<F>>;
 type RenderFormat = "pdf" | "html" | "svg" | "docx";
 type RenderResult<F extends RenderFormat = RenderFormat> =
   | { ok: true; diagnostics: Diagnostic[]; data: RenderData[F]; pageCount?: number; ms: number }
@@ -116,6 +116,11 @@ type RenderResult<F extends RenderFormat = RenderFormat> =
 Compiles and exports a document. `data` depends on `format`, as `RenderData` below lists: PDF bytes, an HTML document,
 one SVG string per page, or DOCX bytes. `pageCount` comes with every format but HTML. Diagnostics are Typst's only (no lint).
 `ok: false` means it didn't compile and there is no `data`.
+
+`RenderOptions` are the document's options and `fonts`: how a DOCX embeds its fonts, whole (`"full"`, the default) or
+as subsets of the glyphs the document uses (`"subset"`; see [Fonts in the file](/docs/guides/exports#fonts-in-the-file)).
+
+<auto-type-table path="packages/node/src/validate.ts" name="RenderOptions" />
 
 ```ts
 const pdf = await render(source, "pdf", { preamble: eduPreamble, files: eduFiles });
