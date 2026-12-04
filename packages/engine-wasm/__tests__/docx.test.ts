@@ -389,4 +389,52 @@ describe("compile_docx_model", () => {
     expect(p.width).toBeCloseTo(56.69 + 0.5, 1);
     expect(p.height).toBeCloseTo(28.35 + 0.5, 1);
   });
+
+  describe("a table going on to the next page", () => {
+    type Row = {
+      header?: boolean;
+      pageBreak?: boolean;
+      height?: number;
+      cells: { margins: Record<string, number>; blocks: { runs?: { text?: string }[] }[] }[];
+    };
+    type Block = { type: string; rows?: Row[]; runs?: { text?: string }[] };
+    // A page with a header or footer lays its body out in a frame of its own, which the table's rows there are
+    // inlined into; a repeated header's cells come first there. Either was taken for the grid's frame, so the last
+    // row came out a page tall (Word moves such a row to a page of its own) or none.
+    const doc = (o: { room: number; header: boolean; marginals: boolean; stroke: boolean }) =>
+      `#set page(height: 220pt${o.marginals ? ", header: [Head], footer: [Foot]" : ""})\n` +
+      `#show table: set table.cell(breakable: false)\n#v(${o.room}pt)\n` +
+      `#table(columns: 2, inset: 6pt${o.stroke ? "" : ", stroke: none"}, ` +
+      `${o.header ? "table.header([Ward], [Exposed])" : "[Ward], [Exposed]"}, ` +
+      "[Auki], [4,120], [Langa Langa], [3,380], [Lau], [2,950])\nAfter the table.\n";
+    const text = (r: Row) => r.cells[0]?.blocks[0]?.runs?.[0]?.text;
+    const rowsOf = (source: string) => {
+      const out: Block[] = model(source).sections[0].blocks;
+      expect(out.at(-1)?.runs?.[0]?.text).toBe("After the table.");
+      const rows = out.find((b) => b.type === "table")?.rows ?? [];
+      expect(rows.map(text)).toEqual(["Ward", "Auki", "Langa Langa", "Lau"]);
+      // One line and its insets each: no row reaching a frame's bottom, or ending at its top.
+      for (const row of rows) {
+        expect(row.height, text(row)).toBeCloseTo(rows[0]?.height ?? 0, 1);
+        for (const cell of row.cells) expect(cell.margins.bottom, text(row)).toBeLessThan(6);
+      }
+      return rows;
+    };
+
+    for (const header of [false, true])
+      for (const marginals of [false, true])
+        for (const stroke of [true, false])
+          it(`keeps its rows as tall as Typst made them (${[header ? "a repeated header" : "no header", marginals ? "a page header and footer" : "no page header", stroke ? "strokes" : "no strokes"].join(", ")})`, () => {
+            const rows = rowsOf(doc({ room: 120, header, marginals, stroke }));
+            // Langa Langa starts page 2, the page before having room left; the header once (Word repeats it).
+            expect(rows.filter((r) => r.pageBreak).map(text)).toEqual(["Langa Langa"]);
+            expect(rows.map((r) => r.header ?? false)).toEqual([header, false, false, false]);
+          });
+
+    it("keeps its last row as tall as Typst made it where the table ends a page with a footer", () => {
+      // The table's end tag goes on to the next page, inside that page's body: its frame isn't the table's.
+      const rows = rowsOf(doc({ room: 85, header: false, marginals: true, stroke: true }));
+      expect(rows.some((r) => r.pageBreak)).toBe(false);
+    });
+  });
 });
