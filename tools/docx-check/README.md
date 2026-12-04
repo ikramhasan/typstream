@@ -175,3 +175,7 @@ Pictures (#133): LibreOffice (24.2 and 26.2) draws an SVG picture whose content 
 96 DPI smaller than its frame (0.75 pt narrower and shorter, 0.31 pt in from its top left), so every picture's SVG has
 a stroke outside its view box, which nothing draws. ONLYOFFICE draws some a few tenths of a point shorter. All three
 draw the SVG, not the PNG (that is for older Word and apps that don't read Word's SVG extension).
+An SVG image in a picture (`#image("chart.svg")`) is written from the tree Typst parsed it into, not as its own file:
+its text is glyph paths in Typst's fonts (LibreOffice set `<text>` in its own) and a path painted stroke first, as
+ECharts' labels with a halo (`paint-order="stroke"`, which LibreOffice ignores, painting the halo over the label), is
+two paths, the stroke under the fill. tools/conformance's own suite has such a chart.
