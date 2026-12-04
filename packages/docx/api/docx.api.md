@@ -81,6 +81,7 @@ export interface DocxFont {
     italic: boolean;
     name: string;
     nbsp: number;
+    subset?: boolean;
 }
 
 // @internal

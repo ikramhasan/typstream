@@ -933,7 +933,10 @@ export const writeDocx = (
   files["word/numbering.xml"] = enc.encode(`${XML}<w:numbering ${NS}>${abstract}${nums}</w:numbering>`);
 
   files["word/settings.xml"] = enc.encode(
-    `${XML}<w:settings ${NS}><w:embedTrueTypeFonts/><w:defaultTabStop w:val="720"/>` +
+    `${XML}<w:settings ${NS}><w:embedTrueTypeFonts/>` +
+      // Fonts embedded as subsets: Word keeps saving subsets (File > Options > Save, "Embed only the characters used").
+      (model.fonts.some((f) => f.subset) ? "<w:saveSubsetFonts/>" : "") +
+      '<w:defaultTabStop w:val="720"/>' +
       '<w:autoHyphenation w:val="false"/><w:characterSpacingControl w:val="doNotCompress"/>' +
       '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>' +
       // Equations are in Typst's math font (Word accepts only fonts with a MATH table as one).
@@ -961,7 +964,8 @@ export const writeDocx = (
         const id = `rIdFont${index + 1}`;
         files[`word/fonts/font${index + 1}.odttf`] = obfuscate(data, key);
         fontRels.push(`<Relationship Id="${id}" Type="${REL}font" Target="fonts/font${index + 1}.odttf"/>`);
-        return `<w:embed${slot} r:id="${id}" w:fontKey="${guid(key)}"/>`;
+        const subsetted = model.fonts[index]?.subset ? ' w:subsetted="1"' : "";
+        return `<w:embed${slot} r:id="${id}" w:fontKey="${guid(key)}"${subsetted}/>`;
       })
       .join("");
     fontTable += `<w:font w:name="${esc(name)}">${embeds}</w:font>`;
