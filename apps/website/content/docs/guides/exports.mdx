@@ -312,10 +312,14 @@ import { render } from "@typstream/node";
 const result = await render(source, "pdf");
 if (result.ok) await writeFile("document.pdf", result.data);
 else console.error(result.diagnostics);
+
+const docx = await render(source, "docx"); // beta
+if (docx.ok) await writeFile("document.docx", docx.data);
 ```
 
-`render(source, format, options?)` takes `"pdf"` (bytes), `"docx"` (bytes), `"html"` (Typst's HTML as a string) or
-`"svg"` (one string per page), and the options every compile takes: `preamble`, `files`, `inputs`, `timeoutMs` and `engine`. A result is
+`render(source, format, options?)` takes `"pdf"` (bytes), `"docx"` (bytes, beta: the [DOCX](#docx) above, with its
+`docx/fallback` warnings), `"html"` (Typst's HTML as a string) or `"svg"` (one string per page), and the options every
+compile takes: `preamble`, `files`, `inputs`, `timeoutMs` and `engine`. A result is
 `{ ok: true, data, diagnostics, pageCount?, ms }` or `{ ok: false, diagnostics, ms }`. `standaloneHtml` is a string
 transform, so it works on the server's HTML too. See [`@typstream/node`](/docs/reference/node) and
 [the server fix loop](/docs/guides/server-fix-loop).
