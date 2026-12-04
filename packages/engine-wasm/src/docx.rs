@@ -3927,10 +3927,12 @@ impl Builder {
             }) if *p == page => r.x,
             _ => at.x.to_pt(),
         };
-        // Only a group that closes among its items is the table's. Where it goes on to a page, Typst inlines its frame
-        // there into the page's flow (a frame is inlined into an empty one): with a page header or footer, that flow is
-        // a group of its own, opened before the table's next row and its end tag and closed after them, the page's
-        // whole body. Taken for the grid's frame, it made the table's last row there reach the page's bottom.
+        // Only a group that holds nothing but the table can be its frame. Where it goes on to a page, Typst inlines its
+        // frame there into the page's flow (a frame is inlined into an empty one): with a page header or footer, that
+        // flow is a group of its own, opened before the table's next row and its end tag and closed after them, the
+        // page's whole body. Taken for the grid's frame, it made the table's last row there reach the page's bottom.
+        // So a group closes among its items, or right after them (nothing but end tags between: the grid's own frame
+        // there can hold its end tag), and then reaches no lower than the table's groups there (below).
         let mut closed: HashSet<usize> = HashSet::new();
         let mut open_groups: Vec<usize> = Vec::new();
         for &id in &ids[1..] {
@@ -3942,7 +3944,19 @@ impl Builder {
                 _ => {}
             }
         }
+        let mut after: HashSet<usize> = HashSet::new();
+        let next = ids.last().map_or(self.items.len(), |&last| last + 1);
+        for item in &self.items[next..] {
+            match item.kind {
+                _ if open_groups.is_empty() => break,
+                Kind::End(_) => {}
+                Kind::GroupEnd => after.extend(open_groups.pop()),
+                _ => break,
+            }
+        }
         let mut frames: HashMap<usize, Rect> = HashMap::new();
+        // Pages whose frame closes after the table's items.
+        let mut outer: HashSet<usize> = HashSet::new();
         let mut drawn: HashSet<usize> = HashSet::new();
         // What it draws on each page, as (x0, y0, x1, y1): where a page has no frame of its own (the flow inlines it
         // where a row moved on whole), where it ends there. Its groups count (a row's, as tall as its insets make it).
@@ -3988,11 +4002,16 @@ impl Builder {
             match &self.items[id].kind {
                 Kind::Group(r, _)
                     if !drawn.contains(&page)
-                        && closed.contains(&id)
+                        && (closed.contains(&id) || after.contains(&id))
                         && (r.x - x0).abs() < 0.5
                         && frames.get(&page).is_none_or(|f| r.w >= f.w - 0.5) =>
                 {
                     frames.insert(page, *r);
+                    if after.contains(&id) {
+                        outer.insert(page);
+                    } else {
+                        outer.remove(&page);
+                    }
                 }
                 Kind::Text(_)
                 | Kind::Seg(_)
@@ -4005,8 +4024,11 @@ impl Builder {
             }
         }
         // And the grid's frame holds its groups there: where Typst repeats a header on a page, the header's cells come
-        // first and the first group is a row's.
-        frames.retain(|p, f| groups_bottom.get(p).is_none_or(|b| *b <= f.bottom() + 0.5));
+        // first and the first group is a row's. One closing after its items reaches no lower than they do.
+        frames.retain(|p, f| match groups_bottom.get(p) {
+            Some(b) => *b <= f.bottom() + 0.5 && (!outer.contains(p) || f.bottom() <= b + 0.5),
+            None => !outer.contains(p),
+        });
         let frame = frames.get(&page).copied();
         // Cells, and what is drawn outside them (strokes, fills).
         let mut cells: Vec<(Node, Vec<usize>)> = Vec::new();

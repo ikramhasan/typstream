@@ -464,5 +464,21 @@ describe("compile_docx_model", () => {
       expect(row?.cells[1]?.blocks.map((b) => b.type)).toEqual(["p", "p", "p", "drawing", "p", "p"]);
       expect(out.at(-1)?.runs?.[0]?.text).toBe("After the question.");
     });
+
+    it("keeps the room of an empty answer space Typst moved to a page with a footer (edu's question)", () => {
+      // On the next page, the grid's frame holds the space and the grid's end tag: it closes after the grid's items.
+      const out: Block[] = model(
+        "#set page(height: 220pt, footer: [Foot])\n#v(130pt)\n" +
+          "#block(width: 100%, grid(columns: (2em, 1fr), column-gutter: 0.4em, [*8.*], [Solve $2x = 4$.\n" +
+          "  #block(height: 60pt, breakable: false)[]]))\nAfter the question.\n",
+      ).sections[0].blocks;
+      const [row] = out.find((b) => b.type === "table")?.rows ?? [];
+      expect(row?.height).toBeUndefined();
+      expect(row?.cells.map((c) => c.margins.bottom)).toEqual([0, 0]);
+      // The room left on the first page, then the space, which engines break between.
+      const room = row?.cells[1]?.blocks as { type: string; height?: number }[];
+      expect(room.map((b) => b.type)).toEqual(["p", "drawing", "drawing"]);
+      expect(room[2]?.height).toBe(60);
+    });
   });
 });
