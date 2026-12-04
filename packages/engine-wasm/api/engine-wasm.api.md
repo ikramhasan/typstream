@@ -61,7 +61,7 @@ export class Engine {
     constructor();
     static add_font(bytes: Uint8Array): number;
     check_paged(): CheckResult;
-    compile_docx_model(): DocxModelResult;
+    compile_docx_model(full_fonts?: boolean | null): DocxModelResult;
     compile_html(): HtmlResult;
     compile_pdf(): PdfResult;
     compile_svg_changed(drawings?: boolean | null, positions?: boolean | null): SvgChangedResult;
@@ -105,7 +105,7 @@ export interface InitOutput {
     // (undocumented)
     readonly engine_check_paged: (a: number) => number;
     // (undocumented)
-    readonly engine_compile_docx_model: (a: number) => number;
+    readonly engine_compile_docx_model: (a: number, b: number) => number;
     // (undocumented)
     readonly engine_compile_html: (a: number) => number;
     // (undocumented)

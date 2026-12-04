@@ -2570,6 +2570,7 @@ dependencies = [
  "pixglyph",
  "rayon",
  "resvg",
+ "rustybuzz",
  "serde_json",
  "tiny-skia",
  "ttf-parser",
