@@ -113,7 +113,6 @@ pub fn model(doc: &PagedDocument, subset: bool) -> Model {
             skipping: None,
             marker: None,
             scripts: Vec::new(),
-            size: 11.0,
             pieces: None,
         };
         lin.walk(&page.frame, Transform::identity());
@@ -286,6 +285,47 @@ struct Item {
     drawn: Option<(Point, FrameItem)>,
 }
 
+/// Whether Typst set `text`, in a `super` or `sub` (Word's `superscript`, `subscript`), with its font's own glyphs (the
+/// `sups` or `subs` feature): typst-layout's `determine_shift` does when the feature covers every character, and
+/// otherwise synthesizes the script (smaller, off the baseline). Only the glyphs say which: the size can't, a script
+/// with the font's glyphs being at the size around it, which needn't be the size of the text before it (a source
+/// marker after a smaller label). Each glyph is the feature's substitute, not the character's own glyph (which a
+/// synthesized script keeps).
+fn font_script(text: &typst::text::TextItem, script: &str) -> bool {
+    let face = text.font.ttf();
+    let Some(gsub) = face.tables().gsub else {
+        return false;
+    };
+    let tag = if script == "subscript" {
+        b"subs"
+    } else {
+        b"sups"
+    };
+    let Some(feature) = gsub.features.find(ttf_parser::Tag::from_bytes(tag)) else {
+        return false;
+    };
+    let covers = |id: ttf_parser::GlyphId| {
+        feature
+            .lookup_indices
+            .into_iter()
+            .flat_map(|i| gsub.lookups.get(i))
+            .flat_map(|lookup| {
+                lookup
+                    .subtables
+                    .into_iter::<ttf_parser::gsub::SubstitutionSubtable>()
+            })
+            .any(|subtable| subtable.coverage().contains(id))
+    };
+    !text.glyphs.is_empty()
+        && text.glyphs.iter().all(|glyph| {
+            text.text[glyph.range()]
+                .chars()
+                .next()
+                .and_then(|c| face.glyph_index(c))
+                .is_some_and(|own| own.0 != glyph.id && covers(own))
+        })
+}
+
 #[derive(Clone)]
 struct Text {
     /// Start of the baseline.
@@ -336,10 +376,8 @@ struct Linearizer<'a> {
     skipping: Option<Location>,
     /// The last equation marker: its end tag is dropped with it.
     marker: Option<Location>,
-    /// `super` and `sub` elements open, and the text size before each.
-    scripts: Vec<(Location, &'static str, f64)>,
-    /// The size of the last text.
-    size: f64,
+    /// `super` and `sub` elements open: Word's name for the script, and whether Typst may use the font's own glyphs.
+    scripts: Vec<(Location, &'static str, bool)>,
     /// The run of text items being pushed.
     pieces: Option<Pieces>,
 }
@@ -482,11 +520,10 @@ impl Linearizer<'_> {
                     let script = self
                         .scripts
                         .last()
-                        .filter(|(_, _, before)| (before - size).abs() < 0.01)
+                        .filter(|(_, script, typographic)| {
+                            *typographic && font_script(text, script)
+                        })
                         .map(|(_, script, _)| *script);
-                    if self.scripts.is_empty() && !mark {
-                        self.size = size;
-                    }
                     let width = text.width().to_pt();
                     // The run this piece continues: it starts where the last one ended, on its baseline.
                     let joins = self.pieces.as_ref().is_some_and(|p| {
@@ -597,7 +634,10 @@ impl Linearizer<'_> {
                         _ => None,
                     };
                     if let (Some(script), Some(loc)) = (script, elem.location()) {
-                        self.scripts.push((loc, script, self.size));
+                        // Materialized: Typst copies the style chain's fields into an element it tags.
+                        let typographic =
+                            elem.get_by_name("typographic").ok() != Some(Value::Bool(false));
+                        self.scripts.push((loc, script, typographic));
                     }
                     if let (Some(&table), Node::Cell { x, y, .. }) =
                         (self.tables.last(), classify(elem, at, self.page))
