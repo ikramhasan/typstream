@@ -11,6 +11,6 @@ text down (twice the pages in LibreOffice); it is now a picture anchored to the 
 numbers are complex fields, whose runs keep their colour and size in LibreOffice (a `w:fldSimple` came out black in
 the paragraph's default size), the page count in digits; a footer whose numbers' column Typst sized to each page's
 number (digits of different widths) is the widest page's, with a little room more, so no page's number wraps; a
-background drawn elsewhere (two bands, a side strip, a watermark, or a band only some pages draw) is a picture
-anchored to its page behind the text, not a block pushing the text down; and a DOCX holds only the pictures' media its
+letterhead band that skips the cover page is still the footer; a background every page draws alike elsewhere (a
+strip down the side, a watermark) is drawn from the header behind the text, on every page; and a DOCX holds only the pictures' media its
 parts show.
