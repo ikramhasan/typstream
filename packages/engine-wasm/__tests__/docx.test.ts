@@ -618,7 +618,8 @@ describe("compile_docx_model", () => {
           r.cells.flatMap((c) => runs(c.blocks)),
         ),
       ]);
-    const numbers = "grid(columns: (1fr, auto, 1fr), [Fund], [Page #here().page() of #counter(page).final().first()], [fund.org])";
+    const numbers =
+      "grid(columns: (1fr, auto, 1fr), [Fund], [Page #here().page() of #counter(page).final().first()], [fund.org])";
     const body = "Body one.\n#pagebreak()\nBody two.\n#pagebreak()\nBody three.\n";
 
     it("numbers its pages with fields where the band's grid has them", () => {
@@ -650,7 +651,11 @@ describe("compile_docx_model", () => {
       const band = section.footer.filter((b: Json) => b.placed);
       expect(band).toHaveLength(1);
       expect(band[0]).toMatchObject({ type: "drawing", behind: true, width: 595.28, height: 30 });
-      expect(runs(section.footer).filter((r) => r.field).map((r) => r.field)).toEqual(["PAGE", "NUMPAGES"]);
+      expect(
+        runs(section.footer)
+          .filter((r) => r.field)
+          .map((r) => r.field),
+      ).toEqual(["PAGE", "NUMPAGES"]);
       expect(section.footerFirst).toBeUndefined();
     });
   });

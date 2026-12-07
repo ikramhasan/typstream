@@ -1444,7 +1444,9 @@ impl Builder {
                 .iter()
                 .filter(|bl| bl.json["type"] == "table" && !out_of_flow(bl))
                 .fold(None, |r: Option<(f64, f64)>, bl| {
-                    Some(r.map_or((bl.top, bl.bottom), |(t, u)| (t.min(bl.top), u.max(bl.bottom))))
+                    Some(r.map_or((bl.top, bl.bottom), |(t, u)| {
+                        (t.min(bl.top), u.max(bl.bottom))
+                    }))
                 });
             (
                 blocks.into_iter().map(|bl| Json::Object(bl.json)).collect(),
@@ -1459,7 +1461,8 @@ impl Builder {
             let laid: Vec<(Vec<Json>, String, Option<(f64, f64)>)> =
                 (0..page_count).map(|p| marginal(self, map, p)).collect();
             let tables = laid.iter().find_map(|l| l.2);
-            let pages: Vec<(Vec<Json>, String)> = laid.into_iter().map(|(b, k, _)| (b, k)).collect();
+            let pages: Vec<(Vec<Json>, String)> =
+                laid.into_iter().map(|(b, k, _)| (b, k)).collect();
             let labels: Vec<String> = numbering.iter().map(|n| n.2.clone()).collect();
             let roles = field_roles(
                 &pages.iter().map(|(b, _)| b.clone()).collect::<Vec<_>>(),
