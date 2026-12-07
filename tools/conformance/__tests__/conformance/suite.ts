@@ -291,7 +291,7 @@ Cut along the dashed line:
       name: "scripts: source markers in key-number tiles, after a smaller label",
       source: `= Key numbers
 
-Six coastal wards would flood#super[1], and CO#sub[2] levels keep rising#super[2], faster since #highlight[1994].
+Six coastal wards would flood#super[1], and CO#sub[2] levels keep rising#super[2], faster since #highlight[1994] than before.
 
 #grid(columns: (1fr,) * 3, column-gutter: 8pt,
   block(width: 100%, fill: rgb("#dceaf5"), inset: 10pt)[
