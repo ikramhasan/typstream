@@ -129,6 +129,7 @@ pub fn model(doc: &PagedDocument, subset: bool) -> Model {
         picture_json: Vec::new(),
         fallbacks: Vec::new(),
         background: HashSet::new(),
+        anchored: HashSet::new(),
         marginal: false,
     };
     let sections = builder.sections(pages);
@@ -1289,6 +1290,8 @@ struct Builder {
     fallbacks: Vec<(Span, &'static str)>,
     /// Items a page's `background` draws: its pictures go behind the text.
     background: HashSet<usize>,
+    /// Items of a background every page draws alike, in the header: pictures whatever they hold (a watermark's text).
+    anchored: HashSet<usize>,
     /// Laying out a header or footer: a placed drawing there is anchored to the page (a band the text sits on).
     marginal: bool,
 }
@@ -1334,10 +1337,13 @@ impl Builder {
         let mut footer: HashMap<usize, Vec<usize>> = HashMap::new();
         let all: Vec<usize> = (0..n).collect();
         let mut marginal_ends: HashMap<Location, bool> = HashMap::new();
-        // Where each page's background is drawn: in a margin it goes with the header or footer, but only when every
-        // page draws one there; a band only some pages draw would be in their footers only, and the footer every page
-        // gets is the first page's (or the next's), so it stays in their text.
-        let mut backgrounds: Vec<(usize, usize, Option<bool>)> = Vec::new();
+        // Where each page's background is drawn, and what it draws. In a margin it goes with the header or footer
+        // when every page after the first draws one there (the first page's marginals are its own: a cover page
+        // without the letterhead); a band only some pages draw would be in their footers only, and the footer every
+        // page gets is the first page's or the second's. One every page draws alike elsewhere (a strip down the side,
+        // a watermark) is the header's, anchored to the page behind the text, as Word holds a watermark: in the text,
+        // it would be in a paragraph that starts on an earlier page. Others stay in the text.
+        let mut backgrounds: Vec<(usize, usize, Option<bool>, u128)> = Vec::new();
         for i in 0..n {
             if let Some(end) = self.background_end(i) {
                 let (size, m) = self.geometry[self.items[i].page];
@@ -1351,15 +1357,31 @@ impl Builder {
                         None
                     }
                 });
-                backgrounds.push((i, end, to));
+                let drawn: Vec<&(Point, FrameItem)> = self.items[i + 1..end]
+                    .iter()
+                    .filter_map(|item| item.drawn.as_ref())
+                    .collect();
+                backgrounds.push((i, end, to, typst::utils::hash128(&drawn)));
             }
         }
-        let margin_zone = backgrounds.first().and_then(|b| b.2).filter(|&z| {
-            (0..pages.len()).all(|p| {
-                let on = backgrounds.iter().filter(|b| self.items[b.0].page == p);
-                on.clone().count() > 0 && on.into_iter().all(|b| b.2 == Some(z))
-            })
+        let items = self.items.clone();
+        let on = |p: usize| {
+            let items = &items;
+            backgrounds.iter().filter(move |b| items[b.0].page == p)
+        };
+        let later = if pages.len() > 1 {
+            1..pages.len()
+        } else {
+            0..1
+        };
+        let margin_zone = on(later.start).next().and_then(|b| b.2).filter(|&z| {
+            later
+                .clone()
+                .all(|p| on(p).count() > 0 && on(p).all(|b| b.2 == Some(z)))
         });
+        let alike = margin_zone.is_none()
+            && (0..pages.len())
+                .all(|p| on(p).count() > 0 && on(p).map(|b| b.3).eq(on(0).map(|b| b.3)));
         let mut i = 0;
         while i < n {
             let item = &self.items[i];
@@ -1377,14 +1399,25 @@ impl Builder {
             };
             // A page's background goes whole where what it draws is: in the bottom margin (a letterhead's band, its
             // page numbers in it), the footer's, and its pictures behind the text either way.
-            if let Some(&(_, end, _)) = backgrounds.iter().find(|b| b.0 == i) {
+            if let Some(&(_, end, to, _)) = backgrounds.iter().find(|b| b.0 == i) {
                 self.background.extend(i..=end);
+                if alike {
+                    self.anchored.extend(i..=end);
+                }
                 // Elsewhere, whole in the text, where its `place`s are pictures anchored to the page (its tags, at the
-                // page's corner, would go to the header without what they hold).
-                let map = match margin_zone {
-                    Some(true) => header.entry(item.page).or_default(),
-                    Some(false) => footer.entry(item.page).or_default(),
-                    None => &mut body,
+                // page's corner, would go to the header without what they hold). An empty one (a cover page's) goes
+                // with the others.
+                let empty = self.extent(i + 1..end).is_none();
+                let map = match (margin_zone, alike) {
+                    (Some(z), _) if to == Some(z) || empty => {
+                        if z {
+                            header.entry(item.page).or_default()
+                        } else {
+                            footer.entry(item.page).or_default()
+                        }
+                    }
+                    (_, true) => header.entry(item.page).or_default(),
+                    _ => &mut body,
                 };
                 map.extend(i..=end);
                 i = end + 1;
@@ -1536,6 +1569,7 @@ impl Builder {
                 .or_else(|| map.get(&1))
                 .map(|ids| {
                     ids.iter()
+                        .filter(|i| !self.anchored.contains(i))
                         .filter_map(|&i| match &self.items[i].kind {
                             Kind::Text(t) => Some(if name == "header" {
                                 t.y - TOP * t.size
@@ -2430,10 +2464,10 @@ impl Builder {
         // taking no room there. Placed text stays in the flow, where page numbers can be fields.
         if !body {
             let inner = &ids[i + 1..end];
-            if inner
+            let text = inner
                 .iter()
-                .any(|&id| matches!(self.items[id].kind, Kind::Text(_) | Kind::Math(_)))
-            {
+                .any(|&id| matches!(self.items[id].kind, Kind::Text(_) | Kind::Math(_)));
+            if text && !inner.iter().any(|id| self.anchored.contains(id)) {
                 return None;
             }
             out.push(self.placed_picture(inner)?);
