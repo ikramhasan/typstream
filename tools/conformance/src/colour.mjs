@@ -68,28 +68,47 @@ const colours = (img, [x0, y0, x1, y1]) => {
   const luma = ([r, g, b]) => 0.299 * r + 0.587 * g + 0.114 * b;
   const dark = px.sort((a, b) => luma(a) - luma(b)).slice(0, Math.max(1, Math.round(px.length / 10)));
   const ink = [0, 1, 2].map((c) => Math.round(dark.reduce((s, p) => s + p[c], 0) / dark.length));
-  // The glyphs' height: the rows with a pixel past halfway from the paper to the ink.
-  const half = (luma(paper) + luma(ink)) / 2;
-  let [inkTop, inkBottom] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
-  for (let y = Math.max(0, Math.floor(y0 * SCALE)); y < Math.min(img.h, Math.ceil(y1 * SCALE)); y++)
+  // The glyphs' height: of the bands of rows with ink (a pixel a quarter of the way from the paper to the ink, or
+  // more; a gap of one row bridged: a thin diagonal stroke), the one with the most, in the box and a
+  // quarter of its height above and below (engines' boxes cut descenders off at different depths). A rule or a dashed
+  // border, or the next line's ink past a wider gap, isn't counted.
+  const quarter = Math.abs(luma(ink) - luma(paper)) / 4;
+  const reach = (y1 - y0) / 4;
+  const bands = [];
+  let gap = Number.POSITIVE_INFINITY;
+  for (
+    let y = Math.max(0, Math.floor((y0 - reach) * SCALE));
+    y < Math.min(img.h, Math.ceil((y1 + reach) * SCALE));
+    y++
+  ) {
+    let count = 0;
     for (let x = Math.max(0, Math.floor(x0 * SCALE)); x < Math.min(img.w, Math.ceil(x1 * SCALE)); x++) {
       const i = (y * img.w + x) * 3;
-      if (
-        Math.abs(luma([img.data[i], img.data[i + 1], img.data[i + 2]]) - luma(paper)) > Math.abs(half - luma(paper))
-      ) {
-        inkTop = Math.min(inkTop, y);
-        inkBottom = Math.max(inkBottom, y);
-      }
+      if (Math.abs(luma([img.data[i], img.data[i + 1], img.data[i + 2]]) - luma(paper)) > quarter) count++;
     }
-  return { paper, ink, height: inkBottom >= inkTop ? (inkBottom - inkTop + 1) / SCALE : 0 };
+    if (!count) {
+      gap++;
+      continue;
+    }
+    if (gap > 1) bands.push({ first: y, last: y, ink: 0 });
+    const band = bands[bands.length - 1];
+    band.last = y;
+    band.ink += count;
+    gap = 0;
+  }
+  const band = bands.reduce((a, b) => (b.ink > a.ink ? b : a), { first: 0, last: -1, ink: 0 });
+  const height = (band.last - band.first + 1) / SCALE;
+  return { paper, ink, height };
 };
 
 const hex = (c) => c.map((v) => v.toString(16).padStart(2, "0")).join("");
 /**
- * Whether two words' glyphs differ in height by more than a point and a quarter: a superscript Typst set with the
- * font's own glyphs that Word draws full size on the baseline (the PDFs' text has the same word, at the same size).
+ * Whether a number's glyphs differ in height by more than a point and a quarter: a superscript Typst set with the
+ * font's own glyphs (a source marker, a footnote's number) that Word draws full size on the baseline, where the PDFs'
+ * text has the same word at the same size. Numbers only: an i's dot is a row or two from its stem at 2 pixels a
+ * point, so a word's glyphs are taller or shorter by it from one rasterization to the next.
  */
-const resized = (a, b) => Math.abs(a - b) > Math.max(1, 0.25 * Math.max(a, b));
+const resized = (text, a, b) => /^\p{Nd}+$/u.test(text) && Math.abs(a - b) > Math.max(1, 0.25 * Math.max(a, b));
 const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i]))) > COLOUR_TOLERANCE;
 
 /**
@@ -125,7 +144,7 @@ export const compareColours = (typst, other, { regions = [], ink = true } = {}) 
       count++;
       // Ink only where the word has a letter or digit: a lone bar or dot is all antialiased edge.
       const glyphs = ink && /[\p{L}\p{N}]/u.test(w[4]);
-      if (far(p.paper, q.paper) || (glyphs && (far(p.ink, q.ink) || resized(p.height, q.height)))) {
+      if (far(p.paper, q.paper) || (glyphs && (far(p.ink, q.ink) || resized(w[4], p.height, q.height)))) {
         differing++;
         first ??= {
           page: n,
