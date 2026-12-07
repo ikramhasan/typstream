@@ -638,6 +638,31 @@ describe("compile_docx_model", () => {
       expect(runs(section.blocks).map((r) => r.text)).toEqual(["Body one.", "Body two.", "Body three."]);
     });
 
+    it("sizes the numbers' column for the widest page's, and a little more", () => {
+      // An `auto` column is as wide as each page's number: footers compared by their widths differed by page, and
+      // every page got page 1's, where "iii" wrapped. Engines rounding glyphs' advances need a hair more.
+      const band = (pages: number) =>
+        model(
+          `#set page(height: 200pt, margin: (bottom: 50pt), numbering: "i", footer: none, background: context place(bottom, block(width: 100%, height: 30pt, fill: navy, inset: (x: 20pt), {
+  set text(8pt, fill: white)
+  set align(left + horizon)
+  grid(columns: (1fr, auto, 1fr), [Fund], [Page #counter(page).display() of #counter(page).final().first()], align(right)[fund.org])
+})))\n${Array.from({ length: pages }, (_, i) => `Body ${i}.`).join("\n#pagebreak()\n")}\n`,
+        ).sections[0];
+      const columns = (section: { footer: Json[] }) =>
+        ((section.footer[0]?.rows as { cells: { blocks: Json[] }[] }[])[0]?.cells[0]?.blocks[0]?.columns as number[]) ??
+        [];
+      const one = columns(band(1));
+      const three = band(3);
+      expect(three.footerFirst).toBeUndefined();
+      // "Page iii of 3" against "Page i of 1", and 2 pt from the column after.
+      expect(columns(three)[1]).toBeGreaterThan((one[1] as number) + 4);
+      expect(columns(three).reduce((a, b) => a + b)).toBeCloseTo(
+        one.reduce((a, b) => a + b),
+        1,
+      );
+    });
+
     it("draws a background shape in the bottom margin behind the footer, not in the text", () => {
       // A footer lowered into a band the background draws: the band was a table in the body, first on every page.
       const section = model(

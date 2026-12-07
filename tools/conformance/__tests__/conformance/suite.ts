@@ -148,14 +148,17 @@ After the stack.
     },
     {
       // A letterhead's band drawn in the page's background, its page numbers in it: they were page 1's on every page.
+      // The column Typst sizes to each page's number is widest on page 3 (iii): page 1's wrapped the others'.
       name: "pages: a band in the background with page numbers",
-      source: `#set page(margin: (bottom: 25mm), background: context place(bottom, block(width: 100%, height: 11mm, fill: rgb("#293e8f"), inset: (x: 20mm), {
+      source: `#set page(margin: (bottom: 25mm), numbering: "i", footer: none, background: context place(bottom, block(width: 100%, height: 11mm, fill: rgb("#293e8f"), inset: (x: 20mm), {
   set text(8pt, fill: white)
   set align(left + horizon)
-  grid(columns: (1fr, auto, 1fr), [Capital Fund], [Page #here().page() of #counter(page).final().first()], align(right)[fund.org])
+  grid(columns: (1fr, auto, 1fr), [Capital Fund], [Page #counter(page).display() of #counter(page).final().first()], align(right)[fund.org])
 })))
 = A brief
 #lorem(300)
+#pagebreak()
+#lorem(100)
 #pagebreak()
 #lorem(100)
 `,
