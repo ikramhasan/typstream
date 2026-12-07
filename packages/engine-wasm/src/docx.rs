@@ -5385,8 +5385,25 @@ fn numbers(blocks: &[Json]) -> Vec<String> {
                     .map(|t| t.0.to_string()),
             );
         }
+        // A table's cells, in order (a grid of "organisation | Page 2 of 5 | site" in a letterhead's band).
+        for cell in cells_of(b) {
+            if let Some(Json::Array(blocks)) = cell.get("blocks") {
+                out.extend(numbers(blocks));
+            }
+        }
     }
     out
+}
+
+/// A table block's cells, row by row (none for other blocks).
+fn cells_of(block: &Json) -> impl Iterator<Item = &Json> {
+    block
+        .get("rows")
+        .and_then(|r| r.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|row| row.get("cells").and_then(|c| c.as_array()))
+        .flatten()
 }
 
 /// A text's words and what's between them: (piece, whether it is a word). Page numbers are words: `12`, `iv`.
@@ -5475,6 +5492,20 @@ fn field_roles(pages: &[Vec<Json>], labels: &[String]) -> Vec<Option<&'static st
 /// Page numbers in a header or footer as fields, by `roles` (`k` counts the numbers seen across its blocks).
 fn with_fields(block: &Json, roles: &[Option<&'static str>], k: &mut usize) -> Json {
     let mut block = block.clone();
+    // A table's cells, in the order `numbers` read them.
+    if let Some(Json::Array(rows)) = block.get_mut("rows") {
+        for row in rows {
+            if let Some(Json::Array(cells)) = row.get_mut("cells") {
+                for cell in cells {
+                    if let Some(Json::Array(blocks)) = cell.get_mut("blocks") {
+                        for b in blocks.iter_mut() {
+                            *b = with_fields(b, roles, k);
+                        }
+                    }
+                }
+            }
+        }
+    }
     if let Some(Json::Array(runs)) = block.get_mut("runs") {
         let mut out = Vec::new();
         for run in runs.drain(..) {
