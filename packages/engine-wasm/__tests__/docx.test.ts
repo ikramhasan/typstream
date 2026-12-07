@@ -772,6 +772,32 @@ describe("compile_docx_model", () => {
       expect(runs(band.footerFirst).map((r) => r.text)).toEqual(["Confidential draft"]);
     });
 
+    it("numbers both pages of a two-page document with fields, and leaves a cover's other words as they are", () => {
+      // Page 2 read alone is "2 of 2": the page or the count. Read with page 1's, it is the page.
+      for (const footer of [
+        `numbering: "1"`,
+        `numbering: "1 / 1"`,
+        `footer: context [Page #here().page() of #counter(page).final().first()]`,
+      ]) {
+        const section = model(`#set page(height: 200pt, ${footer})\nBody one.\n#pagebreak()\nBody two.\n`).sections[0];
+        expect(runs(section.footer).filter((r) => r.field).length, footer).toBeGreaterThan(0);
+        expect(section.footerFirst, footer).toBeUndefined();
+      }
+      // "Paper 1" on every page, "Grade 3" on a three-page document's cover: words, not numbers.
+      const paper = model(`#set page(height: 200pt, header: [Paper 1])\n${body}`).sections[0];
+      expect(runs(paper.header).filter((r) => r.field)).toEqual([]);
+      expect(paper.headerFirst).toBeUndefined();
+      const grade = model(
+        `#set page(height: 200pt, footer: context if here().page() == 1 [Grade 3 Mathematics] else [Page #here().page()])\n${body}`,
+      ).sections[0];
+      expect(runs(grade.footerFirst).filter((r) => r.field)).toEqual([]);
+      expect(
+        runs(grade.footer)
+          .filter((r) => r.field)
+          .map((r) => r.field),
+      ).toEqual(["PAGE"]);
+    });
+
     it("keeps a band only some pages draw in their text, where it isn't lost", () => {
       // Page 2's footer alone would have the band, and the footer all pages get is page 1's.
       const section = model(
