@@ -211,6 +211,7 @@ describe("compile_docx_model", () => {
       align?: string;
       placed?: boolean;
       width?: number;
+      heading?: number;
       before?: number;
       writable?: number;
       indent?: { left: number; firstLine: number } | number;
@@ -409,8 +410,47 @@ describe("compile_docx_model", () => {
       expect(out.map((b) => b.type)).toEqual(["table", "p"]);
       const [title, picture] = out[0]?.rows?.[0]?.cells ?? [];
       expect(title?.blocks.map((b) => b.runs?.map(show).join(""))).toEqual(["KICKER", "A title"]);
+      // Still the heading's lines: its style, outline level and keep-with-next.
+      expect(title?.blocks.map((b) => b.heading)).toEqual([1, 1]);
       expect(title?.blocks.some((b) => b.runs?.some((r) => r.picture))).toBe(false);
       expect(picture?.blocks.map((b) => b.type)).toEqual(["drawing"]);
+    });
+
+    it("keeps a heading's grid of text only (a hanging number) the heading's line, a box's fill around it", () => {
+      const hanging = blocks(
+        '#set heading(numbering: "1.")\n#show heading: it => grid(columns: (2em, 1fr), counter(heading).display(), it.body)\n= First title\n\nThe text.\n',
+      );
+      expect(hanging.map((b) => [b.type, b.heading])).toEqual([
+        ["p", 1],
+        ["p", undefined],
+      ]);
+      // A box around the grid: its fill on the title's words, as at the flow's top level. (Under the layout profile
+      // the words lose it, here and on main alike: the source's own, without the profile, has it.)
+      const source =
+        '#show heading.where(level: 1): it => block(fill: rgb("#1f3a7a"), inset: 10pt, width: 100%, grid(columns: (1fr, auto), text(fill: white, it.body), text(fill: white, size: 9pt)[Spring term]))\n= A title\n\nThe text.\n';
+      expect(blocks(source).map((b) => [b.type, b.heading])).toEqual([
+        ["p", 1],
+        ["p", 1],
+        ["p", undefined],
+      ]);
+      const banner: Block[] = model(source).sections[0].blocks;
+      const words = banner.filter((b) => b.heading === 1).flatMap((b) => b.runs ?? []);
+      expect(words.filter((r) => r.text?.trim()).map((r) => [r.text, r.fill])).toEqual([
+        ["Spring term", "1F3A7A"],
+        ["A title", "1F3A7A"],
+      ]);
+    });
+
+    it("leaves no empty heading after a heading's grid with a picture, a rule under it", () => {
+      const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="#29408f"/></svg>`;
+      const out = blocks(
+        `#show heading.where(level: 1): it => { grid(columns: (1fr, 24mm), it.body, image(bytes("${logo.replaceAll('"', '\\"')}"), width: 22mm)); line(length: 100%) }\n= A title\n\nThe text.\n`,
+      );
+      for (const b of out.filter((b) => b.heading !== undefined))
+        expect(
+          b.runs?.some((r) => r.text?.trim()),
+          JSON.stringify(b),
+        ).toBe(true);
     });
   });
 
