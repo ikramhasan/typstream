@@ -2581,6 +2581,7 @@ dependencies = [
  "unicode-bidi",
  "unicode-math-class",
  "unicode-script",
+ "usvg",
  "wasm-bindgen",
 ]
 

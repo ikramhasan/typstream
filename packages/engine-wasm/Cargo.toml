@@ -47,6 +47,9 @@ resvg = { version = "0.47", default-features = false, features = ["raster-images
 image = { version = "0.25", default-features = false }
 pixglyph = "0.6"
 bytemuck = "1"
+# SVG images in a DOCX picture written back from the tree Typst parsed (picture.rs): text as glyph paths. typst-library
+# already depends on it, with the "text" feature.
+usvg = { version = "0.47", default-features = false }
 
 [dev-dependencies]
 # Native tools in examples/ compile on the calling thread: the font store is thread-local (fonts.rs), as wasm is

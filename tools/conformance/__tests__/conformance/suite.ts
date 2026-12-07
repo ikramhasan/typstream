@@ -2,8 +2,31 @@
 // paged view, Typst's PDF and the DOCX export. Each holds what a DOCX export once broke while the lines still matched
 // by text: a blank or a highlight that lost its line, a gap that went missing, a label Word centred, a line a `\`
 // broke where Typst would have, a box with rounded corners (heal's layout-profile lint squares it, so its text stays
-// editable), a dashed line or a gradient drawn solid.
+// editable), a dashed line or a gradient drawn solid, a chart's labels gone white.
 import type { ConformanceSuite } from "../../src/suite";
+
+// A bar chart as ECharts' server-side SVG renderer draws one: a style sheet, labels in a system font stack, and value
+// labels over the bars with a white halo (a stroke painted first, `paint-order="stroke"`), which LibreOffice painted
+// over their fill, so they came out white on white.
+const CHART = `<svg width="360" height="200" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 360 200">
+<rect width="360" height="200" x="0" y="0" fill="#ffffff"></rect>
+<path d="M40 160.5L340 160.5" fill="none" stroke="#e2e7e9" class="zr-0"></path>
+<path d="M40 80.5L340 80.5" fill="none" stroke="#e2e7e9" class="zr-0"></path>
+<text dominant-baseline="central" text-anchor="end" style="font-size:12px;font-family:system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;" transform="translate(34 160)" fill="#5f6b71">0</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:12px;font-family:system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;" transform="translate(34 80)" fill="#5f6b71">2,000</text>
+<path d="M84 72L100 72A4 4 0 0 1 104 76L104 160L80 160L80 76A4 4 0 0 1 84 72Z" fill="#0b78a3" class="zr-1"></path>
+<path d="M184 104L200 104A4 4 0 0 1 204 108L204 160L180 160L180 108A4 4 0 0 1 184 104Z" fill="#0b78a3" class="zr-1"></path>
+<path d="M284 124L300 124A4 4 0 0 1 304 128L304 160L280 160L280 128A4 4 0 0 1 284 124Z" fill="#0b78a3" stroke="#ffd166" stroke-width="3" paint-order="stroke" class="zr-1"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:12px;font-family:system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;" y="-6" transform="translate(92 66)" fill="#333" stroke="rgb(255,255,255)" stroke-width="2" paint-order="stroke" stroke-miterlimit="2">4120</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:12px;font-family:system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;" y="-6" transform="translate(192 98)" fill="#333" stroke="rgb(255,255,255)" stroke-width="2" paint-order="stroke" stroke-miterlimit="2">2950</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:12px;font-family:system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;" y="-6" transform="translate(292 118)" fill="#333" stroke="rgb(255,255,255)" stroke-width="2" paint-order="stroke" stroke-miterlimit="2">1500</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:12px;font-family:system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;" y="6" transform="translate(92 168)" fill="#5f6b71">Auki</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:12px;font-family:system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;" y="6" transform="translate(192 168)" fill="#5f6b71">Lau</text>
+<style><![CDATA[
+.zr-1:hover { cursor:pointer; fill:rgba(12,132,179,1); }
+]]></style>
+</svg>
+`;
 
 export const suite: ConformanceSuite = {
   name: "typst",
@@ -207,6 +230,16 @@ Cut along the dashed line:
   To children ardent for some desperate glory."
 ]
 `,
+    },
+    {
+      name: "an SVG chart: text in a system font, labels with a halo, a style sheet",
+      source: `= Exposed people by ward
+
+#figure(image("charts/c1.svg", width: 100%), caption: [People in the flood zone, by ward.])
+`,
+      files: { "charts/c1.svg": CHART },
+      pagedGap:
+        "the paged view has the browser draw an SVG image, so its text is in the browser's fonts, not Typst's (the PDF's and the DOCX's)",
     },
   ],
 };
