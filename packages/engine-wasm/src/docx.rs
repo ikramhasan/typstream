@@ -1566,10 +1566,7 @@ impl Builder {
                 fielded = field(&rest);
                 fielded[0] = first;
             }
-            let rest_same = fielded
-                .iter()
-                .skip(1)
-                .all(|(_, k)| *k == fielded.get(1).map(|f| f.1.clone()).unwrap_or_default());
+            let rest_same = alike(&fielded);
             if page_count > 1 && rest_same {
                 // The page whose numbers' columns are widest, where every page's number fits.
                 let widest = (1..page_count)
