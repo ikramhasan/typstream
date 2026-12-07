@@ -1528,6 +1528,7 @@ impl Builder {
                             // paragraphs the heading's level. A grid of text only (a hanging number) stays the
                             // heading's lines, where a box around it draws its fill and strokes.
                             let mut j = i + 1;
+                            let mut tabled = false;
                             while j < end {
                                 if let Some(e) = self.take_placed(&ids[..end], j, area, body, &mut out) {
                                     j = e + 1;
@@ -1546,6 +1547,7 @@ impl Builder {
                                             mark_heading(&mut t.json, heading);
                                             out.push(t);
                                         }
+                                        tabled = true;
                                         j = e + 1;
                                         continue;
                                     }
@@ -1553,8 +1555,9 @@ impl Builder {
                                 pending.push(ids[j]);
                                 j += 1;
                             }
-                            // What is left after such a table without text (a rule under it) isn't a heading.
-                            let level = heading.filter(|_| has_text(&items, &pending));
+                            // What is left after such a table without text (a rule under it) isn't a heading. A
+                            // heading drawn whole as a picture (a rounded box, rotated) still is.
+                            let level = heading.filter(|_| !tabled || has_text(&items, &pending));
                             self.flush(&mut pending, &mut out, area, level);
                             heading = None;
                             i = end + 1;

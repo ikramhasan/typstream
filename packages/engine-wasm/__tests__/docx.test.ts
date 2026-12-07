@@ -451,6 +451,11 @@ describe("compile_docx_model", () => {
           b.runs?.some((r) => r.text?.trim()),
           JSON.stringify(b),
         ).toBe(true);
+      // A heading drawn whole as a picture (Word has no rounded box) is still a heading.
+      const rounded = blocks(
+        '#show heading: it => block(radius: 4pt, fill: rgb("#1f3a7a"), inset: 8pt, width: 100%, text(fill: white, it.body))\n= A title\n\nThe text.\n',
+      );
+      expect(rounded[0]?.heading).toBe(1);
     });
   });
 
