@@ -226,12 +226,14 @@ class Writer {
       return (count > 1 ? space(count - 1, 0) : "") + space(1, rest);
     }
     const rPr = this.rPr(r.font, r.size, r.color, r.underline, undefined, r);
-    const run = `<w:r>${rPr}<w:t xml:space="preserve">${esc(r.text)}</w:t></w:r>`;
+    const w = (xml: string) => `<w:r>${rPr}${xml}</w:r>`;
+    const run = w(`<w:t xml:space="preserve">${esc(r.text)}</w:t>`);
     // A complex field, each of its runs styled: LibreOffice sets a `w:fldSimple`'s result in the paragraph's default
-    // size and colour, whatever its run says (a white "2 of 5" on a band came out black, larger, and wrapped).
+    // size and colour, whatever its run says (a white "2 of 5" on a band came out black, larger, and wrapped). The
+    // page count in digits, as Typst's (NUMPAGES sorts before PAGE): LibreOffice numbers it as the section's pages.
     if (r.field) {
-      const char = (type: string) => `<w:r>${rPr}<w:fldChar w:fldCharType="${type}"/></w:r>`;
-      return `${char("begin")}<w:r>${rPr}<w:instrText>${r.field}</w:instrText></w:r>${char("separate")}${run}${char("end")}`;
+      const char = (type: string) => w(`<w:fldChar w:fldCharType="${type}"/>`);
+      return `${char("begin")}${w(`<w:instrText>${r.field}${r.field < "P" ? " \\* Arabic" : ""}</w:instrText>`)}${char("separate")}${run}${char("end")}`;
     }
     if (r.link) {
       const id = `rIdLink${part.rels.length + 1}`;

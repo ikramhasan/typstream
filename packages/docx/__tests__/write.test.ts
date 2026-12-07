@@ -694,7 +694,7 @@ describe("writeDocx", () => {
     const runs = footer.match(/<w:r>.*?<\/w:r>/g) ?? [];
     expect(runs.map((r) => /fldCharType="(\w+)"|<w:(instrText|t)[^>]*>([^<]*)/.exec(r)?.slice(1).join(""))).toEqual([
       "begin",
-      "instrTextNUMPAGES",
+      "instrTextNUMPAGES \\* Arabic",
       "separate",
       "t0",
       "end",
