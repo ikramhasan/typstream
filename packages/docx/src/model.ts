@@ -159,6 +159,8 @@ export interface DocxParagraph extends DocxBlockBase {
   fit?: number;
   /** In a cell, the room left on its fullest line: how much narrower its area could be with every line as it is. */
   room?: number;
+  /** In a cell, set at the end: the room left before the text on its fullest line. */
+  lead?: number;
   /**
    * Placed out of the flow (Typst's `place`): a frame at this position on the page, in points from its top left
    * corner, which takes no room.

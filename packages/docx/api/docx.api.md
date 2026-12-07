@@ -318,6 +318,7 @@ export interface DocxParagraph extends DocxBlockBase {
         firstLine: number;
         right?: number;
     };
+    lead?: number;
     lines: number;
     list?: {
         id: number;

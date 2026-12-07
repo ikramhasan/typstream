@@ -1476,7 +1476,9 @@ impl Builder {
                         .iter()
                         .map(|b| with_fields(b, &roles, &mut k))
                         .collect();
-                    let key = blocks.iter().map(|b| b.to_string()).collect();
+                    // Compared without what Typst measured: an `auto` column holding "Page 2 of 5" is as wide as
+                    // each page's number, which differ in a face with proportional digits.
+                    let key = blocks.iter().map(|b| measureless(b).to_string()).collect();
                     (blocks, key)
                 })
                 .collect();
@@ -1485,12 +1487,22 @@ impl Builder {
                 .skip(1)
                 .all(|(_, k)| *k == fielded.get(1).map(|f| f.1.clone()).unwrap_or_default());
             if page_count > 1 && rest_same {
-                marginals.insert(name.into(), json!(fielded[1].0));
+                // The page whose numbers' columns are widest, where every page's number fits.
+                let widest = (1..page_count)
+                    .max_by(|&a, &b| {
+                        let w = |p: usize| fielded[p].0.iter().map(field_width).sum::<f64>();
+                        w(a).total_cmp(&w(b)).then(b.cmp(&a))
+                    })
+                    .unwrap_or(1);
+                marginals.insert(name.into(), json!(with_field_slack(&fielded[widest].0)));
                 if fielded[0].1 != fielded[1].1 {
-                    marginals.insert(format!("{name}First"), json!(fielded[0].0));
+                    marginals.insert(
+                        format!("{name}First"),
+                        json!(with_field_slack(&fielded[0].0)),
+                    );
                 }
             } else {
-                marginals.insert(name.into(), json!(fielded[0].0));
+                marginals.insert(name.into(), json!(with_field_slack(&fielded[0].0)));
             }
             // Where the marginal's text sits, or its tables reach: the header's top, the footer's bottom.
             let mut ys: Vec<f64> = map
@@ -3073,10 +3085,24 @@ impl Builder {
             .iter()
             .map(|l| room_on(l, area))
             .fold(f64::MAX, f64::min);
+        // And before its text, where it is set at the end (a page number's column takes room from there).
+        let lead = lines
+            .iter()
+            .map(|l| {
+                if l.rtl {
+                    area.right - l.right
+                } else {
+                    l.left - area.left
+                }
+            })
+            .fold(f64::MAX, f64::min);
         let with_room = |mut blocks: Vec<Block>| {
             if least < f64::MAX {
                 for b in &mut blocks {
                     b.json.insert("room".into(), json!(round(least.max(0.0))));
+                    if b.json.get("align").is_some_and(|a| a == "end") {
+                        b.json.insert("lead".into(), json!(round(lead.max(0.0))));
+                    }
                 }
             }
             blocks
@@ -5490,6 +5516,166 @@ fn numbers(blocks: &[Json]) -> Vec<String> {
         }
     }
     out
+}
+
+/// A block without what Typst measured in it: its tables' column widths and its lines' room.
+fn measureless(block: &Json) -> Json {
+    match block {
+        Json::Object(o) => Json::Object(
+            o.iter()
+                .filter(|(k, _)| !matches!(k.as_str(), "columns" | "room" | "lead" | "fit"))
+                .map(|(k, v)| (k.clone(), measureless(v)))
+                .collect(),
+        ),
+        Json::Array(a) => Json::Array(a.iter().map(measureless).collect()),
+        v => v.clone(),
+    }
+}
+
+/// How wide the table columns holding page number fields in a block are, nested tables' included.
+fn field_width(block: &Json) -> f64 {
+    let fielded = |b: &Json| {
+        b.get("runs")
+            .and_then(|r| r.as_array())
+            .is_some_and(|runs| runs.iter().any(|r| r.get("field").is_some()))
+    };
+    let columns: Vec<f64> = block
+        .get("columns")
+        .and_then(|c| c.as_array())
+        .map(|c| c.iter().filter_map(|w| w.as_f64()).collect())
+        .unwrap_or_default();
+    let mut width = 0.0;
+    for cell in cells_of(block) {
+        let blocks = cell.get("blocks").and_then(|b| b.as_array());
+        let blocks = blocks.map(|b| b.as_slice()).unwrap_or_default();
+        if blocks.iter().any(fielded) {
+            let col = cell.get("col").and_then(|c| c.as_u64()).unwrap_or(0) as usize;
+            let span = cell.get("span").and_then(|c| c.as_u64()).unwrap_or(1) as usize;
+            width += columns.iter().skip(col).take(span).sum::<f64>();
+        }
+        width += blocks.iter().map(field_width).sum::<f64>();
+    }
+    width
+}
+
+/// Room a page number's table column gets past the widest number Typst set in it, from the column beside it: engines
+/// that round each glyph's advance (LibreOffice, to twips) set "Page 3 of 5" a hair wider and wrapped the "5".
+const FIELD_SLACK: f64 = 2.0;
+
+/// Blocks whose tables' page number columns have `FIELD_SLACK` more room, taken from the column after (before, for
+/// text set at the end) where what is left there allows and its text stays where it is (set against its far side).
+fn with_field_slack(blocks: &[Json]) -> Vec<Json> {
+    let mut blocks = blocks.to_vec();
+    for b in &mut blocks {
+        field_slack(b);
+    }
+    blocks
+}
+
+fn field_slack(block: &mut Json) {
+    let paragraphs = |cell: &Json| -> Vec<Json> {
+        cell.get("blocks")
+            .and_then(|b| b.as_array())
+            .map(|b| b.iter().filter(|b| b["type"] == "p").cloned().collect())
+            .unwrap_or_default()
+    };
+    let has_field = |p: &Json| {
+        p.get("runs")
+            .and_then(|r| r.as_array())
+            .is_some_and(|runs| runs.iter().any(|r| r.get("field").is_some()))
+    };
+    let Some(Json::Array(rows)) = block.get_mut("rows") else {
+        return;
+    };
+    for row in rows.iter_mut() {
+        if let Some(Json::Array(cells)) = row.get_mut("cells") {
+            for cell in cells {
+                if let Some(Json::Array(blocks)) = cell.get_mut("blocks") {
+                    blocks.iter_mut().for_each(field_slack);
+                }
+            }
+        }
+    }
+    let cells: Vec<Json> = cells_of(block).cloned().collect();
+    let column = |k: usize| {
+        cells
+            .iter()
+            .filter(move |c| c["col"].as_u64() == Some(k as u64) && c.get("span").is_none())
+    };
+    let mut moves = Vec::new();
+    for cell in &cells {
+        let ps = paragraphs(cell);
+        if cell.get("span").is_some() || !ps.iter().any(has_field) {
+            continue;
+        }
+        let j = cell["col"].as_u64().unwrap_or(0) as usize;
+        // Its text set at the end: the room goes before it.
+        let end = ps.iter().all(|p| p["align"] == "end");
+        let Some(k) = (if end { j.checked_sub(1) } else { Some(j + 1) }) else {
+            continue;
+        };
+        let theirs: Vec<Json> = column(k).flat_map(paragraphs).collect();
+        // The room on their near side: after text set at the start, before text set at the end.
+        let (far, near) = if end {
+            ("start", "room")
+        } else {
+            ("end", "lead")
+        };
+        let room = theirs.iter().map(|p| p[near].as_f64());
+        let room = room.fold(Some(f64::MAX), |a, r| Some(a?.min(r?)));
+        if theirs.is_empty() || !theirs.iter().all(|p| p["align"] == far) {
+            continue;
+        }
+        let delta = FIELD_SLACK.min(room.unwrap_or(0.0) - 0.5);
+        if delta > 0.05 && !moves.iter().any(|&(a, _, _)| a == j) {
+            moves.push((j, k, delta));
+        }
+    }
+    if let Some(Json::Array(columns)) = block.get_mut("columns") {
+        for &(j, k, delta) in &moves {
+            if let (Some(a), Some(b)) =
+                (columns[j].as_f64(), columns.get(k).and_then(|c| c.as_f64()))
+            {
+                columns[j] = json!(round(a + delta));
+                columns[k] = json!(round(b - delta));
+            }
+        }
+    }
+    // The cells' paragraphs' room follows (the writer reads it).
+    if let Some(Json::Array(rows)) = block.get_mut("rows") {
+        for cell in rows
+            .iter_mut()
+            .filter_map(|r| r.get_mut("cells"))
+            .filter_map(|c| c.as_array_mut())
+            .flatten()
+        {
+            let col = cell["col"].as_u64().unwrap_or(0) as usize;
+            let change: f64 = moves
+                .iter()
+                .map(|&(j, k, d)| {
+                    if col == j {
+                        d
+                    } else if col == k {
+                        -d
+                    } else {
+                        0.0
+                    }
+                })
+                .sum();
+            if change == 0.0 || cell.get("span").is_some() {
+                continue;
+            }
+            if let Some(Json::Array(blocks)) = cell.get_mut("blocks") {
+                for p in blocks.iter_mut().filter(|p| p["type"] == "p") {
+                    // Text set at the end gains or gives room before it, other text after it.
+                    let key = if p["align"] == "end" { "lead" } else { "room" };
+                    if let Some(r) = p.get(key).and_then(|r| r.as_f64()) {
+                        p[key] = json!(round(r + change));
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// A table block's cells, row by row (none for other blocks).
