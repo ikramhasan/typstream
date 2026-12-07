@@ -370,6 +370,24 @@ describe("compile_docx_model", () => {
         "after it.",
       ]);
     });
+
+    it("anchors a picture a heading's show rule places, out of the heading's lines, as Typst leaves it", () => {
+      // A logo beside a title: `place` in a heading's show rule takes no room in Typst. As a picture in the heading's
+      // first line, the line grew to the logo's height and pushed the page down.
+      const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="#29408f"/></svg>`;
+      const out = blocks(
+        `#show heading.where(level: 1): it => {\n  place(top + right, image(bytes("${logo.replaceAll('"', '\\"')}"), width: 22mm))\n  block(inset: (right: 30mm), text(size: 8pt)[KICKER] + linebreak() + it.body)\n}\n= A title\n\nThe text.\n`,
+      );
+      const placed = out.filter((b) => (b as Block & { placed?: boolean }).placed);
+      expect(placed).toHaveLength(1);
+      expect(placed[0]).toMatchObject({ type: "drawing", width: 62.36 });
+      for (const b of out) expect(b.runs?.some((r) => r.picture) ?? false).toBe(false);
+      expect(out.filter((b) => b.type === "p").map((b) => b.runs?.map(show).join(""))).toEqual([
+        "KICKER",
+        "A title",
+        "The text.",
+      ]);
+    });
   });
 
   it("makes a picture of a drawing, SVG and PNG, with a stroke outside its view box for LibreOffice", () => {
