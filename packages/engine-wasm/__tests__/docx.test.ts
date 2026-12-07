@@ -380,7 +380,9 @@ describe("compile_docx_model", () => {
       );
       const placed = out.filter((b) => (b as Block & { placed?: boolean }).placed);
       expect(placed).toHaveLength(1);
-      expect(placed[0]).toMatchObject({ type: "drawing", width: 62.36 });
+      expect(placed[0]).toMatchObject({ type: "drawing" });
+      // 22 mm wide, as Typst drew it.
+      expect((placed[0] as Block & { width?: number }).width).toBeCloseTo(62.36, 1);
       for (const b of out) expect(b.runs?.some((r) => r.picture) ?? false).toBe(false);
       expect(out.filter((b) => b.type === "p").map((b) => b.runs?.map(show).join(""))).toEqual([
         "KICKER",

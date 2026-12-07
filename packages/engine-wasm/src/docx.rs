@@ -1505,25 +1505,9 @@ impl Builder {
                     self.flush(&mut pending, &mut out, area, heading);
                 }
                 Kind::Start(elem, at) => {
-                    // Text placed out of the flow (`place`, not floating): a frame at Typst's position on the page,
-                    // which takes no room. Placed drawings stay drawings; in a cell, a frame would leave the table.
-                    if body
-                        && elem
-                            .to_packed::<PlaceElem>()
-                            .is_some_and(|p| !p.float.get(StyleChain::default()))
-                    {
-                        let end = self.end_of(ids, i, elem);
-                        if let Some(frames) = self.placed(&ids[i + 1..end], area) {
-                            out.extend(frames);
-                            i = end + 1;
-                            continue;
-                        }
-                        // Anything else placed is a picture anchored where Typst put it, and takes no room either.
-                        if let Some(b) = self.placed_picture(&ids[i + 1..end]) {
-                            out.push(b);
-                            i = end + 1;
-                            continue;
-                        }
+                    if let Some(end) = self.take_placed(ids, i, area, body, &mut out) {
+                        i = end + 1;
+                        continue;
                     }
                     let node = classify(elem, *at, items[id].page);
                     match node {
@@ -1537,8 +1521,18 @@ impl Builder {
                             self.flush(&mut pending, &mut out, area, heading);
                             heading = Some(level);
                             let end = self.end_of(ids, i, elem);
-                            let inner: Vec<usize> = ids[i + 1..end].to_vec();
-                            pending.extend(inner);
+                            // Its lines, but not what its show rule placed (a logo beside a title): that takes no room
+                            // in Typst, and as a picture in a line it would make the line as tall as itself.
+                            let mut j = i + 1;
+                            while j < end {
+                                match self.take_placed(&ids[..end], j, area, body, &mut out) {
+                                    Some(e) => j = e + 1,
+                                    None => {
+                                        pending.push(ids[j]);
+                                        j += 1;
+                                    }
+                                }
+                            }
                             self.flush(&mut pending, &mut out, area, heading);
                             heading = None;
                             i = end + 1;
@@ -2203,6 +2197,38 @@ impl Builder {
     }
 
     /// Index (into `ids`) of the end tag of the element started at `ids[i]`, or the last item.
+    /// What a `place` (not floating) starting at `ids[i]` draws, out of the flow, into `out`: placed text as frames at
+    /// Typst's position on the page, anything else as a picture anchored there, neither taking room. The index of its
+    /// end, or `None` when `ids[i]` isn't such a `place` or isn't in the body (in a cell, a frame would leave the table;
+    /// placed drawings stay drawings).
+    fn take_placed(
+        &mut self,
+        ids: &[usize],
+        i: usize,
+        area: Area,
+        body: bool,
+        out: &mut Vec<Block>,
+    ) -> Option<usize> {
+        let Kind::Start(elem, _) = &self.items[ids[i]].kind else {
+            return None;
+        };
+        if !body
+            || !elem
+                .to_packed::<PlaceElem>()
+                .is_some_and(|p| !p.float.get(StyleChain::default()))
+        {
+            return None;
+        }
+        let elem = elem.clone();
+        let end = self.end_of(ids, i, &elem);
+        if let Some(frames) = self.placed(&ids[i + 1..end], area) {
+            out.extend(frames);
+        } else {
+            out.push(self.placed_picture(&ids[i + 1..end])?);
+        }
+        Some(end)
+    }
+
     fn end_of(&self, ids: &[usize], i: usize, elem: &Content) -> usize {
         let Some(loc) = elem.location() else { return i };
         for (j, &id) in ids.iter().enumerate().skip(i + 1) {
