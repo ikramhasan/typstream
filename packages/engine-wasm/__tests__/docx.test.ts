@@ -702,6 +702,8 @@ describe("compile_docx_model", () => {
       ).toEqual(["PAGE", "NUMPAGES"]);
       expect(section.footerFirst).toEqual([]);
       expect(section.blocks.filter((b: Json) => b.placed)).toHaveLength(0);
+      // On the page's edge, as a band every page draws: the cover's empty background had left no distance.
+      expect(section.footerDistance).toBe(0);
     });
 
     it("draws a background every page draws alike from the header, on pages text runs onto", () => {
@@ -718,6 +720,28 @@ describe("compile_docx_model", () => {
         expect(strip, text).toHaveLength(1);
         expect(strip[0]).toMatchObject({ behind: true, width: 30, height: 200 });
         expect(section.headerFirst).toBeUndefined();
+      }
+    });
+
+    it("draws any background every page draws alike as one picture behind the text, placed or not", () => {
+      // Not in a `place`, it flowed in the header as blocks as tall as the page; in bold, its tags' locations made
+      // the pages differ, and it stayed in the text.
+      for (const background of [
+        `rect(width: 100%, height: 100%, fill: rgb("#fff8e7"))`,
+        `text(40pt, fill: luma(220))[DRAFT]`,
+        `rotate(24deg, text(18pt, fill: rgb("FFCBC4"))[*CONFIDENTIAL*])`,
+        `place(center + horizon, rotate(-30deg, text(40pt, fill: luma(220))[*DRAFT* _copy_]))`,
+      ]) {
+        const section = model(
+          `#set page(width: 300pt, height: 200pt, margin: 30pt, background: ${background})\n#lorem(260)\n\nAfter.\n`,
+        ).sections[0];
+        expect(
+          section.blocks.filter((b: Json) => b.placed),
+          background,
+        ).toHaveLength(0);
+        expect(section.header, background).toHaveLength(1);
+        expect(section.header[0], background).toMatchObject({ type: "drawing", placed: true, behind: true });
+        expect(section.headerFirst, background).toBeUndefined();
       }
     });
 

@@ -192,6 +192,17 @@ After the stack.
 `,
     },
     {
+      // Typst's docs' watermark, in bold: its tags differed by page, so it stayed in the text, out of the header. (The
+      // text keeps off it: words over a picture can't match its pixels. The side strip's text runs over pages.)
+      name: "pages: a watermark on every page",
+      source: `#set page(background: rotate(24deg, text(36pt, fill: rgb("FFCBC4"))[*CONFIDENTIAL*]))
+= A brief
+#lorem(60)
+#pagebreak()
+#lorem(60)
+`,
+    },
+    {
       name: "figures, an outline and references",
       source: `#set heading(numbering: "1.")
 #outline()
