@@ -3,7 +3,7 @@ title: Node.js (server)
 description: Validate, render and repair LLM-written Typst on the server with @typstream/node, including a fix loop that sends Typst's errors back to the model.
 ---
 
-`@typstream/node` is for the server side of an app that saves LLM-written documents. It checks a finished document before you save it, renders it to PDF, HTML or SVG, and turns Typst's errors into a repair prompt for the model. It runs the same Typst build as the browser (Typst 0.15.1 compiled to WebAssembly) on worker threads, so a document that validates here renders the same in the preview.
+`@typstream/node` is for the server side of an app that saves LLM-written documents. It checks a finished document before you save it, renders it to PDF, HTML, SVG or DOCX (beta), and turns Typst's errors into a repair prompt for the model. It runs the same Typst build as the browser (Typst 0.15.1 compiled to WebAssembly) on worker threads, so a document that validates here renders the same in the preview.
 
 ```npm
 npm install @typstream/node
@@ -41,12 +41,14 @@ import { render } from "@typstream/node";
 const pdf = await render(source, "pdf"); // data: Uint8Array
 const html = await render(source, "html"); // data: string, an HTML document
 const svg = await render(source, "svg"); // data: string[], one SVG per page
+const docx = await render(source, "docx"); // data: Uint8Array, a Word document (beta)
 
 if (pdf.ok) await writeFile("worksheet.pdf", pdf.data);
 else console.error(pdf.diagnostics);
+if (docx.ok) await writeFile("worksheet.docx", docx.data);
 ```
 
-`render` takes the same options as `validate` except `target` and `lint`. It reports Typst's diagnostics only. `ok: false` means the document didn't compile and there is no `data`.
+`render` takes the same options as `validate` except `target` and `lint`. It reports Typst's diagnostics only, and for DOCX a `docx/fallback` warning where free-form drawing (a box with rounded corners) becomes a picture. `ok: false` means the document didn't compile and there is no `data`. DOCX is in beta; [Exports](/docs/guides/exports#docx) says what Word keeps editable and what it can't reproduce.
 
 ## Turn errors into a repair prompt
 

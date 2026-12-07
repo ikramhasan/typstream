@@ -3,7 +3,7 @@
 Typst on the server, for apps that save LLM-written documents:
 
 - **validate** a document before saving it;
-- **render** it to PDF, HTML or SVG;
+- **render** it to PDF, HTML, SVG or DOCX (beta);
 - turn its diagnostics into a **repair prompt** and run the **fix loop** with your model;
 - **serve the engine protocol** over WebSocket to browsers that shouldn't download the 6 MB engine.
 
@@ -27,12 +27,19 @@ if (result.ok) {
 
 `examples/node-validate` runs this end to end.
 
+A DOCX (beta) is the same call, an editable Word document laid out as the PDF is:
+
+```ts
+const docx = await render(source, "docx");
+if (docx.ok) await writeFile("worksheet.docx", docx.data);
+```
+
 ## API
 
 | | |
 |---|---|
 | `validate(source, options?)` | `{ ok, diagnostics, pageCount?, ms }`. Compiles without exporting (`target: "paged"` by default, or `"html"`) and adds `@typstream/heal`'s lint findings as warnings (`lint: false` to skip, or per-rule settings). |
-| `render(source, format, options?)` | `format` is `"pdf"` (bytes), `"html"` (a string) or `"svg"` (one string per page). `{ ok: true, data, diagnostics, pageCount? }` or `{ ok: false, diagnostics }`. |
+| `render(source, format, options?)` | `format` is `"pdf"` (bytes), `"html"` (a string), `"svg"` (one string per page) or `"docx"` (bytes, beta: an editable Word document laid out as the PDF is). `{ ok: true, data, diagnostics, pageCount?, ms }` or `{ ok: false, diagnostics, ms }`. |
 | `formatDiagnosticsForLLM(source, diagnostics, options?)` | A compact repair prompt in the Typst CLI's layout: message, `--> line, column`, the line with `^^^` under the problem, notes and hints. Errors first, at most `maxDiagnostics` (10). |
 | `fixLoop({ source, generate, maxRounds?, strict?, ... })` | Validate → `generate({ source, diagnostics, prompt, round })` → validate, until clean or `maxRounds` (3). Returns the best attempt and all attempts. `strict` also repairs lint warnings. |
 | `createEngine(options?)` | Workers, fonts and budgets; pass it as `engine` to the calls above. Otherwise a default engine is created on first use. |

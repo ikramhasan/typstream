@@ -107,7 +107,7 @@ export const validate = async (source: string, options: ValidateOptions = {}): P
 /** What {@link render} exports: a PDF, an HTML document, SVG pages, or a DOCX file (`docx` is in beta). @public */
 export type RenderFormat = "pdf" | "html" | "svg" | "docx";
 
-/** What {@link render} produces per format: PDF bytes, an HTML document, one SVG per page. @public */
+/** What {@link render} produces per format: PDF bytes, an HTML document, one SVG per page, DOCX bytes. @public */
 export interface RenderData {
   /** The PDF file's bytes. */
   pdf: Uint8Array;
@@ -115,13 +115,13 @@ export interface RenderData {
   html: string;
   /** One SVG string per page, in page order. */
   svg: string[];
-  /** The DOCX file's bytes: editable, laid out by Word as the PDF is (#131). @beta */
+  /** The DOCX file's bytes: an editable Word document, laid out as the PDF is. @beta */
   docx: Uint8Array;
 }
 
 /**
  * What {@link render} returns: with `ok`, the exported `data`, its warnings
- * and, for PDF and SVG, the page count; otherwise the errors that stopped the
+ * and, except for HTML, the page count; otherwise the errors that stopped the
  * compile. `ms` is wall-clock milliseconds either way.
  * @public
  */

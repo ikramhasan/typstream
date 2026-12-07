@@ -88,7 +88,8 @@ Free-form drawing that Word could keep editable if it were drawn otherwise, a bo
 gradient or rotated text, becomes a picture too, its text with it, and the export warns about it: a diagnostic with
 `code: "docx/fallback"` at the box. edu's `callout` draws a box Word keeps editable, and heal's
 [`layout-profile`](/docs/concepts/healing#lint-rules) lint rule squares the corners of the boxes a model draws around
-text, on the page too, so they come out as table cells Word can edit. Highlights and filled boxes around words are
+text, on the page too, so they come out as table cells Word can edit (in the browser; `@typstream/node`'s `render`
+doesn't heal, and its `validate` reports those boxes instead). Highlights and filled boxes around words are
 Word's shading, dashed and dotted frames Word's dashed and dotted borders, and a dashed line a picture. The file is checked against the PDF with
 LibreOffice, ONLYOFFICE and Microsoft's Open XML validator, pictures pixel by pixel; edits made in Word don't come back
 to the document. What Word can't reproduce exactly:
@@ -312,10 +313,14 @@ import { render } from "@typstream/node";
 const result = await render(source, "pdf");
 if (result.ok) await writeFile("document.pdf", result.data);
 else console.error(result.diagnostics);
+
+const docx = await render(source, "docx"); // beta
+if (docx.ok) await writeFile("document.docx", docx.data);
 ```
 
-`render(source, format, options?)` takes `"pdf"` (bytes), `"docx"` (bytes), `"html"` (Typst's HTML as a string) or
-`"svg"` (one string per page), and the options every compile takes: `preamble`, `files`, `inputs`, `timeoutMs` and `engine`. A result is
+`render(source, format, options?)` takes `"pdf"` (bytes), `"docx"` (bytes, beta: the [DOCX](#docx) above, with its
+`docx/fallback` warnings), `"html"` (Typst's HTML as a string) or `"svg"` (one string per page), and the options every
+compile takes: `preamble`, `files`, `inputs`, `timeoutMs` and `engine`. A result is
 `{ ok: true, data, diagnostics, pageCount?, ms }` or `{ ok: false, diagnostics, ms }`. `standaloneHtml` is a string
 transform, so it works on the server's HTML too. See [`@typstream/node`](/docs/reference/node) and
 [the server fix loop](/docs/guides/server-fix-loop).

@@ -40,7 +40,7 @@ serving the engine.
 | [`@typstream/syntax`](packages/syntax) | Typst's parser as wasm: the lossless syntax tree, for the editor (beta). |
 | [`@typstream/core`](packages/core) | Edits, positions, source maps, and the protocol and plugin types. |
 | [`@typstream/ai`](packages/ai) | AI SDK glue: an assistant message as a document, and streaming edits. |
-| [`@typstream/node`](packages/node) | Typst on the server: validate a document before saving it, render it to PDF, HTML or SVG. |
+| [`@typstream/node`](packages/node) | Typst on the server: validate a document before saving it, render it to PDF, HTML, SVG or DOCX (beta). |
 | [`@typstream/edu`](packages/edu) | The Typst vocabulary for teachers' documents (questions, answers and keys, rubrics, drawings), with its prompt kit. |
 | [`@typstream/html-compat`](packages/html-compat) | Keeps grids, alignment, shapes and placement in Typst's HTML export. |
 | [`@typstream/universe`](packages/universe) | The Typst Universe packages allowed by default (CeTZ, fletcher, physica, …), vendored. |
