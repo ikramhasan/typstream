@@ -321,7 +321,8 @@ export const pagedConformance = (suite: ConformanceSuite): void => {
       restore();
     });
 
-    it.for(suite.examples)("$name", { timeout: 120_000 }, async (example) => {
+    it.for(suite.examples)("$name", { timeout: 120_000 }, async (example, { skip }) => {
+      if (example.pagedGap) skip(example.pagedGap);
       const pages = await comparePaged(engine, example, suite.plugins);
       expect(pages.filter((p) => p.cluster > MAX_CLUSTER)).toEqual([]);
     });

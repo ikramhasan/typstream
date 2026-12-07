@@ -14,6 +14,8 @@ export interface ConformanceExample {
   inputs?: Record<string, string>;
   /** Why the HTML target can't show it as the pages do yet: the HTML check skips it (./html). */
   htmlGap?: string;
+  /** Why the paged view can't show it as Typst's PDF does yet: the paged check skips it (./paged). */
+  pagedGap?: string;
 }
 
 /** The plugins documents are written with, and the examples. */

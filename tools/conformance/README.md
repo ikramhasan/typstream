@@ -32,7 +32,8 @@ per set of `sys.inputs`).
   above the box's bottom) is on the same page, within 1 pt of where Typst set it, and at least half of them are found.
   Text the HTML draws as a picture (equations, drawings) isn't compared, nor a line's start when Typst's run begins
   with spaces (code's indentation). An example whose look the HTML target can't match yet names why in `htmlGap`, and
-  the check skips it.
+  the check skips it; one the paged view can't match (an SVG image's text, which the browser sets in its own fonts)
+  names why in `pagedGap`.
 - **DOCX = PDF** (`src/docx.mjs`, vitest in Node): each example healed in final mode and exported by
   `@typstream/node` to PDF and DOCX (the plugins' preambles, files and packages, as an engine mounts them), the DOCX
   laid out by LibreOffice, then (`src/compare.mjs`):

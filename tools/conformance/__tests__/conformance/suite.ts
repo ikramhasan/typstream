@@ -238,6 +238,8 @@ Cut along the dashed line:
 #figure(image("charts/c1.svg", width: 100%), caption: [People in the flood zone, by ward.])
 `,
       files: { "charts/c1.svg": CHART },
+      pagedGap:
+        "the paged view has the browser draw an SVG image, so its text is in the browser's fonts, not Typst's (the PDF's and the DOCX's)",
     },
   ],
 };
