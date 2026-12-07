@@ -692,9 +692,9 @@ describe("writeDocx", () => {
     const footer = parts(m).xml("word/footer1.xml");
     expect(footer).not.toContain("fldSimple");
     const runs = footer.match(/<w:r>.*?<\/w:r>/g) ?? [];
-    expect(runs.map((r) => /fldCharType="(\w+)"|<w:(instrText|t) [^>]*>([^<]*)/.exec(r)?.slice(1).join(""))).toEqual([
+    expect(runs.map((r) => /fldCharType="(\w+)"|<w:(instrText|t)[^>]*>([^<]*)/.exec(r)?.slice(1).join(""))).toEqual([
       "begin",
-      "instrText NUMPAGES ",
+      "instrTextNUMPAGES",
       "separate",
       "t0",
       "end",

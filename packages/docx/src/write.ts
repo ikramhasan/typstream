@@ -231,7 +231,7 @@ class Writer {
     // size and colour, whatever its run says (a white "2 of 5" on a band came out black, larger, and wrapped).
     if (r.field) {
       const char = (type: string) => `<w:r>${rPr}<w:fldChar w:fldCharType="${type}"/></w:r>`;
-      return `${char("begin")}<w:r>${rPr}<w:instrText xml:space="preserve"> ${r.field} </w:instrText></w:r>${char("separate")}${run}${char("end")}`;
+      return `${char("begin")}<w:r>${rPr}<w:instrText>${r.field}</w:instrText></w:r>${char("separate")}${run}${char("end")}`;
     }
     if (r.link) {
       const id = `rIdLink${part.rels.length + 1}`;
