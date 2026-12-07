@@ -638,20 +638,21 @@ describe("compile_docx_model", () => {
       expect(runs(section.blocks).map((r) => r.text)).toEqual(["Body one.", "Body two.", "Body three."]);
     });
 
+    const band = (pages: number, logo = "") =>
+      model(
+        `#set page(height: 200pt, margin: (bottom: 50pt), numbering: "i", footer: none, background: context place(bottom, block(width: 100%, height: 30pt, fill: navy, inset: (x: 20pt), {
+  set text(8pt, fill: white)
+  set align(left + horizon)
+  grid(columns: (1fr, auto, 1fr), [${logo}Fund], [Page #counter(page).display() of #counter(page).final().first()], align(right)[fund.org])
+})))\n${Array.from({ length: pages }, (_, i) => `Body ${i}.`).join("\n#pagebreak()\n")}\n`,
+      ).sections[0];
+    const columns = (section: { footer: Json[] }) =>
+      ((section.footer[0]?.rows as { cells: { blocks: Json[] }[] }[])[0]?.cells[0]?.blocks[0]?.columns as number[]) ??
+      [];
+
     it("sizes the numbers' column for the widest page's, and a little more", () => {
       // An `auto` column is as wide as each page's number: footers compared by their widths differed by page, and
       // every page got page 1's, where "iii" wrapped. Engines rounding glyphs' advances need a hair more.
-      const band = (pages: number) =>
-        model(
-          `#set page(height: 200pt, margin: (bottom: 50pt), numbering: "i", footer: none, background: context place(bottom, block(width: 100%, height: 30pt, fill: navy, inset: (x: 20pt), {
-  set text(8pt, fill: white)
-  set align(left + horizon)
-  grid(columns: (1fr, auto, 1fr), [Fund], [Page #counter(page).display() of #counter(page).final().first()], align(right)[fund.org])
-})))\n${Array.from({ length: pages }, (_, i) => `Body ${i}.`).join("\n#pagebreak()\n")}\n`,
-        ).sections[0];
-      const columns = (section: { footer: Json[] }) =>
-        ((section.footer[0]?.rows as { cells: { blocks: Json[] }[] }[])[0]?.cells[0]?.blocks[0]?.columns as number[]) ??
-        [];
       const one = columns(band(1));
       const three = band(3);
       expect(three.footerFirst).toBeUndefined();
@@ -661,6 +662,38 @@ describe("compile_docx_model", () => {
         one.reduce((a, b) => a + b),
         1,
       );
+    });
+
+    it("sizes the numbers' column for the widest page's with a picture in the band's grid", () => {
+      // Each page's copy of the logo is a picture of its own: the footers differed by it, and got page 1's column.
+      const logo = "#box(circle(radius: 3pt, fill: white)) ";
+      const one = columns(band(1, logo));
+      const three = band(3, logo);
+      expect(three.footerFirst).toBeUndefined();
+      expect(columns(three)[1]).toBeGreaterThan((one[1] as number) + 4);
+    });
+
+    it("draws a footer's own placed shape behind the footer's text", () => {
+      // Typst draws the footer's text over the band it places first: in front, the band covered it.
+      const section = model(
+        `#set page(height: 200pt, margin: (bottom: 50pt), footer-descent: 0pt, footer: context {
+  place(top + left, dx: -23.81pt, rect(width: 595.28pt, height: 30pt, fill: navy))
+  set text(8pt, fill: white)
+  ${numbers}
+})\n${body}`,
+      ).sections[0];
+      const band = section.footer.filter((b: Json) => b.placed);
+      expect(band).toHaveLength(1);
+      expect(band[0]).toMatchObject({ behind: true });
+    });
+
+    it("keeps a band only some pages draw in their text, where it isn't lost", () => {
+      // Page 2's footer alone would have the band, and the footer all pages get is page 1's.
+      const section = model(
+        `#set page(height: 200pt, margin: (bottom: 50pt))\nBody one.\n#page(background: place(bottom, rect(width: 100%, height: 30pt, fill: navy)))[Body two.]\nBody three.\n`,
+      ).sections[0];
+      expect(JSON.stringify(section.footer)).not.toContain('"placed"');
+      expect(section.blocks.filter((b: Json) => b.placed)).toHaveLength(1);
     });
 
     it("draws a background shape in the bottom margin behind the footer, not in the text", () => {
