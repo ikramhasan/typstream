@@ -164,6 +164,8 @@ After the stack.
       // The same band as a background shape, the numbers in a footer lowered into it: the shape was a block in the
       // text, on top of every page and moving its text down (twice the pages).
       name: "pages: a footer over a background band",
+      htmlGap:
+        "the HTML target's pages set a footer whose room a large footer-descent shortens 5.4 pt higher than Typst does, where it centres it (`align(horizon)`)",
       source: `#set page(margin: (bottom: 25mm), footer-descent: 17.5mm, footer: context {
   set text(8pt, fill: white)
   set align(horizon)
