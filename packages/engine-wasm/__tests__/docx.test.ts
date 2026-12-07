@@ -197,10 +197,20 @@ describe("compile_docx_model", () => {
   });
 
   describe("lines as Typst set them, which the line comparison alone passed", () => {
-    type Run = { text?: string; gap?: number; underline?: boolean; fill?: string; break?: boolean; strike?: boolean };
+    type Run = {
+      text?: string;
+      gap?: number;
+      underline?: boolean;
+      fill?: string;
+      break?: boolean;
+      strike?: boolean;
+      picture?: { index: number };
+    };
     type Block = {
       type: string;
       align?: string;
+      placed?: boolean;
+      width?: number;
       before?: number;
       writable?: number;
       indent?: { left: number; firstLine: number } | number;
@@ -378,11 +388,11 @@ describe("compile_docx_model", () => {
       const out = blocks(
         `#show heading.where(level: 1): it => {\n  place(top + right, image(bytes("${logo.replaceAll('"', '\\"')}"), width: 22mm))\n  block(inset: (right: 30mm), text(size: 8pt)[KICKER] + linebreak() + it.body)\n}\n= A title\n\nThe text.\n`,
       );
-      const placed = out.filter((b) => (b as Block & { placed?: boolean }).placed);
+      const placed = out.filter((b) => b.placed);
       expect(placed).toHaveLength(1);
       expect(placed[0]).toMatchObject({ type: "drawing" });
       // 22 mm wide, as Typst drew it.
-      expect((placed[0] as Block & { width?: number }).width).toBeCloseTo(62.36, 1);
+      expect(placed[0]?.width).toBeCloseTo(62.36, 1);
       for (const b of out) expect(b.runs?.some((r) => r.picture) ?? false).toBe(false);
       expect(out.filter((b) => b.type === "p").map((b) => b.runs?.map(show).join(""))).toEqual([
         "KICKER",
