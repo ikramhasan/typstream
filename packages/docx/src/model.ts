@@ -452,6 +452,8 @@ export interface DocxDrawing extends DocxBlockBase {
    */
   placed?: boolean;
   host?: "previous" | "next";
+  /** A placed drawing of the page's background (a letterhead's band): behind the text, which it doesn't cover. */
+  behind?: boolean;
   /**
    * Room Typst left at the bottom of a page in a cell, before what it moved on to the next whole: breakable, so it
    * fills that page to its bottom however the text above it came out, and what doesn't fit goes on.

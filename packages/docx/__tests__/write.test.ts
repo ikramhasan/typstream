@@ -586,6 +586,27 @@ describe("writeDocx", () => {
       expect(last).toMatch(/>Last<.*<wp:positionV relativeFrom="page"><wp:posOffset>1524000</);
     });
 
+    it("draws a background's band behind the footer's text, and writes only the media a part shows", () => {
+      // The band is a picture on each page in the model (docx-check finds each), one in the footer.
+      const band: DocxBlock = {
+        type: "drawing",
+        width: 40,
+        height: 40,
+        indent: 0,
+        placed: true,
+        behind: true,
+        picture: { index: 1, x: 0, y: 0 },
+      };
+      const m = model([p("Body")], { pictures });
+      (m.sections[0] as DocxModel["sections"][number]).footer = [band, p("Page")];
+      const { files, xml } = parts(m, [FONT], data(3));
+      expect(xml("word/footer1.xml")).toContain('behindDoc="1"');
+      expect(Object.keys(files).filter((f) => f.startsWith("word/media/"))).toEqual([
+        "word/media/picture2.png",
+        "word/media/picture2.svg",
+      ]);
+    });
+
     it("gives each part its own relationships to the pictures it shows, and numbers pictures across the document", () => {
       const m = model([{ type: "drawing", width: 100, height: 50, indent: 0, picture: { index: 0, x: 0, y: 0 } }], {
         pictures,

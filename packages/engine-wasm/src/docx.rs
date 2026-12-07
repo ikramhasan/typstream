@@ -41,7 +41,7 @@ use typst::layout::{
     Transform, VAlignment,
 };
 use typst::model::{Destination, HeadingElem, Numbering, TableCell};
-use typst::pdf::{PdfMarkerTag, PdfMarkerTagKind};
+use typst::pdf::{ArtifactElem, ArtifactKind, PdfMarkerTag, PdfMarkerTagKind};
 use typst::syntax::Span;
 use typst::text::{Font, Locale};
 use typst::visualize::{Color, CurveItem, FixedStroke, Geometry, Paint, Shape};
@@ -128,6 +128,8 @@ pub fn model(doc: &PagedDocument, subset: bool) -> Model {
         pictures: Vec::new(),
         picture_json: Vec::new(),
         fallbacks: Vec::new(),
+        background: HashSet::new(),
+        marginal: false,
     };
     let sections = builder.sections(pages);
     let mut json = json!({
@@ -1285,6 +1287,10 @@ struct Builder {
     picture_json: Vec<Json>,
     /// Free-form content a picture holds (a rounded box), for `docx/fallback` warnings: where, and what.
     fallbacks: Vec<(Span, &'static str)>,
+    /// Items a page's `background` draws: its pictures go behind the text.
+    background: HashSet<usize>,
+    /// Laying out a header or footer: a placed drawing there is anchored to the page (a band the text sits on).
+    marginal: bool,
 }
 
 /// A region blocks flow in: the page's content area, a cell, a framed block.
@@ -1343,6 +1349,17 @@ impl Builder {
                     None
                 }
             };
+            // A page's background goes whole where what it draws is: in the bottom margin (a letterhead's band, its
+            // page numbers in it), the footer's, and its pictures behind the text either way.
+            if let Some(end) = self.background_end(i) {
+                self.background.extend(i..=end);
+                if let Some(to) = self.extent(i + 1..end).and_then(|(y0, y1)| zone(y0, y1)) {
+                    let map = if to { &mut header } else { &mut footer };
+                    map.entry(item.page).or_default().extend(i..=end);
+                    i = end + 1;
+                    continue;
+                }
+            }
             let (to, end) = match &item.kind {
                 Kind::Group(r, _) => (zone(r.y, r.bottom()), group_end(&self.items, &all, i)),
                 Kind::Text(t) => (
@@ -1400,24 +1417,49 @@ impl Builder {
         let marginal = |b: &mut Builder,
                         map: &HashMap<usize, Vec<usize>>,
                         page: usize|
-         -> (Vec<Json>, String) {
+         -> (Vec<Json>, String, Option<(f64, f64)>) {
             let ids = map.get(&page).cloned().unwrap_or_default();
-            let blocks = b.flow(&ids, area(&b.geometry[page]), false);
+            b.marginal = true;
+            let mut blocks = b.flow(&ids, area(&b.geometry[page]), false);
+            b.marginal = false;
+            // A picture each page draws alike (the background's band) is the first page's, so pages compare equal.
+            for bl in &mut blocks {
+                if let Some(k) = bl.json.get("picture").and_then(|p| p["index"].as_u64()) {
+                    let k = k as usize;
+                    let same = |q: &Picture| {
+                        let p = &b.pictures[k];
+                        q.svg == p.svg && q.png == p.png && q.x == p.x && q.y == p.y
+                    };
+                    if let Some(first) = b.pictures[..k].iter().position(same) {
+                        bl.json["picture"]["index"] = json!(first);
+                    }
+                }
+            }
             let key = blocks
                 .iter()
                 .map(|bl| Json::Object(bl.json.clone()).to_string())
                 .collect::<String>();
+            // From where to where its tables reach (a filled band down to the page's edge, its text inset in it).
+            let tables = blocks
+                .iter()
+                .filter(|bl| bl.json["type"] == "table" && !out_of_flow(bl))
+                .fold(None, |r: Option<(f64, f64)>, bl| {
+                    Some(r.map_or((bl.top, bl.bottom), |(t, u)| (t.min(bl.top), u.max(bl.bottom))))
+                });
             (
                 blocks.into_iter().map(|bl| Json::Object(bl.json)).collect(),
                 key,
+                tables,
             )
         };
         // Headers and footers: the first page's, and the rest's when they are the same on every other page (page
         // numbers become fields).
         let mut marginals = Map::new();
         for (name, map) in [("header", &header), ("footer", &footer)] {
-            let pages: Vec<(Vec<Json>, String)> =
+            let laid: Vec<(Vec<Json>, String, Option<(f64, f64)>)> =
                 (0..page_count).map(|p| marginal(self, map, p)).collect();
+            let tables = laid.iter().find_map(|l| l.2);
+            let pages: Vec<(Vec<Json>, String)> = laid.into_iter().map(|(b, k, _)| (b, k)).collect();
             let labels: Vec<String> = numbering.iter().map(|n| n.2.clone()).collect();
             let roles = field_roles(
                 &pages.iter().map(|(b, _)| b.clone()).collect::<Vec<_>>(),
@@ -1447,8 +1489,8 @@ impl Builder {
             } else {
                 marginals.insert(name.into(), json!(fielded[0].0));
             }
-            // Where the marginal's text sits: the header's top, the footer's bottom.
-            let ys: Vec<f64> = map
+            // Where the marginal's text sits, or its tables reach: the header's top, the footer's bottom.
+            let mut ys: Vec<f64> = map
                 .get(&0)
                 .or_else(|| map.get(&1))
                 .map(|ids| {
@@ -1464,6 +1506,9 @@ impl Builder {
                         .collect()
                 })
                 .unwrap_or_default();
+            if let (Some((top, bottom)), false) = (tables, ys.is_empty()) {
+                ys.push(if name == "header" { top } else { bottom });
+            }
             if !ys.is_empty() {
                 let (size, _) = self.geometry[0];
                 let v = if name == "header" {
@@ -2278,6 +2323,9 @@ impl Builder {
         json.insert("height".into(), json!(round(p.h)));
         json.insert("indent".into(), json!(0.0));
         json.insert("placed".into(), json!(true));
+        if ids.iter().any(|id| self.background.contains(id)) {
+            json.insert("behind".into(), json!(true));
+        }
         json.insert("picture".into(), json!({ "index": k, "x": 0.0, "y": 0.0 }));
         Some(Block {
             page,
@@ -2322,15 +2370,27 @@ impl Builder {
         let Kind::Start(elem, _) = &self.items[ids[i]].kind else {
             return None;
         };
-        if !body
-            || !elem
-                .to_packed::<PlaceElem>()
-                .is_some_and(|p| !p.float.get(StyleChain::default()))
-        {
+        let placed = elem
+            .to_packed::<PlaceElem>()
+            .is_some_and(|p| !p.float.get(StyleChain::default()));
+        if !placed || !(body || self.marginal) {
             return None;
         }
         let elem = elem.clone();
         let end = self.end_of(ids, i, &elem);
+        // In a header or footer, a drawing alone (a band the footer's text sits on) is a picture anchored to the page,
+        // taking no room there. Placed text stays in the flow, where page numbers can be fields.
+        if !body {
+            let inner = &ids[i + 1..end];
+            if inner
+                .iter()
+                .any(|&id| matches!(self.items[id].kind, Kind::Text(_) | Kind::Math(_)))
+            {
+                return None;
+            }
+            out.push(self.placed_picture(inner)?);
+            return Some(end);
+        }
         if let Some(frames) = self.placed(&ids[i + 1..end], area) {
             out.extend(frames);
         } else {
@@ -2350,6 +2410,40 @@ impl Builder {
             }
         }
         ids.len() - 1
+    }
+
+    /// Index of the end tag of the page background (`page(background: …)`, which Typst tags as an artifact) starting
+    /// at item `i`.
+    fn background_end(&self, i: usize) -> Option<usize> {
+        let Kind::Start(elem, _) = &self.items[i].kind else {
+            return None;
+        };
+        let artifact = elem.to_packed::<ArtifactElem>()?;
+        if artifact.kind.get(StyleChain::default()) != ArtifactKind::Background {
+            return None;
+        }
+        let loc = elem.location()?;
+        let page = self.items[i].page;
+        (i + 1..self.items.len())
+            .take_while(|&j| self.items[j].page == page)
+            .find(|&j| matches!(&self.items[j].kind, Kind::End(l) if *l == loc))
+    }
+
+    /// From where to where items `range` draw on their page, top to bottom.
+    fn extent(&self, range: std::ops::Range<usize>) -> Option<(f64, f64)> {
+        let mut out: Option<(f64, f64)> = None;
+        for item in &self.items[range] {
+            let (y0, y1) = match &item.kind {
+                Kind::Text(t) => (t.y - TOP * t.size, t.y + BOTTOM * t.size),
+                Kind::Seg(s) => (s.y0.min(s.y1), s.y0.max(s.y1)),
+                Kind::Fill(r, _) | Kind::Drawing(r) | Kind::Rect(r) | Kind::Group(r, _) => {
+                    (r.y, r.bottom())
+                }
+                _ => continue,
+            };
+            out = Some(out.map_or((y0, y1), |(a, b)| (a.min(y0), b.max(y1))));
+        }
+        out
     }
 
     /// The paragraph in `pending`, if it has text.

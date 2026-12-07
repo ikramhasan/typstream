@@ -23,7 +23,7 @@ const esc = (s: string): string =>
 export type Placement =
   | { kind: "inline" }
   | { kind: "line"; x: number; y: number }
-  | { kind: "page"; x: number; y: number };
+  | { kind: "page"; x: number; y: number; behind?: boolean };
 
 /**
  * A picture's `w:drawing`: `id` numbers it in the document (`wp:docPr`), `png` and `svg` are the relationship ids of
@@ -43,12 +43,13 @@ export function drawing(p: DocxPicture, id: number, png: string, svg: string, at
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>';
   if (at.kind === "inline")
     return `<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">${extent}${doc}<wp:cNvGraphicFramePr/>${graphic}</wp:inline></w:drawing>`;
-  // Anchored: in front of the text, which flows as if it weren't there (its room is held by the paragraph). From
-  // its anchor's character and line, which are where the room starts; or from the page's corner.
+  // Anchored: in front of the text, which flows as if it weren't there (its room is held by the paragraph), or behind
+  // it (a page's background). From its anchor's character and line, which are where the room starts; or from the
+  // page's corner.
   const [h, v] = at.kind === "line" ? ["character", "line"] : ["page", "page"];
   return (
     `<w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="${id}" ` +
-    'behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>' +
+    `behindDoc="${at.kind === "page" && at.behind ? 1 : 0}" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>` +
     `<wp:positionH relativeFrom="${h}"><wp:posOffset>${emu(at.x)}</wp:posOffset></wp:positionH>` +
     `<wp:positionV relativeFrom="${v}"><wp:posOffset>${emu(at.y)}</wp:posOffset></wp:positionV>` +
     `${extent}<wp:wrapNone/>${doc}<wp:cNvGraphicFramePr/>${graphic}</wp:anchor></w:drawing>`

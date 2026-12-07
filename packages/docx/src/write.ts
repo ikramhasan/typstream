@@ -120,6 +120,8 @@ class Writer {
   mathFont?: string;
   /** Pictures written so far: they number their `wp:docPr`s. */
   drawings = 0;
+  /** The pictures some part draws, by index: their media go in the file. */
+  readonly media = new Set<number>();
   /** The margins of the cell being written that its paragraphs' indents hold (`PAGES_INSET`), in points. */
   shift = { left: 0, right: 0 };
   /** The face, size and direction of the last text written: what is typed on a line to write on takes them. */
@@ -136,6 +138,7 @@ class Writer {
     const p = this.model.pictures?.[index];
     if (!p || !this.pictureData[index]) return "";
     part.media ??= new Map();
+    this.media.add(index);
     let ids = part.media.get(index);
     if (!ids) {
       ids = [`rIdPic${index + 1}p`, `rIdPic${index + 1}s`];
@@ -473,7 +476,8 @@ class Writer {
   /** A placed drawing's picture, anchored to the page where Typst drew it: a run for a paragraph to hold. */
   placed(d: DocxDrawing, part: Part): string {
     const p = d.picture && this.model.pictures?.[d.picture.index];
-    const picture = d.picture && p && this.picture(d.picture.index, part, { kind: "page", x: p.x, y: p.y });
+    const picture =
+      d.picture && p && this.picture(d.picture.index, part, { kind: "page", x: p.x, y: p.y, behind: d.behind });
     return picture ? `<w:r>${TINY}${picture}</w:r>` : "";
   }
 
@@ -982,8 +986,10 @@ export const writeDocx = (
       `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${fontRels.join("")}</Relationships>`,
     );
 
-  // Pictures' media, which the parts' relationships name.
+  // Pictures' media, which the parts' relationships name: those they name only (a background's band is a picture
+  // on each page in the model, one in the footer).
   pictures.forEach((p, i) => {
+    if (!w.media.has(i)) return;
     files[`word/media/picture${i + 1}.png`] = p.png;
     files[`word/media/picture${i + 1}.svg`] = enc.encode(p.svg);
   });
