@@ -1505,25 +1505,9 @@ impl Builder {
                     self.flush(&mut pending, &mut out, area, heading);
                 }
                 Kind::Start(elem, at) => {
-                    // Text placed out of the flow (`place`, not floating): a frame at Typst's position on the page,
-                    // which takes no room. Placed drawings stay drawings; in a cell, a frame would leave the table.
-                    if body
-                        && elem
-                            .to_packed::<PlaceElem>()
-                            .is_some_and(|p| !p.float.get(StyleChain::default()))
-                    {
-                        let end = self.end_of(ids, i, elem);
-                        if let Some(frames) = self.placed(&ids[i + 1..end], area) {
-                            out.extend(frames);
-                            i = end + 1;
-                            continue;
-                        }
-                        // Anything else placed is a picture anchored where Typst put it, and takes no room either.
-                        if let Some(b) = self.placed_picture(&ids[i + 1..end]) {
-                            out.push(b);
-                            i = end + 1;
-                            continue;
-                        }
+                    if let Some(end) = self.take_placed(ids, i, area, body, &mut out) {
+                        i = end + 1;
+                        continue;
                     }
                     let node = classify(elem, *at, items[id].page);
                     match node {
@@ -1537,9 +1521,44 @@ impl Builder {
                             self.flush(&mut pending, &mut out, area, heading);
                             heading = Some(level);
                             let end = self.end_of(ids, i, elem);
-                            let inner: Vec<usize> = ids[i + 1..end].to_vec();
-                            pending.extend(inner);
-                            self.flush(&mut pending, &mut out, area, heading);
+                            // Its lines, but not what its show rule placed (a logo beside a title): that takes no room
+                            // in Typst, and as a picture in a line it would make the line as tall as itself. Nor a grid
+                            // holding a picture (the logo in a column beside the title): its cells' lines would be the
+                            // heading's, one after another, the logo in one of them. That grid is a table, its
+                            // paragraphs the heading's level. A grid of text only (a hanging number) stays the
+                            // heading's lines, where a box around it draws its fill and strokes.
+                            let mut j = i + 1;
+                            let mut tabled = false;
+                            while j < end {
+                                if let Some(e) = self.take_placed(&ids[..end], j, area, body, &mut out) {
+                                    j = e + 1;
+                                    continue;
+                                }
+                                if let Kind::Start(inner, at) = &items[ids[j]].kind {
+                                    let node = classify(inner, *at, items[ids[j]].page);
+                                    let e = self.end_of(&ids[..end], j, inner);
+                                    let drawn = ids[j..e]
+                                        .iter()
+                                        .any(|&p| matches!(items[p].kind, Kind::Drawing(_)));
+                                    if matches!(node, Node::Table { .. }) && drawn {
+                                        let level = heading.filter(|_| has_text(&items, &pending));
+                                        self.flush(&mut pending, &mut out, area, level);
+                                        if let Some(mut t) = self.table(&ids[j..e], area, node) {
+                                            mark_heading(&mut t.json, heading);
+                                            out.push(t);
+                                        }
+                                        tabled = true;
+                                        j = e + 1;
+                                        continue;
+                                    }
+                                }
+                                pending.push(ids[j]);
+                                j += 1;
+                            }
+                            // What is left after such a table without text (a rule under it) isn't a heading. A
+                            // heading drawn whole as a picture (a rounded box, rotated) still is.
+                            let level = heading.filter(|_| !tabled || has_text(&items, &pending));
+                            self.flush(&mut pending, &mut out, area, level);
                             heading = None;
                             i = end + 1;
                             continue;
@@ -2200,6 +2219,38 @@ impl Builder {
             }
             _ => false,
         })
+    }
+
+    /// What a `place` (not floating) starting at `ids[i]` draws, out of the flow, into `out`: placed text as frames at
+    /// Typst's position on the page, anything else as a picture anchored there, neither taking room. The index of its
+    /// end, or `None` when `ids[i]` isn't such a `place` or isn't in the body (in a cell, a frame would leave the table;
+    /// placed drawings stay drawings).
+    fn take_placed(
+        &mut self,
+        ids: &[usize],
+        i: usize,
+        area: Area,
+        body: bool,
+        out: &mut Vec<Block>,
+    ) -> Option<usize> {
+        let Kind::Start(elem, _) = &self.items[ids[i]].kind else {
+            return None;
+        };
+        if !body
+            || !elem
+                .to_packed::<PlaceElem>()
+                .is_some_and(|p| !p.float.get(StyleChain::default()))
+        {
+            return None;
+        }
+        let elem = elem.clone();
+        let end = self.end_of(ids, i, &elem);
+        if let Some(frames) = self.placed(&ids[i + 1..end], area) {
+            out.extend(frames);
+        } else {
+            out.push(self.placed_picture(&ids[i + 1..end])?);
+        }
+        Some(end)
     }
 
     /// Index (into `ids`) of the end tag of the element started at `ids[i]`, or the last item.
@@ -5523,6 +5574,40 @@ fn shift(json: &mut Map<String, Json>, dx: f64) {
         for tab in tabs {
             if let Some(pos) = tab.get("pos").and_then(|p| p.as_f64()) {
                 tab["pos"] = json!(round(pos + dx));
+            }
+        }
+    }
+}
+
+/// Whether items gathered for a paragraph have text: a paragraph of a rule's gap alone isn't a heading.
+fn has_text(items: &[Item], ids: &[usize]) -> bool {
+    ids.iter().any(|&p| matches!(items[p].kind, Kind::Text(_)))
+}
+
+/// Marks a table's paragraphs, in its cells and the tables in them, as a heading's of `level`.
+fn mark_heading(json: &mut Map<String, Json>, level: Option<usize>) {
+    let Some(level) = level else { return };
+    let Some(rows) = json.get_mut("rows").and_then(Json::as_array_mut) else {
+        return;
+    };
+    for cell in rows
+        .iter_mut()
+        .filter_map(|r| r.get_mut("cells").and_then(Json::as_array_mut))
+        .flatten()
+    {
+        for b in cell
+            .get_mut("blocks")
+            .and_then(Json::as_array_mut)
+            .into_iter()
+            .flatten()
+            .filter_map(Json::as_object_mut)
+        {
+            match b.get("type").and_then(Json::as_str) {
+                Some("p") => {
+                    b.insert("heading".into(), json!(level));
+                }
+                Some("table") => mark_heading(b, Some(level)),
+                _ => {}
             }
         }
     }

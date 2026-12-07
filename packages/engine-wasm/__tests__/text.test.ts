@@ -296,8 +296,10 @@ describe("structure", () => {
       const headings = [...html.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/g)].map(
         (m) => `${m[1]} ${letters((m[2] as string).replace(/<[^>]+>/g, ""))}`,
       );
-      // A show rule that replaces the heading leaves typst-html without its <h2>; its tag still marks it.
+      // A show rule that replaces the heading leaves typst-html without its <h2>; its tag still marks it. The term
+      // reports' title (beside a crest: placed, or in a grid) is the only one replaced.
       if (name === "exam-algebra-final") expect(headings).toEqual([]);
+      else if (name.startsWith("report-term-science-crest")) expect(paged.slice(1), name).toEqual(headings);
       else expect(paged, name).toEqual(headings);
     }
   });

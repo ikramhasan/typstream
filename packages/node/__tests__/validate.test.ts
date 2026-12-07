@@ -11,6 +11,7 @@ afterAll(() => engine.close());
 /** Files corpus documents read, by the path they use. */
 const corpusFiles = {
   "assets/climate-refs.yml": readFileSync(join(CORPUS_ROOT, "edu/assets/climate-refs.yml")),
+  "assets/school-crest.svg": readFileSync(join(CORPUS_ROOT, "edu/assets/school-crest.svg")),
 };
 
 const pdfPages = (pdf: Uint8Array): number =>

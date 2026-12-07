@@ -197,10 +197,21 @@ describe("compile_docx_model", () => {
   });
 
   describe("lines as Typst set them, which the line comparison alone passed", () => {
-    type Run = { text?: string; gap?: number; underline?: boolean; fill?: string; break?: boolean; strike?: boolean };
+    type Run = {
+      text?: string;
+      gap?: number;
+      underline?: boolean;
+      fill?: string;
+      break?: boolean;
+      strike?: boolean;
+      picture?: { index: number };
+    };
     type Block = {
       type: string;
       align?: string;
+      placed?: boolean;
+      width?: number;
+      heading?: number;
       before?: number;
       writable?: number;
       indent?: { left: number; firstLine: number } | number;
@@ -369,6 +380,82 @@ describe("compile_docx_model", () => {
         " ",
         "after it.",
       ]);
+    });
+
+    it("anchors a picture a heading's show rule places, out of the heading's lines, as Typst leaves it", () => {
+      // A logo beside a title: `place` in a heading's show rule takes no room in Typst. As a picture in the heading's
+      // first line, the line grew to the logo's height and pushed the page down.
+      const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="#29408f"/></svg>`;
+      const out = blocks(
+        `#show heading.where(level: 1): it => {\n  place(top + right, image(bytes("${logo.replaceAll('"', '\\"')}"), width: 22mm))\n  block(inset: (right: 30mm), text(size: 8pt)[KICKER] + linebreak() + it.body)\n}\n= A title\n\nThe text.\n`,
+      );
+      const placed = out.filter((b) => b.placed);
+      expect(placed).toHaveLength(1);
+      expect(placed[0]).toMatchObject({ type: "drawing" });
+      // 22 mm wide, as Typst drew it.
+      expect(placed[0]?.width).toBeCloseTo(62.36, 1);
+      for (const b of out) expect(b.runs?.some((r) => r.picture) ?? false).toBe(false);
+      expect(out.filter((b) => b.type === "p").map((b) => b.runs?.map(show).join(""))).toEqual([
+        "KICKER",
+        "A title",
+        "The text.",
+      ]);
+    });
+
+    it("lays out a grid a heading's show rule makes as a table, the logo in its column, not in the heading's lines", () => {
+      const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="#29408f"/></svg>`;
+      const out = blocks(
+        `#show heading.where(level: 1): it => grid(columns: (1fr, 24mm), text(size: 8pt)[KICKER] + linebreak() + it.body, image(bytes("${logo.replaceAll('"', '\\"')}"), width: 22mm))\n= A title\n\nThe text.\n`,
+      );
+      expect(out.map((b) => b.type)).toEqual(["table", "p"]);
+      const [title, picture] = out[0]?.rows?.[0]?.cells ?? [];
+      expect(title?.blocks.map((b) => b.runs?.map(show).join(""))).toEqual(["KICKER", "A title"]);
+      // Still the heading's lines: its style, outline level and keep-with-next.
+      expect(title?.blocks.map((b) => b.heading)).toEqual([1, 1]);
+      expect(title?.blocks.some((b) => b.runs?.some((r) => r.picture))).toBe(false);
+      expect(picture?.blocks.map((b) => b.type)).toEqual(["drawing"]);
+    });
+
+    it("keeps a heading's grid of text only (a hanging number) the heading's line, a box's fill around it", () => {
+      const hanging = blocks(
+        '#set heading(numbering: "1.")\n#show heading: it => grid(columns: (2em, 1fr), counter(heading).display(), it.body)\n= First title\n\nThe text.\n',
+      );
+      expect(hanging.map((b) => [b.type, b.heading])).toEqual([
+        ["p", 1],
+        ["p", undefined],
+      ]);
+      // A box around the grid: its fill on the title's words, as at the flow's top level. (Under the layout profile
+      // the words lose it, here and on main alike: the source's own, without the profile, has it.)
+      const source =
+        '#show heading.where(level: 1): it => block(fill: rgb("#1f3a7a"), inset: 10pt, width: 100%, grid(columns: (1fr, auto), text(fill: white, it.body), text(fill: white, size: 9pt)[Spring term]))\n= A title\n\nThe text.\n';
+      expect(blocks(source).map((b) => [b.type, b.heading])).toEqual([
+        ["p", 1],
+        ["p", 1],
+        ["p", undefined],
+      ]);
+      const banner: Block[] = model(source).sections[0].blocks;
+      const words = banner.filter((b) => b.heading === 1).flatMap((b) => b.runs ?? []);
+      expect(words.filter((r) => r.text?.trim()).map((r) => [r.text, r.fill])).toEqual([
+        ["Spring term", "1F3A7A"],
+        ["A title", "1F3A7A"],
+      ]);
+    });
+
+    it("leaves no empty heading after a heading's grid with a picture, a rule under it", () => {
+      const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="#29408f"/></svg>`;
+      const out = blocks(
+        `#show heading.where(level: 1): it => { grid(columns: (1fr, 24mm), it.body, image(bytes("${logo.replaceAll('"', '\\"')}"), width: 22mm)); line(length: 100%) }\n= A title\n\nThe text.\n`,
+      );
+      for (const b of out.filter((b) => b.heading !== undefined))
+        expect(
+          b.runs?.some((r) => r.text?.trim()),
+          JSON.stringify(b),
+        ).toBe(true);
+      // A heading drawn whole as a picture (Word has no rounded box) is still a heading.
+      const rounded = blocks(
+        '#show heading: it => block(radius: 4pt, fill: rgb("#1f3a7a"), inset: 8pt, width: 100%, text(fill: white, it.body))\n= A title\n\nThe text.\n',
+      );
+      expect(rounded[0]?.heading).toBe(1);
     });
   });
 

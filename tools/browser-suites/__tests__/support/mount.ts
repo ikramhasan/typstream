@@ -83,6 +83,8 @@ export const EDU_DOCUMENTS: readonly string[] = [
   "reading-comprehension-lighthouse",
   "report-climate-change",
   "report-tables-across-pages",
+  "report-term-science-crest",
+  "report-term-science-crest-grid",
   "rubric-argumentative-essay",
   "rubric-science-fair",
   "table-gradebook",
