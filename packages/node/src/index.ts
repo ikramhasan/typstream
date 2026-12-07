@@ -30,6 +30,7 @@ export {
 export {
   type RenderData,
   type RenderFormat,
+  type RenderOptions,
   type RenderResult,
   render,
   renderDocxModel,

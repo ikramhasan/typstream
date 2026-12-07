@@ -71,6 +71,22 @@ describe("writeDocx", () => {
     expect(xml("word/fontTable.xml")).toContain('<w:font w:name="Libertinus Serif"><w:embedRegular');
   });
 
+  it("marks subset fonts as subsetted, and the file as saving subsets", () => {
+    const fonts = [
+      { name: "Libertinus Serif", bold: false, italic: false, nbsp: 0.25, subset: true },
+      { name: "Libertinus Serif", bold: true, italic: false, nbsp: 0.25 },
+    ];
+    const { xml } = parts(model([p("x")], { fonts }), [FONT, FONT]);
+    expect(xml("word/fontTable.xml")).toMatch(
+      /<w:embedRegular r:id="rIdFont1" w:fontKey="\{[0-9A-F-]+\}" w:subsetted="1"\/>/,
+    );
+    expect(xml("word/fontTable.xml")).toMatch(/<w:embedBold r:id="rIdFont2" w:fontKey="\{[0-9A-F-]+\}"\/>/);
+    // CT_Settings: embedTrueTypeFonts, then saveSubsetFonts.
+    expect(xml("word/settings.xml")).toContain("<w:embedTrueTypeFonts/><w:saveSubsetFonts/><w:defaultTabStop");
+    // Whole fonts: no subset setting.
+    expect(parts(model([p("x")])).xml("word/settings.xml")).not.toContain("saveSubsetFonts");
+  });
+
   it("writes paragraph properties in CT_PPrBase's order", () => {
     const { xml } = parts(
       model([p("Heading", { heading: 1, pageBreak: true, tabs: [{ pos: 400, align: "end" }], align: "center" })]),

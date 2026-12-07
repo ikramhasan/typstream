@@ -94,7 +94,7 @@ pnpm build        # ./build.sh: cargo release build, wasm-bindgen --target web, 
                   # (skipped when dist/ was built from the same inputs; FORCE=1 rebuilds)
 pnpm test         # vitest, against the existing dist/
 pnpm turbo run test --filter=@typstream/engine-wasm   # from the repo root: build if needed, then test
-pnpm size         # brotli-11 size of the wasm; budget 6.35 MB
+pnpm size         # brotli-11 size of the wasm; budget 6.36 MB
 ```
 
 The tests use Typst's bundled fonts from the `typst-assets` crate (found with `cargo metadata`) and compare against the native `typst` CLI 0.15.1, which must be on `PATH`. They check that HTML and every SVG page are identical to native output.

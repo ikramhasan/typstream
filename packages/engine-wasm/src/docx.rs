@@ -83,7 +83,8 @@ pub struct Model {
     pub fallbacks: Vec<(Span, &'static str)>,
 }
 
-pub fn model(doc: &PagedDocument) -> Model {
+/// The model of `doc`, its fonts whole or, with `subset`, subsets of what it uses (subset.rs).
+pub fn model(doc: &PagedDocument, subset: bool) -> Model {
     let pages = doc.pages();
     let margin_value = doc
         .introspector()
@@ -129,15 +130,22 @@ pub fn model(doc: &PagedDocument) -> Model {
         fallbacks: Vec::new(),
     };
     let sections = builder.sections(pages);
-    let json = json!({
+    let mut json = json!({
         "sections": sections,
         "fonts": builder.fonts.json(),
         "lists": builder.lists,
         "pictures": builder.picture_json,
     });
+    let mut fonts = std::mem::take(&mut builder.fonts.data);
+    if subset {
+        let subset = subset_fonts(doc, &builder.fonts.index, &builder.fonts.faces, &json, &mut fonts);
+        for i in subset {
+            json["fonts"][i]["subset"] = Json::Bool(true);
+        }
+    }
     Model {
         json: json.to_string(),
-        fonts: builder.fonts.data,
+        fonts,
         pictures: builder.pictures,
         fallbacks: builder.fallbacks,
     }
@@ -1002,6 +1010,8 @@ struct Fonts {
     /// How far below the baseline Word-like engines centre an underline, in em: the post table's position.
     underline: Vec<f64>,
     data: Vec<Vec<u8>>,
+    /// The face's index in its file (a collection's).
+    faces: Vec<u32>,
 }
 
 impl Fonts {
@@ -1035,6 +1045,7 @@ impl Fonts {
         self.meta.push((family, bold, italic, nbsp));
         self.underline.push(underline);
         self.data.push(data.to_vec());
+        self.faces.push(font.index());
         self.index.insert(key, self.data.len() - 1);
         self.data.len() - 1
     }
@@ -1045,6 +1056,81 @@ impl Fonts {
             .map(|(name, bold, italic, nbsp)| json!({ "name": name, "bold": bold, "italic": italic, "nbsp": nbsp }))
             .collect()
     }
+}
+
+/// Each font in `fonts` as a subset of the glyphs the pages draw with it and the characters the model's runs in it
+/// hold (Word shapes those again), where it can be subset: the indices of those subset.
+fn subset_fonts(
+    doc: &PagedDocument,
+    index: &HashMap<u128, usize>,
+    faces: &[u32],
+    json: &Json,
+    fonts: &mut [Vec<u8>],
+) -> Vec<usize> {
+    let mut glyphs = vec![Vec::new(); fonts.len()];
+    let mut chars = vec![std::collections::BTreeSet::new(); fonts.len()];
+    fn frames(frame: &Frame, f: &mut dyn FnMut(&typst::text::TextItem)) {
+        for (_, item) in frame.items() {
+            match item {
+                FrameItem::Group(g) => frames(&g.frame, f),
+                FrameItem::Text(t) => f(t),
+                _ => {}
+            }
+        }
+    }
+    for page in doc.pages() {
+        frames(&page.frame, &mut |t| {
+            // Keyed as `Fonts::get` keys them: by the font, not the instance (which hashes its variations too).
+            if let Some(&i) = index.get(&typst::utils::hash128(t.font.font())) {
+                glyphs[i].extend(t.glyphs.iter().map(|g| g.id));
+                chars[i].extend(t.text.chars());
+            }
+        });
+    }
+    // Strings under an object naming a font (`font`, a list's `labelFont`) are that font's text.
+    fn strings(v: &Json, font: Option<usize>, out: &mut [std::collections::BTreeSet<char>]) {
+        match v {
+            Json::String(s) => {
+                if let Some(set) = font.and_then(|f| out.get_mut(f)) {
+                    set.extend(s.chars());
+                }
+            }
+            Json::Array(a) => a.iter().for_each(|v| strings(v, font, out)),
+            Json::Object(o) => {
+                let font = ["font", "labelFont"]
+                    .iter()
+                    .find_map(|k| o.get(*k)?.as_u64())
+                    .map(|f| f as usize)
+                    .or(font);
+                o.values().for_each(|v| strings(v, font, out));
+                // A list label Word has no numbering for is text in the paragraph's first text run's face (the
+                // writer's `paragraph`), which its own object doesn't name.
+                let label = o.get("list").and_then(|l| l.get("label")).and_then(Json::as_str);
+                let runs = o.get("runs").and_then(Json::as_array);
+                if let (Some(label), Some(runs)) = (label, runs) {
+                    let first = runs
+                        .iter()
+                        .find(|r| r.get("text").is_some())
+                        .or_else(|| runs.iter().find(|r| r.get("gap").is_some()));
+                    let f = first.and_then(|r| r.get("font")?.as_u64()).unwrap_or(0) as usize;
+                    if let Some(set) = out.get_mut(f) {
+                        set.extend(label.chars());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    strings(&json["sections"], None, &mut chars);
+    strings(&json["lists"], None, &mut chars);
+    let mut subset = Vec::new();
+    for (i, data) in fonts.iter_mut().enumerate() {
+        if let Some(sub) = crate::subset::subset(data, faces[i], &chars[i], &glyphs[i]) {
+            *data = sub;
+            subset.push(i);
+        }
+    }
+    subset
 }
 
 fn legacy_names(data: &[u8], index: u32) -> Option<(String, String)> {

@@ -4,7 +4,7 @@
 // callback ref instead of reading one: `<Typstream ref={t.ref} />`.
 
 import type { Diagnostic } from "@typstream/core";
-import type { TypstreamExportOptions, TypstreamHtmlExportOptions } from "@typstream/dom";
+import type { TypstreamDocxExportOptions, TypstreamExportOptions, TypstreamHtmlExportOptions } from "@typstream/dom";
 import type { DocumentState, DocumentStatus, EngineDocument } from "@typstream/engine";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { createHandle, type TypstreamHandle } from "./Typstream";
@@ -40,7 +40,7 @@ export interface TypstreamInfo {
    */
   exportPdf(options?: TypstreamExportOptions): Promise<Uint8Array>;
   /** Exports the document as an editable DOCX file. See {@link TypstreamHandle.exportDocx}. @beta */
-  exportDocx(options?: TypstreamExportOptions): Promise<Uint8Array>;
+  exportDocx(options?: TypstreamDocxExportOptions): Promise<Uint8Array>;
   /**
    * Exports the document as an HTML file that opens on its own, with the
    * component's plugins, `stylesheets` and `theme`; `options` add to or

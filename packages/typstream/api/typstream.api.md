@@ -34,6 +34,7 @@ import { RenderedEvent } from '@typstream/react';
 import { StandaloneHtmlOptions } from '@typstream/react';
 import { TelemetryHooks } from '@typstream/react';
 import { TypstreamDefaults } from '@typstream/react';
+import { TypstreamDocxExportOptions } from '@typstream/react';
 import { TypstreamExportOptions } from '@typstream/react';
 import { TypstreamHandle } from '@typstream/react';
 import { TypstreamHtmlExportOptions } from '@typstream/react';
@@ -115,6 +116,8 @@ export { TelemetryHooks }
 export const Typstream: (input: TypstreamProps) => react.JSX.Element;
 
 export { TypstreamDefaults }
+
+export { TypstreamDocxExportOptions }
 
 export { TypstreamExportOptions }
 

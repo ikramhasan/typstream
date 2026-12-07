@@ -76,6 +76,26 @@ describe("exportDocx", () => {
     expect(files["[Content_Types].xml"]).toContain('<Default Extension="svg" ContentType="image/svg+xml"/>');
   });
 
+  it('embeds fonts whole, or as subsets of what the document uses with `fonts: "subset"`', async () => {
+    const doc = engine.open({ target: "paged", text: "Some *bold* words." });
+    doc.finish();
+    const fonts = async (options?: { fonts: "full" | "subset" }) => {
+      const files = unzipSync(await doc.exportDocx(options));
+      const settings = strFromU8(files["word/settings.xml"] as Uint8Array);
+      const sizes = Object.entries(files).flatMap(([k, v]) => (k.endsWith(".odttf") ? [v.length] : []));
+      return { sizes, subset: settings.includes("<w:saveSubsetFonts/>") };
+    };
+    const byDefault = await fonts();
+    const full = await fonts({ fonts: "full" });
+    const subset = await fonts({ fonts: "subset" });
+    doc.dispose();
+    expect(byDefault).toEqual(full);
+    expect(subset.subset).toBe(true);
+    expect(full.subset).toBe(false);
+    expect(subset.sizes).toHaveLength(2);
+    for (const [i, n] of subset.sizes.entries()) expect(n * 4).toBeLessThan(full.sizes[i] as number);
+  });
+
   it("rejects a document that doesn't compile, as the other exports do", async () => {
     const doc = engine.open({ target: "paged", text: "#nope" });
     doc.finish();

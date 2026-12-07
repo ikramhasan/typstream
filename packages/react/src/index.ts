@@ -15,6 +15,7 @@ export type {
 export type {
   StandaloneHtmlOptions,
   TypstFont,
+  TypstreamDocxExportOptions,
   TypstreamExportOptions,
   TypstreamHtmlExportOptions,
 } from "@typstream/dom";

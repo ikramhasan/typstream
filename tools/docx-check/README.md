@@ -29,7 +29,14 @@ node tools/docx-check/check.mjs --native                # engine-wasm's native e
                                                         #   cargo run --release --example docx_model (in engine-wasm)
 node tools/docx-check/check.mjs --scripts               # the documents in other scripts (#134)
 node tools/docx-check/check.mjs --native --scripts --fonts DIR chinese   # with fonts the engine doesn't ship (CJK)
+node tools/docx-check/check.mjs --subset-fonts          # fonts embedded as subsets (`fonts: "subset"`), not whole
 ```
+
+**Fonts** are embedded whole, as exports embed them by default, and the run reports what the DOCX files weigh beside
+Typst's PDFs. `--subset-fonts` embeds subsets of the glyphs each document uses (engine-wasm's `src/subset.rs`,
+`fonts: "subset"`): the same lines with either show the subsets lose nothing. LibreOffice sees the engine's fonts installed too, so for a check that
+it lays text out from the subsets alone, give it a folder without them (`--fonts`, which with `@typstream/node` only
+the layout engine reads) and documents in other faces.
 
 **Other scripts** (#134: Arabic, Bengali, Devanagari, Chinese): `--scripts` checks those documents instead. Their
 PDFs' text can't be compared as written: Typst draws a mark (an Arabic dot, an Indic vowel sign) as an item of its

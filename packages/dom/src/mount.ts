@@ -14,6 +14,7 @@ import type {
   CompileTarget,
   Diagnostic,
   DocumentEvent,
+  DocxFonts,
   FallbackEvent,
   FileDelta,
   LoadedFontFamily,
@@ -42,6 +43,19 @@ export interface TypstreamExportOptions {
    * shows the student's.
    */
   inputs?: Record<string, string>;
+}
+
+/**
+ * How {@link MountedTypstream.exportDocx} makes the file.
+ * @public
+ */
+export interface TypstreamDocxExportOptions extends TypstreamExportOptions {
+  /**
+   * Embed each font whole (`"full"`, the default), so text typed into the file later keeps its font, or as a subset of
+   * the glyphs the document uses (`"subset"`: a few kilobytes a face instead of hundreds). A character typed later that
+   * a subset lacks shows in a fallback font; Basic Latin and Latin-1 are always kept.
+   */
+  fonts?: DocxFonts;
 }
 
 /**
@@ -224,7 +238,7 @@ export interface MountedTypstream {
    * tables, Typst's fonts embedded. Equations, images and drawings hold their place as empty space for now.
    * Otherwise as {@link MountedTypstream.exportPdf}. @beta
    */
-  exportDocx(options?: TypstreamExportOptions): Promise<Uint8Array>;
+  exportDocx(options?: TypstreamDocxExportOptions): Promise<Uint8Array>;
   /** The source the exports compile (the healed input); opens the document if needed. */
   exportSource(): string;
   /** Disposes the document and removes what was rendered. The engine stays (it isn't ours). */
@@ -719,7 +733,11 @@ export const mountTypstream = (element: HTMLElement, initial: TypstreamOptions):
       if (!destroyed) apply(next);
     },
     exportPdf: async (options) => exportDoc().exportPdf({ inputs: exportInputs(options?.inputs) }),
-    exportDocx: async (options) => exportDoc().exportDocx({ inputs: exportInputs(options?.inputs) }),
+    exportDocx: async (options) =>
+      exportDoc().exportDocx({
+        inputs: exportInputs(options?.inputs),
+        ...(options?.fonts ? { fonts: options.fonts } : {}),
+      }),
     async exportHtml({ inputs, pages = true, ...options } = {}) {
       const exported = exportDoc();
       const compile = (count: number) =>

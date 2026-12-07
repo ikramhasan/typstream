@@ -25,6 +25,7 @@ import { Ref } from 'react';
 import { RenderedEvent } from '@typstream/core';
 import { StandaloneHtmlOptions } from '@typstream/dom';
 import { TypstFont } from '@typstream/dom';
+import { TypstreamDocxExportOptions } from '@typstream/dom';
 import { TypstreamExportOptions } from '@typstream/dom';
 import { TypstreamHtmlExportOptions } from '@typstream/dom';
 import { TypstreamOptions } from '@typstream/dom';
@@ -96,6 +97,8 @@ export interface TypstreamDefaults extends Pick<TypstreamOptions, "target" | "la
     mathFont?: string | URL;
 }
 
+export { TypstreamDocxExportOptions }
+
 export { TypstreamExportOptions }
 
 // @public
@@ -103,7 +106,7 @@ export interface TypstreamHandle {
     readonly document: EngineDocument | null;
     readonly element: HTMLElement | null;
     // @beta
-    exportDocx(options?: TypstreamExportOptions): Promise<Uint8Array>;
+    exportDocx(options?: TypstreamDocxExportOptions): Promise<Uint8Array>;
     exportHtml(options?: TypstreamHtmlExportOptions): Promise<string>;
     exportPdf(options?: TypstreamExportOptions): Promise<Uint8Array>;
     exportSource(): string;
@@ -118,7 +121,7 @@ export interface TypstreamInfo {
     diagnostics: readonly Diagnostic[];
     document: EngineDocument | null;
     // @beta
-    exportDocx(options?: TypstreamExportOptions): Promise<Uint8Array>;
+    exportDocx(options?: TypstreamDocxExportOptions): Promise<Uint8Array>;
     exportHtml(options?: TypstreamHtmlExportOptions): Promise<string>;
     exportPdf(options?: TypstreamExportOptions): Promise<Uint8Array>;
     exportSource(): string;

@@ -76,6 +76,8 @@ export interface DocxFont {
   italic: boolean;
   /** Advance of the no-break space, in em: exact-width gaps are made of it. */
   nbsp: number;
+  /** Its data is a subset of the glyphs the document uses (engine-wasm's subset.rs), not the whole font. */
+  subset?: boolean;
 }
 
 /** A list's numbering. @internal */

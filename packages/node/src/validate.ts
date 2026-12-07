@@ -1,6 +1,6 @@
 // validate() and render(): one-shot compiles of a finished document (PLAN §5.7).
 
-import { type CompileTarget, type Diagnostic, hasErrors, normalizeDiagnostics } from "@typstream/core";
+import { type CompileTarget, type Diagnostic, type DocxFonts, hasErrors, normalizeDiagnostics } from "@typstream/core";
 import { type DocxModel, type DocxPictureData, writeDocx } from "@typstream/docx";
 import { DOCX_MARGIN_PROBE } from "@typstream/engine/server";
 import { type HealOptions, heal, type LintFinding } from "@typstream/heal";
@@ -104,6 +104,16 @@ export const validate = async (source: string, options: ValidateOptions = {}): P
   };
 };
 
+/** Options for {@link render}: the document's, plus how a DOCX embeds its fonts. @public */
+export interface RenderOptions extends DocumentOptions {
+  /**
+   * DOCX only: embed each font whole (`"full"`, the default), so text typed into the file later keeps its font, or
+   * as a subset of the glyphs the document uses (`"subset"`: a few kilobytes a face instead of hundreds). A character
+   * typed later that a subset lacks shows in a fallback font; Basic Latin and Latin-1 are always kept.
+   */
+  fonts?: DocxFonts;
+}
+
 /** What {@link render} exports: a PDF, an HTML document, SVG pages, or a DOCX file (`docx` is in beta). @public */
 export type RenderFormat = "pdf" | "html" | "svg" | "docx";
 
@@ -137,12 +147,12 @@ export type RenderResult<F extends RenderFormat = RenderFormat> =
 export const render = async <F extends RenderFormat>(
   source: string,
   format: F,
-  options: DocumentOptions = {},
+  options: RenderOptions = {},
 ): Promise<RenderResult<F>> => {
   const t0 = performance.now();
   // A DOCX export's compile records the page margins, which laid-out pages don't keep.
   const text = format === "docx" ? source + DOCX_MARGIN_PROBE : source;
-  const compiled = await compileOnce(text, format, options);
+  const compiled = await compileOnce(text, format, options, format === "docx" && options.fonts === "subset");
   const diagnostics = normalizeDiagnostics(compiled.diagnostics);
   const r = compiled.result;
   const ms = performance.now() - t0;
@@ -166,7 +176,7 @@ export const render = async <F extends RenderFormat>(
  */
 export const renderDocxModel = async (
   source: string,
-  options: DocumentOptions = {},
+  options: RenderOptions = {},
 ): Promise<
   | {
       ok: true;
@@ -177,7 +187,7 @@ export const renderDocxModel = async (
     }
   | { ok: false; diagnostics: Diagnostic[] }
 > => {
-  const compiled = await compileOnce(source + DOCX_MARGIN_PROBE, "docx", options);
+  const compiled = await compileOnce(source + DOCX_MARGIN_PROBE, "docx", options, options.fonts === "subset");
   const diagnostics = normalizeDiagnostics(compiled.diagnostics);
   const r = compiled.result;
   if (!compiled.ok || !r?.model) return { ok: false, diagnostics };

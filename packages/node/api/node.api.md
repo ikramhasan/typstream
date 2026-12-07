@@ -6,6 +6,7 @@
 
 import { CompileTarget } from '@typstream/core';
 import { Diagnostic } from '@typstream/core';
+import { DocxFonts } from '@typstream/core';
 import { DocxModel } from '@typstream/docx';
 import { DocxPictureData } from '@typstream/docx';
 import { FileContent } from '@typstream/core';
@@ -127,7 +128,7 @@ export interface ProtocolServerOptions {
 }
 
 // @public
-export const render: <F extends RenderFormat>(source: string, format: F, options?: DocumentOptions) => Promise<RenderResult<F>>;
+export const render: <F extends RenderFormat>(source: string, format: F, options?: RenderOptions) => Promise<RenderResult<F>>;
 
 // @public
 export interface RenderData {
@@ -139,7 +140,7 @@ export interface RenderData {
 }
 
 // @internal
-export const renderDocxModel: (source: string, options?: DocumentOptions) => Promise<{
+export const renderDocxModel: (source: string, options?: RenderOptions) => Promise<{
     ok: true;
     diagnostics: Diagnostic[];
     model: DocxModel;
@@ -152,6 +153,11 @@ export const renderDocxModel: (source: string, options?: DocumentOptions) => Pro
 
 // @public
 export type RenderFormat = "pdf" | "html" | "svg" | "docx";
+
+// @public
+export interface RenderOptions extends DocumentOptions {
+    fonts?: DocxFonts;
+}
 
 // @public
 export type RenderResult<F extends RenderFormat = RenderFormat> = {
