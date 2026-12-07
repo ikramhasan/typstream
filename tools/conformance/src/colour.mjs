@@ -71,7 +71,8 @@ const colours = (img, [x0, y0, x1, y1]) => {
   // The glyphs' height: of the bands of rows with ink (a pixel a quarter of the way from the paper to the pixel
   // farthest from it, or more: light glyphs on a dark fill too; a gap of one row bridged: a thin diagonal stroke), the
   // one with the most, in the box and a quarter of its height above and below (engines' boxes cut descenders off at
-  // different depths). A rule or a dashed border, or the next line's ink past a wider gap, isn't counted.
+  // different depths). A rule or a dashed border, or the next line's ink past a wider gap, isn't counted, nor a row
+  // off the paper across the word (another paper: the white page past a highlight, a tile's edge).
   const off = ([r, g, b]) => Math.max(Math.abs(r - paper[0]), Math.abs(g - paper[1]), Math.abs(b - paper[2]));
   const quarter = Math.max(COLOUR_TOLERANCE / 2, px.reduce((m, p) => Math.max(m, off(p)), 0) / 4);
   const reach = (y1 - y0) / 4;
@@ -83,11 +84,12 @@ const colours = (img, [x0, y0, x1, y1]) => {
     y++
   ) {
     let count = 0;
-    for (let x = Math.max(0, Math.floor(x0 * SCALE)); x < Math.min(img.w, Math.ceil(x1 * SCALE)); x++) {
+    let width = 0;
+    for (let x = Math.max(0, Math.floor(x0 * SCALE)); x < Math.min(img.w, Math.ceil(x1 * SCALE)); x++, width++) {
       const i = (y * img.w + x) * 3;
       if (off([img.data[i], img.data[i + 1], img.data[i + 2]]) > quarter) count++;
     }
-    if (!count) {
+    if (!count || count > 0.9 * width) {
       gap++;
       continue;
     }

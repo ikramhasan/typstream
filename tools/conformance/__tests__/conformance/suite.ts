@@ -288,10 +288,10 @@ Cut along the dashed line:
 `,
     },
     {
-      name: "scripts: source markers in key-number tiles, after a smaller label, light on a dark tile too",
+      name: "scripts: source markers in key-number tiles, after a smaller label",
       source: `= Key numbers
 
-Six coastal wards would flood#super[1], and CO#sub[2] levels keep rising#super[2].
+Six coastal wards would flood#super[1], and CO#sub[2] levels keep rising#super[2], faster since #highlight[1994].
 
 #grid(columns: (1fr,) * 3, column-gutter: 8pt,
   block(width: 100%, fill: rgb("#dceaf5"), inset: 10pt)[
@@ -309,14 +309,21 @@ Six coastal wards would flood#super[1], and CO#sub[2] levels keep rising#super[2
     #v(0.1em)
     #text(8.5pt)[ppm of CO]#sub[2]#text(8.5pt)[, a record]
   ],
-  block(width: 100%, fill: rgb("#293e8f"), inset: 10pt)[
-    #set text(fill: white)
-    #text(20pt, weight: "black")[0.23 m]
-    #v(0.1em)
-    #text(8.5pt)[sea-level rise by 2050]#h(0.2em)#super[3]
-  ],
 )
 `,
+    },
+    {
+      name: "scripts: a source marker in white on a dark tile",
+      source: `= Sea level
+
+#block(width: 100%, fill: rgb("#293e8f"), inset: 10pt)[
+  #text(20pt, weight: "black", fill: white)[0.23 m]
+  #v(0.1em)
+  #text(8.5pt, fill: white)[projected sea-level rise by 2050]#h(0.2em)#super(text(fill: white)[3])
+]
+`,
+      htmlGap:
+        "the HTML target sets the label's line, after `v(0.1em)` under the 20 pt number, 5.1 pt higher than Typst does (not a DOCX matter: this example is the DOCX's height check on light glyphs on a dark fill)",
     },
     {
       name: "an SVG chart: text in a system font, labels with a halo, a style sheet",

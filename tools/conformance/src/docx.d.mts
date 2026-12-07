@@ -33,11 +33,21 @@ export type DocxResult =
       math?: { chars: number; same: number; missing: number };
       /** None with equations. */
       ink: { page: number; pixels: number; cluster: number; box: number[] | null } | null;
-      /** Words whose paper or ink differ from Typst's, of those found in both (colour.mjs). */
+      /**
+       * Words whose paper or ink differ from Typst's, or numbers whose glyphs are another height (a superscript drawn
+       * full size), of those found in both (colour.mjs); `differs` names what, heights in points.
+       */
       colours: {
         words: number;
         differing: number;
-        first: { page: number; text: string; paper: [string, string]; ink: [string, string] } | null;
+        first: {
+          page: number;
+          text: string;
+          differs: "paper" | "ink" | "height";
+          paper: [string, string];
+          ink: [string, string];
+          height: [number, number];
+        } | null;
       };
       /** The line farthest from where Typst set it, in points (page from 1); none with equations or in other scripts. */
       drift: { distance: number; dy: number; dx: number; page: number; text: string } | null;
