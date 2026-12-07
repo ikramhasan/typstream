@@ -687,6 +687,40 @@ describe("compile_docx_model", () => {
       expect(band[0]).toMatchObject({ behind: true });
     });
 
+    it("makes a band every page but a cover page draws the footer, the cover's empty", () => {
+      const section = model(
+        `#set page(width: 300pt, height: 200pt, margin: (bottom: 50pt, rest: 30pt), footer: none, background: context if here().page() > 1 { place(bottom, block(width: 100%, height: 30pt, fill: navy, inset: (x: 20pt), {
+  set text(8pt, fill: white)
+  set align(left + horizon)
+  ${numbers}
+})) })\nCover.\n#pagebreak()\n= Summary\n#lorem(200)\n\nAfter.\n`,
+      ).sections[0];
+      expect(
+        runs(section.footer)
+          .filter((r) => r.field)
+          .map((r) => r.field),
+      ).toEqual(["PAGE", "NUMPAGES"]);
+      expect(section.footerFirst).toEqual([]);
+      expect(section.blocks.filter((b: Json) => b.placed)).toHaveLength(0);
+    });
+
+    it("draws a background every page draws alike from the header, on pages text runs onto", () => {
+      // In the text, each page's strip went in the paragraph or list it interrupted: all on the page that starts it.
+      for (const text of ["#lorem(260)\n\nAfter.", "#for i in range(30) [- Item #i\n]"]) {
+        const section = model(
+          `#set page(width: 300pt, height: 200pt, margin: (left: 50pt, rest: 30pt), background: place(left, rect(width: 30pt, height: 100%, fill: navy)))\n${text}\n`,
+        ).sections[0];
+        expect(
+          section.blocks.filter((b: Json) => b.placed),
+          text,
+        ).toHaveLength(0);
+        const strip = section.header.filter((b: Json) => b.placed);
+        expect(strip, text).toHaveLength(1);
+        expect(strip[0]).toMatchObject({ behind: true, width: 30, height: 200 });
+        expect(section.headerFirst).toBeUndefined();
+      }
+    });
+
     it("keeps a band only some pages draw in their text, where it isn't lost", () => {
       // Page 2's footer alone would have the band, and the footer all pages get is page 1's.
       const section = model(

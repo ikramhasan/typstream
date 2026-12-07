@@ -181,6 +181,17 @@ After the stack.
 `,
     },
     {
+      // A strip down every page's side, the text running from page to page: anchored in the text, every page's strip
+      // was on the page the paragraph starts on.
+      name: "pages: a strip down the side of every page",
+      source: `#set page(margin: (left: 35mm, rest: 25mm), background: place(left, rect(width: 15mm, height: 100%, fill: rgb("#293e8f"))))
+= A brief
+#lorem(500)
+
+#for i in range(12) [- Item #i: #lorem(8)\n]
+`,
+    },
+    {
       name: "figures, an outline and references",
       source: `#set heading(numbering: "1.")
 #outline()
