@@ -120,6 +120,8 @@ class Writer {
   mathFont?: string;
   /** Pictures written so far: they number their `wp:docPr`s. */
   drawings = 0;
+  /** The pictures some part draws, by index: their media go in the file. */
+  readonly media = new Set<number>();
   /** The margins of the cell being written that its paragraphs' indents hold (`PAGES_INSET`), in points. */
   shift = { left: 0, right: 0 };
   /** The face, size and direction of the last text written: what is typed on a line to write on takes them. */
@@ -136,6 +138,7 @@ class Writer {
     const p = this.model.pictures?.[index];
     if (!p || !this.pictureData[index]) return "";
     part.media ??= new Map();
+    this.media.add(index);
     let ids = part.media.get(index);
     if (!ids) {
       ids = [`rIdPic${index + 1}p`, `rIdPic${index + 1}s`];
@@ -222,8 +225,16 @@ class Writer {
       const rest = Math.round(twips(r.gap) - count * nbsp);
       return (count > 1 ? space(count - 1, 0) : "") + space(1, rest);
     }
-    const run = `<w:r>${this.rPr(r.font, r.size, r.color, r.underline, undefined, r)}<w:t xml:space="preserve">${esc(r.text)}</w:t></w:r>`;
-    if (r.field) return `<w:fldSimple w:instr="${r.field}">${run}</w:fldSimple>`;
+    const rPr = this.rPr(r.font, r.size, r.color, r.underline, undefined, r);
+    const w = (xml: string) => `<w:r>${rPr}${xml}</w:r>`;
+    const run = w(`<w:t xml:space="preserve">${esc(r.text)}</w:t>`);
+    // A complex field, each of its runs styled: LibreOffice sets a `w:fldSimple`'s result in the paragraph's default
+    // size and colour, whatever its run says (a white "2 of 5" on a band came out black, larger, and wrapped). The
+    // page count in digits, as Typst's (NUMPAGES sorts before PAGE): LibreOffice numbers it as the section's pages.
+    if (r.field) {
+      const char = (type: string) => w(`<w:fldChar w:fldCharType="${type}"/>`);
+      return `${char("begin")}${w(`<w:instrText>${r.field}${r.field < "P" ? " \\* Arabic" : ""}</w:instrText>`)}${char("separate")}${run}${char("end")}`;
+    }
     if (r.link) {
       const id = `rIdLink${part.rels.length + 1}`;
       part.rels.push(`<Relationship Id="${id}" Type="${REL}hyperlink" Target="${esc(r.link)}" TargetMode="External"/>`);
@@ -467,7 +478,8 @@ class Writer {
   /** A placed drawing's picture, anchored to the page where Typst drew it: a run for a paragraph to hold. */
   placed(d: DocxDrawing, part: Part): string {
     const p = d.picture && this.model.pictures?.[d.picture.index];
-    const picture = d.picture && p && this.picture(d.picture.index, part, { kind: "page", x: p.x, y: p.y });
+    const picture =
+      d.picture && p && this.picture(d.picture.index, part, { kind: "page", x: p.x, y: p.y, behind: d.behind });
     return picture ? `<w:r>${TINY}${picture}</w:r>` : "";
   }
 
@@ -976,8 +988,10 @@ export const writeDocx = (
       `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${fontRels.join("")}</Relationships>`,
     );
 
-  // Pictures' media, which the parts' relationships name.
+  // Pictures' media, which the parts' relationships name: those they name only (a background's band is a picture
+  // on each page in the model, one in the footer).
   pictures.forEach((p, i) => {
+    if (!w.media.has(i)) return;
     files[`word/media/picture${i + 1}.png`] = p.png;
     files[`word/media/picture${i + 1}.svg`] = enc.encode(p.svg);
   });

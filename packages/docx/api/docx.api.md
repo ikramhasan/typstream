@@ -55,6 +55,7 @@ export interface DocxColumns extends DocxBlockBase {
 
 // @internal
 export interface DocxDrawing extends DocxBlockBase {
+    behind?: boolean;
     breakable?: boolean;
     // (undocumented)
     height: number;
@@ -317,6 +318,7 @@ export interface DocxParagraph extends DocxBlockBase {
         firstLine: number;
         right?: number;
     };
+    lead?: number;
     lines: number;
     list?: {
         id: number;

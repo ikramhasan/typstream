@@ -586,6 +586,27 @@ describe("writeDocx", () => {
       expect(last).toMatch(/>Last<.*<wp:positionV relativeFrom="page"><wp:posOffset>1524000</);
     });
 
+    it("draws a background's band behind the footer's text, and writes only the media a part shows", () => {
+      // The band is a picture on each page in the model (docx-check finds each), one in the footer.
+      const band: DocxBlock = {
+        type: "drawing",
+        width: 40,
+        height: 40,
+        indent: 0,
+        placed: true,
+        behind: true,
+        picture: { index: 1, x: 0, y: 0 },
+      };
+      const m = model([p("Body")], { pictures });
+      (m.sections[0] as DocxModel["sections"][number]).footer = [band, p("Page")];
+      const { files, xml } = parts(m, [FONT], data(3));
+      expect(xml("word/footer1.xml")).toContain('behindDoc="1"');
+      expect(Object.keys(files).filter((f) => f.startsWith("word/media/"))).toEqual([
+        "word/media/picture2.png",
+        "word/media/picture2.svg",
+      ]);
+    });
+
     it("gives each part its own relationships to the pictures it shows, and numbers pictures across the document", () => {
       const m = model([{ type: "drawing", width: 100, height: 50, indent: 0, picture: { index: 0, x: 0, y: 0 } }], {
         pictures,
@@ -660,6 +681,25 @@ describe("writeDocx", () => {
     expect(sects[1]).toContain('<w:pgNumType w:fmt="decimal" w:start="1"/>');
     // Both sections show the footer: the same reference in each.
     for (const s of sects) expect(s).toContain('<w:footerReference w:type="default"');
+  });
+
+  it("writes a page number as a complex field whose runs keep the number's colour and size", () => {
+    // LibreOffice set a `w:fldSimple`'s number in the paragraph's default colour and size.
+    const m = model([p("Body")]);
+    (m.sections[0] as DocxModel["sections"][number]).footer = [
+      p("", { runs: [{ text: "0", font: 0, size: 8, color: "FFFFFF", field: "NUMPAGES" }] }),
+    ];
+    const footer = parts(m).xml("word/footer1.xml");
+    expect(footer).not.toContain("fldSimple");
+    const runs = footer.match(/<w:r>.*?<\/w:r>/g) ?? [];
+    expect(runs.map((r) => /fldCharType="(\w+)"|<w:(instrText|t)[^>]*>([^<]*)/.exec(r)?.slice(1).join(""))).toEqual([
+      "begin",
+      "instrTextNUMPAGES \\* Arabic",
+      "separate",
+      "t0",
+      "end",
+    ]);
+    for (const r of runs) expect(r).toContain('<w:color w:val="FFFFFF"/><w:sz w:val="16"/>');
   });
 
   it("writes placed text as a frame at its page position, in the schema's order", () => {

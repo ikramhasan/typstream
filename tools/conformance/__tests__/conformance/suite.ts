@@ -147,6 +147,62 @@ After the stack.
 `,
     },
     {
+      // A letterhead's band drawn in the page's background, its page numbers in it: they were page 1's on every page.
+      // The column Typst sizes to each page's number is widest on page 3 (iii): page 1's wrapped the others'.
+      name: "pages: a band in the background with page numbers",
+      source: `#set page(margin: (bottom: 25mm), numbering: "i", footer: none, background: context place(bottom, block(width: 100%, height: 11mm, fill: rgb("#293e8f"), inset: (x: 20mm), {
+  set text(8pt, fill: white)
+  set align(left + horizon)
+  grid(columns: (1fr, auto, 1fr), [Capital Fund], [Page #counter(page).display() of #counter(page).final().first()], align(right)[fund.org])
+})))
+= A brief
+#lorem(300)
+#pagebreak()
+#lorem(100)
+#pagebreak()
+#lorem(100)
+`,
+    },
+    {
+      // The same band as a background shape, the numbers in a footer lowered into it: the shape was a block in the
+      // text, on top of every page and moving its text down (twice the pages).
+      name: "pages: a footer over a background band",
+      htmlGap:
+        "the HTML target's pages set a footer whose room a large footer-descent shortens 5.4 pt higher than Typst does, where it centres it (`align(horizon)`)",
+      source: `#set page(margin: (bottom: 25mm), footer-descent: 17.5mm, footer: context {
+  set text(8pt, fill: white)
+  set align(horizon)
+  grid(columns: (1fr, auto, 1fr), [Capital Fund], [Page #here().page() of #counter(page).final().first()], align(right)[fund.org])
+}, background: place(bottom, rect(width: 100%, height: 11mm, fill: rgb("#293e8f"))))
+= A brief
+#lorem(300)
+#pagebreak()
+#lorem(100)
+`,
+    },
+    {
+      // A strip down every page's side, the text running from page to page: anchored in the text, every page's strip
+      // was on the page the paragraph starts on.
+      name: "pages: a strip down the side of every page",
+      source: `#set page(margin: (left: 35mm, rest: 25mm), background: place(left, rect(width: 15mm, height: 100%, fill: rgb("#293e8f"))))
+= A brief
+#lorem(500)
+
+#for i in range(12) [- Item #i: #lorem(8)\n]
+`,
+    },
+    {
+      // Typst's docs' watermark, in bold: its tags differed by page, so it stayed in the text, out of the header. (The
+      // text keeps off it: words over a picture can't match its pixels. The side strip's text runs over pages.)
+      name: "pages: a watermark on every page",
+      source: `#set page(background: rotate(24deg, text(36pt, fill: rgb("FFCBC4"))[*CONFIDENTIAL*]))
+= A brief
+#lorem(60)
+#pagebreak()
+#lorem(60)
+`,
+    },
+    {
       name: "figures, an outline and references",
       source: `#set heading(numbering: "1.")
 #outline()

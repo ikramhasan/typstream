@@ -608,6 +608,227 @@ describe("compile_docx_model", () => {
     });
   });
 
+  describe("a page's background in a margin (a letterhead's band)", () => {
+    // Every run in blocks, tables' cells included, in order.
+    type Json = { [key: string]: unknown };
+    const runs = (blocks: Json[]): Json[] =>
+      blocks.flatMap((b) => [
+        ...((b.runs as Json[] | undefined) ?? []),
+        ...((b.rows as { cells: { blocks: Json[] }[] }[] | undefined) ?? []).flatMap((r) =>
+          r.cells.flatMap((c) => runs(c.blocks)),
+        ),
+      ]);
+    const numbers =
+      "grid(columns: (1fr, auto, 1fr), [Fund], [Page #here().page() of #counter(page).final().first()], [fund.org])";
+    const body = "Body one.\n#pagebreak()\nBody two.\n#pagebreak()\nBody three.\n";
+
+    it("numbers its pages with fields where the band's grid has them", () => {
+      // The band's grid is a table in the footer: its numbers were page 1's text on every page.
+      const section = model(
+        `#set page(height: 200pt, margin: (bottom: 50pt), background: context place(bottom, block(width: 100%, height: 30pt, fill: navy, inset: (x: 20pt), {
+  set text(8pt, fill: white)
+  set align(horizon)
+  ${numbers}
+})))\n${body}`,
+      ).sections[0];
+      const footer = runs(section.footer);
+      expect(footer.filter((r) => r.field).map((r) => r.field)).toEqual(["PAGE", "NUMPAGES"]);
+      expect(footer.map((r) => r.text).join("")).toBe("FundPage 0 of 0fund.org");
+      expect(section.footerFirst).toBeUndefined();
+      expect(runs(section.blocks).map((r) => r.text)).toEqual(["Body one.", "Body two.", "Body three."]);
+    });
+
+    const band = (pages: number, logo = "") =>
+      model(
+        `#set page(height: 200pt, margin: (bottom: 50pt), numbering: "i", footer: none, background: context place(bottom, block(width: 100%, height: 30pt, fill: navy, inset: (x: 20pt), {
+  set text(8pt, fill: white)
+  set align(left + horizon)
+  grid(columns: (1fr, auto, 1fr), [${logo}Fund], [Page #counter(page).display() of #counter(page).final().first()], align(right)[fund.org])
+})))\n${Array.from({ length: pages }, (_, i) => `Body ${i}.`).join("\n#pagebreak()\n")}\n`,
+      ).sections[0];
+    const columns = (section: { footer: Json[] }) =>
+      ((section.footer[0]?.rows as { cells: { blocks: Json[] }[] }[])[0]?.cells[0]?.blocks[0]?.columns as number[]) ??
+      [];
+
+    it("sizes the numbers' column for the widest page's, and a little more", () => {
+      // An `auto` column is as wide as each page's number: footers compared by their widths differed by page, and
+      // every page got page 1's, where "iii" wrapped. Engines rounding glyphs' advances need a hair more.
+      const one = columns(band(1));
+      const three = band(3);
+      expect(three.footerFirst).toBeUndefined();
+      // "Page iii of 3" against "Page i of 1", and 2 pt from the column after.
+      expect(columns(three)[1]).toBeGreaterThan((one[1] as number) + 4);
+      expect(columns(three).reduce((a, b) => a + b)).toBeCloseTo(
+        one.reduce((a, b) => a + b),
+        1,
+      );
+    });
+
+    it("sizes the numbers' column for the widest page's with a picture in the band's grid", () => {
+      // Each page's copy of the logo is a picture of its own: the footers differed by it, and got page 1's column.
+      const logo = "#box(circle(radius: 3pt, fill: white)) ";
+      const one = columns(band(1, logo));
+      const three = band(3, logo);
+      expect(three.footerFirst).toBeUndefined();
+      expect(columns(three)[1]).toBeGreaterThan((one[1] as number) + 4);
+    });
+
+    it("draws a footer's own placed shape behind the footer's text", () => {
+      // Typst draws the footer's text over the band it places first: in front, the band covered it.
+      const section = model(
+        `#set page(height: 200pt, margin: (bottom: 50pt), footer-descent: 0pt, footer: context {
+  place(top + left, dx: -23.81pt, rect(width: 595.28pt, height: 30pt, fill: navy))
+  set text(8pt, fill: white)
+  ${numbers}
+})\n${body}`,
+      ).sections[0];
+      const band = section.footer.filter((b: Json) => b.placed);
+      expect(band).toHaveLength(1);
+      expect(band[0]).toMatchObject({ behind: true });
+    });
+
+    it("makes a band every page but a cover page draws the footer, the cover's empty", () => {
+      const section = model(
+        `#set page(width: 300pt, height: 200pt, margin: (bottom: 50pt, rest: 30pt), footer: none, background: context if here().page() > 1 { place(bottom, block(width: 100%, height: 30pt, fill: navy, inset: (x: 20pt), {
+  set text(8pt, fill: white)
+  set align(left + horizon)
+  ${numbers}
+})) })\nCover.\n#pagebreak()\n= Summary\n#lorem(200)\n\nAfter.\n`,
+      ).sections[0];
+      expect(
+        runs(section.footer)
+          .filter((r) => r.field)
+          .map((r) => r.field),
+      ).toEqual(["PAGE", "NUMPAGES"]);
+      expect(section.footerFirst).toEqual([]);
+      expect(section.blocks.filter((b: Json) => b.placed)).toHaveLength(0);
+      // On the page's edge, as a band every page draws: the cover's empty background had left no distance.
+      expect(section.footerDistance).toBe(0);
+    });
+
+    it("draws a background every page draws alike from the header, on pages text runs onto", () => {
+      // In the text, each page's strip went in the paragraph or list it interrupted: all on the page that starts it.
+      for (const text of ["#lorem(260)\n\nAfter.", "#for i in range(30) [- Item #i\n]"]) {
+        const section = model(
+          `#set page(width: 300pt, height: 200pt, margin: (left: 50pt, rest: 30pt), background: place(left, rect(width: 30pt, height: 100%, fill: navy)))\n${text}\n`,
+        ).sections[0];
+        expect(
+          section.blocks.filter((b: Json) => b.placed),
+          text,
+        ).toHaveLength(0);
+        const strip = section.header.filter((b: Json) => b.placed);
+        expect(strip, text).toHaveLength(1);
+        expect(strip[0]).toMatchObject({ behind: true, width: 30, height: 200 });
+        expect(section.headerFirst).toBeUndefined();
+      }
+    });
+
+    it("draws any background every page draws alike as one picture behind the text, placed or not", () => {
+      // Not in a `place`, it flowed in the header as blocks as tall as the page; in bold, its tags' locations made
+      // the pages differ, and it stayed in the text.
+      for (const background of [
+        `rect(width: 100%, height: 100%, fill: rgb("#fff8e7"))`,
+        `text(40pt, fill: luma(220))[DRAFT]`,
+        `rotate(24deg, text(18pt, fill: rgb("FFCBC4"))[*CONFIDENTIAL*])`,
+        `place(center + horizon, rotate(-30deg, text(40pt, fill: luma(220))[*DRAFT* _copy_]))`,
+      ]) {
+        const section = model(
+          `#set page(width: 300pt, height: 200pt, margin: 30pt, background: ${background})\n#lorem(260)\n\nAfter.\n`,
+        ).sections[0];
+        expect(
+          section.blocks.filter((b: Json) => b.placed),
+          background,
+        ).toHaveLength(0);
+        expect(section.header, background).toHaveLength(1);
+        expect(section.header[0], background).toMatchObject({ type: "drawing", placed: true, behind: true });
+        expect(section.headerFirst, background).toBeUndefined();
+      }
+    });
+
+    it("numbers the pages after a cover page whose footer says something else", () => {
+      // Page 1's words, lined up with the others' by index, hid the numbers: every page got page 1's footer.
+      const draft = model(
+        `#set page(height: 200pt, footer: context if here().page() == 1 [Confidential draft] else [Page #here().page() of #counter(page).final().first()])\n${body}`,
+      ).sections[0];
+      expect(
+        runs(draft.footer)
+          .filter((r) => r.field)
+          .map((r) => r.field),
+      ).toEqual(["PAGE", "NUMPAGES"]);
+      expect(runs(draft.footerFirst).map((r) => r.text)).toEqual(["Confidential draft"]);
+      // And a band the background draws after it.
+      const band = model(
+        `#set page(height: 200pt, margin: (bottom: 50pt), footer: [Confidential draft], background: context if here().page() > 1 { place(bottom, block(width: 100%, height: 30pt, fill: navy, inset: (x: 20pt), {
+  set text(8pt, fill: white)
+  set align(left + horizon)
+  ${numbers}
+})) })\n${body}`,
+      ).sections[0];
+      expect(
+        runs(band.footer)
+          .filter((r) => r.field)
+          .map((r) => r.field),
+      ).toEqual(["PAGE", "NUMPAGES"]);
+      expect(runs(band.footerFirst).map((r) => r.text)).toEqual(["Confidential draft"]);
+    });
+
+    it("numbers both pages of a two-page document with fields, and leaves a cover's other words as they are", () => {
+      // Page 2 read alone is "2 of 2": the page or the count. Read with page 1's, it is the page.
+      for (const footer of [
+        `numbering: "1"`,
+        `numbering: "1 / 1"`,
+        `footer: context [Page #here().page() of #counter(page).final().first()]`,
+      ]) {
+        const section = model(`#set page(height: 200pt, ${footer})\nBody one.\n#pagebreak()\nBody two.\n`).sections[0];
+        expect(runs(section.footer).filter((r) => r.field).length, footer).toBeGreaterThan(0);
+        expect(section.footerFirst, footer).toBeUndefined();
+      }
+      // "Paper 1" on every page, "Grade 3" on a three-page document's cover: words, not numbers.
+      const paper = model(`#set page(height: 200pt, header: [Paper 1])\n${body}`).sections[0];
+      expect(runs(paper.header).filter((r) => r.field)).toEqual([]);
+      expect(paper.headerFirst).toBeUndefined();
+      const grade = model(
+        `#set page(height: 200pt, footer: context if here().page() == 1 [Grade 3 Mathematics] else [Page #here().page()])\n${body}`,
+      ).sections[0];
+      expect(runs(grade.footerFirst).filter((r) => r.field)).toEqual([]);
+      expect(
+        runs(grade.footer)
+          .filter((r) => r.field)
+          .map((r) => r.field),
+      ).toEqual(["PAGE"]);
+    });
+
+    it("keeps a band only some pages draw in their text, where it isn't lost", () => {
+      // Page 2's footer alone would have the band, and the footer all pages get is page 1's.
+      const section = model(
+        `#set page(height: 200pt, margin: (bottom: 50pt))\nBody one.\n#page(background: place(bottom, rect(width: 100%, height: 30pt, fill: navy)))[Body two.]\nBody three.\n`,
+      ).sections[0];
+      expect(JSON.stringify(section.footer)).not.toContain('"placed"');
+      expect(section.blocks.filter((b: Json) => b.placed)).toHaveLength(1);
+    });
+
+    it("draws a background shape in the bottom margin behind the footer, not in the text", () => {
+      // A footer lowered into a band the background draws: the band was a table in the body, first on every page.
+      const section = model(
+        `#set page(height: 200pt, margin: (bottom: 50pt), footer-descent: 35pt, footer: context {
+  set text(8pt, fill: white)
+  set align(horizon)
+  ${numbers}
+}, background: place(bottom, rect(width: 100%, height: 30pt, fill: navy)))\n${body}`,
+      ).sections[0];
+      expect(section.blocks.map((b: Json) => b.type)).toEqual(["p", "p", "p"]);
+      const band = section.footer.filter((b: Json) => b.placed);
+      expect(band).toHaveLength(1);
+      expect(band[0]).toMatchObject({ type: "drawing", behind: true, width: 595.28, height: 30 });
+      expect(
+        runs(section.footer)
+          .filter((r) => r.field)
+          .map((r) => r.field),
+      ).toEqual(["PAGE", "NUMPAGES"]);
+      expect(section.footerFirst).toBeUndefined();
+    });
+  });
+
   it("subsets fonts with the glyphs the pages draw, not only the characters the runs hold", () => {
     // The pages draw `$x$` as the math italic 𝑥 (U+1D465); the model's math run says `x`.
     engine.set_source("/main.typ", `An equation: $x + y$.${Engine.docx_margin_probe()}`);
