@@ -1527,30 +1527,45 @@ impl Builder {
             let pages: Vec<(Vec<Json>, String)> =
                 laid.into_iter().map(|(b, k, _)| (b, k)).collect();
             let labels: Vec<String> = numbering.iter().map(|n| n.2.clone()).collect();
-            // The first page's apart from the rest's, as its marginals are its own: a cover page's footer that says
-            // something else would shift the others' numbers, lined up by index.
             let blocks: Vec<Vec<Json>> = pages.iter().map(|(b, _)| b.clone()).collect();
-            let split = 1.min(page_count - 1);
-            let roles = [
-                field_roles(&blocks[..split], &labels[..split], page_count),
-                field_roles(&blocks[split..], &labels[split..], page_count),
-            ];
-            let fielded: Vec<(Vec<Json>, String)> = pages
-                .iter()
-                .enumerate()
-                .map(|(p, (blocks, _))| {
-                    let roles = &roles[usize::from(p >= split)];
-                    let mut k = 0;
-                    let blocks: Vec<Json> = blocks
-                        .iter()
-                        .map(|b| with_fields(b, &roles, &mut k))
-                        .collect();
-                    // Compared without what Typst measured: an `auto` column holding "Page 2 of 5" is as wide as
-                    // each page's number, which differ in a face with proportional digits.
-                    let key = blocks.iter().map(|b| measureless(b).to_string()).collect();
-                    (blocks, key)
-                })
-                .collect();
+            let joint = field_roles(&blocks, &labels, page_count);
+            let field = |roles: &[Option<&'static str>]| -> Vec<(Vec<Json>, String)> {
+                blocks
+                    .iter()
+                    .map(|blocks| {
+                        let mut k = 0;
+                        let blocks: Vec<Json> = blocks
+                            .iter()
+                            .map(|b| with_fields(b, roles, &mut k))
+                            .collect();
+                        // Compared without what Typst measured: an `auto` column holding "Page 2 of 5" is as wide
+                        // as each page's number, which differ in a face with proportional digits.
+                        let key = blocks.iter().map(|b| measureless(b).to_string()).collect();
+                        (blocks, key)
+                    })
+                    .collect()
+            };
+            let mut fielded = field(&joint);
+            // Read with the first page's, the others' numbers didn't come out alike: a cover page whose footer says
+            // something else shifted them, lined up by index. Its marginals are its own, so the others' are read
+            // apart (where that is ambiguous, "2 of 2" on the last of two pages, as they were read together).
+            let alike = |f: &[(Vec<Json>, String)]| f.iter().skip(1).all(|(_, k)| *k == f[1].1);
+            if page_count > 2 && !alike(&fielded) {
+                let apart = field_roles(&blocks[1..], &labels[1..], page_count);
+                let len = apart.len().max(joint.len());
+                let rest: Vec<Option<&'static str>> = (0..len)
+                    .map(|k| {
+                        apart
+                            .get(k)
+                            .copied()
+                            .flatten()
+                            .or(joint.get(k).copied().flatten())
+                    })
+                    .collect();
+                let first = fielded.remove(0);
+                fielded = field(&rest);
+                fielded[0] = first;
+            }
             let rest_same = fielded
                 .iter()
                 .skip(1)
