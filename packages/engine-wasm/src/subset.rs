@@ -92,18 +92,28 @@ pub fn subset(data: &[u8], index: u32, chars: &BTreeSet<char>, glyphs: &[u16]) -
     let mut keep = Keep::new(count);
     keep.insert(0);
     keep.extend(glyphs.iter().copied());
-    let wanted = chars
+    // A kept character's canonical decomposition too: shapers split a precomposed letter, or a Bengali `ো`, into
+    // it (`ে` `া`) before they substitute.
+    let decomposed: Vec<u32> = chars
         .iter()
-        .map(|&c| c as u32)
-        .chain(
-            map.iter()
-                .map(|&(c, _)| c)
-                .filter(|&c| always(c) && (math.is_none() || c < 0x80)),
-        )
-        .chain(
-            math.iter()
-                .flat_map(|_| MATH_CHARS.chars().map(|c| c as u32)),
-        );
+        .flat_map(|&c| {
+            let mut parts = Vec::new();
+            unicode_normalization::char::decompose_canonical(c, |p| parts.push(p as u32));
+            parts
+        })
+        .collect();
+    let wanted =
+        chars
+            .iter()
+            .map(|&c| c as u32)
+            .chain(decomposed)
+            .chain(map.iter().map(|&(c, _)| c).filter(|&c| {
+                always(c) && (math.is_none() || c < 0x80 || matches!(c, 0x200b | 0x2060))
+            }))
+            .chain(
+                math.iter()
+                    .flat_map(|_| MATH_CHARS.chars().map(|c| c as u32)),
+            );
     keep.extend(wanted.filter_map(glyph_of));
 
     // Closed over the substitutions Word can make, math constructions and components, until nothing more comes in.
@@ -395,6 +405,8 @@ fn gpos(table: &[u8], keep: &Keep) -> Vec<u8> {
 fn gpos_pairs(table: &[u8], keep: &Keep, out: &mut [u8], prune: &mut Prune) -> Option<()> {
     let lookups = u16_at(table, 8)? as usize;
     let mut done = BTreeSet::new();
+    // Pair sets by where they are: their record size and whether a kept glyph starts one.
+    let mut sets = std::collections::BTreeMap::new();
     for l in 0..u16_at(table, lookups)? as usize {
         let lookup = lookups + u16_at(table, lookups + 2 + 2 * l)? as usize;
         let kind = u16_at(table, lookup)?;
@@ -422,30 +434,36 @@ fn gpos_pairs(table: &[u8], keep: &Keep, out: &mut [u8], prune: &mut Prune) -> O
             let firsts = coverage(table, sub + u16_at(table, sub + 2)? as usize)?;
             let size = |format: u16| 2 * format.count_ones() as usize;
             let record = 2 + size(u16_at(table, sub + 4)?) + size(u16_at(table, sub + 6)?);
-            let sets = u16_at(table, sub + 8)? as usize;
-            // A pair set may be shared: it keeps its pairs if any kept glyph starts it.
-            let mut used = std::collections::BTreeMap::new();
-            for i in 0..sets {
+            for i in 0..u16_at(table, sub + 8)? as usize {
                 let set = sub + u16_at(table, sub + 10 + 2 * i)? as usize;
                 let first = firsts.get(i).copied().unwrap_or(0);
-                *used.entry(set).or_insert(false) |= keep.has(first);
-            }
-            for (set, used) in used {
-                let count = u16_at(table, set)? as usize;
-                let records = table.get(set + 2..set + 2 + count * record)?;
-                let kept: Vec<&[u8]> = records
-                    .chunks(record)
-                    .filter(|r| used && keep.has(u16::from_be_bytes([r[0], r[1]])))
-                    .collect();
-                out[set..set + 2].copy_from_slice(&(kept.len() as u16).to_be_bytes());
-                let at = set + 2;
-                for (i, r) in kept.iter().enumerate() {
-                    out[at + i * record..at + (i + 1) * record].copy_from_slice(r);
+                let entry = sets.entry(set).or_insert((record, false));
+                // Shared with another value format: its records can't be read one way, so it stays as it is.
+                if entry.0 != record {
+                    entry.0 = 0;
                 }
-                prune.mark(set..at + kept.len() * record, true);
-                prune.mark(at + kept.len() * record..at + count * record, false);
+                entry.1 |= keep.has(first);
             }
         }
+    }
+    // Pair sets are emptied once every subtable has said whether a kept glyph starts it: subtables share them.
+    for (set, (record, used)) in sets {
+        if record == 0 {
+            continue;
+        }
+        let count = u16_at(table, set)? as usize;
+        let records = table.get(set + 2..set + 2 + count * record)?;
+        let kept: Vec<&[u8]> = records
+            .chunks(record)
+            .filter(|r| used && keep.has(u16::from_be_bytes([r[0], r[1]])))
+            .collect();
+        out[set..set + 2].copy_from_slice(&(kept.len() as u16).to_be_bytes());
+        let at = set + 2;
+        for (i, r) in kept.iter().enumerate() {
+            out[at + i * record..at + (i + 1) * record].copy_from_slice(r);
+        }
+        prune.mark(set..at + kept.len() * record, true);
+        prune.mark(at + kept.len() * record..at + count * record, false);
     }
     Some(())
 }
@@ -889,8 +907,15 @@ mod tests {
     /// A font outside the engine's (Liberation, the issue's repro: heavy mark attachment and kerning), where installed.
     #[test]
     fn system_fonts_shape_as_with_the_whole_font() {
-        let path = "/usr/share/fonts/liberation/LiberationSans-Regular.ttf";
-        let Ok(data) = std::fs::read(path) else {
+        // Arch's and Ubuntu's places for it.
+        let dirs = [
+            "/usr/share/fonts/liberation",
+            "/usr/share/fonts/truetype/liberation",
+        ];
+        let Some(data) = dirs
+            .iter()
+            .find_map(|d| std::fs::read(format!("{d}/LiberationSans-Regular.ttf")).ok())
+        else {
             return;
         };
         let text = "AVATAR To Wa Ty «Va» q̃ n̈ ộ Ǻ affirmed — exposure 4,120";
@@ -1014,6 +1039,29 @@ mod tests {
         let two = full.glyph_index('2').unwrap();
         assert!(face.tables().math.is_some());
         assert!(face.glyph_bounding_box(two).is_some());
+    }
+
+    #[test]
+    fn keeps_canonical_decompositions() {
+        // `ো` alone: shapers split it into `ে` and `া` first, whose glyphs the subset needs then.
+        let data = font("NotoSerifBengali-Bold.ttf");
+        let full = Face::parse(&data, 0).unwrap();
+        let text = "মোট";
+        let chars: BTreeSet<char> = text.chars().collect();
+        let out = subset(&data, 0, &chars, &[]).unwrap();
+        let face = Face::parse(&out, 0).unwrap();
+        for c in ['\u{9c7}', '\u{9be}'] {
+            assert_eq!(face.glyph_index(c), full.glyph_index(c), "{c}");
+            assert!(face.glyph_index(c).is_some(), "{c}");
+        }
+        assert_eq!(shape(&out, text), shape(&data, text));
+        // A math font keeps the zero-width space the writer puts in its runs.
+        let math = font("NewCMMath-Regular.ttf");
+        let out = subset(&math, 0, &BTreeSet::new(), &[]).unwrap();
+        assert!(Face::parse(&out, 0)
+            .unwrap()
+            .glyph_index('\u{200b}')
+            .is_some());
     }
 
     #[test]

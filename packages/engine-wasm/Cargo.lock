@@ -2581,6 +2581,7 @@ dependencies = [
  "typst-svg",
  "unicode-bidi",
  "unicode-math-class",
+ "unicode-normalization",
  "unicode-script",
  "usvg",
  "wasm-bindgen",

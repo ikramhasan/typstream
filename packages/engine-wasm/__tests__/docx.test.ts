@@ -16,6 +16,29 @@ const model = (source: string) => {
   return JSON.parse(result.model as string);
 };
 
+/** Whether a TrueType font's cmap (format 4 or 12 subtables) maps `char`. */
+const maps = (font: Uint8Array, char: string): boolean => {
+  const view = new DataView(font.buffer, font.byteOffset, font.byteLength);
+  const code = char.codePointAt(0) as number;
+  let cmap = 0;
+  for (let i = 0; i < view.getUint16(4); i++)
+    if (String.fromCharCode(...font.subarray(12 + 16 * i, 16 + 16 * i)) === "cmap") cmap = view.getUint32(20 + 16 * i);
+  for (let i = 0; i < view.getUint16(cmap + 2); i++) {
+    const at = cmap + view.getUint32(cmap + 8 + 8 * i);
+    if (view.getUint16(at) === 12)
+      for (let g = 0; g < view.getUint32(at + 12); g++) {
+        const r = at + 16 + 12 * g;
+        if (code >= view.getUint32(r) && code <= view.getUint32(r + 4)) return true;
+      }
+    if (view.getUint16(at) === 4 && code <= 0xffff) {
+      const segs = view.getUint16(at + 6) / 2;
+      for (let k = 0; k < segs; k++)
+        if (code <= view.getUint16(at + 14 + 2 * k) && code >= view.getUint16(at + 16 + 2 * segs + 2 * k)) return true;
+    }
+  }
+  return false;
+};
+
 describe("compile_docx_model", () => {
   it("reads every edu corpus document that compiles, in every script", () => {
     const corpus = new URL("../../../corpus/edu/", import.meta.url);
@@ -583,5 +606,36 @@ describe("compile_docx_model", () => {
       expect(room.map((b) => b.type)).toEqual(["p", "drawing", "drawing"]);
       expect(room[2]?.height).toBe(60);
     });
+  });
+
+  it("subsets fonts with the glyphs the pages draw, not only the characters the runs hold", () => {
+    // The pages draw `$x$` as the math italic 𝑥 (U+1D465); the model's math run says `x`.
+    engine.set_source("/main.typ", `An equation: $x + y$.${Engine.docx_margin_probe()}`);
+    const subset = engine.compile_docx_model(true);
+    const whole = engine.compile_docx_model();
+    const model = JSON.parse(subset.model as string);
+    const math = model.fonts.findIndex((f: { name: string }) => /Math/.test(f.name));
+    expect(math).toBeGreaterThanOrEqual(0);
+    expect(model.fonts[math].subset).toBe(true);
+    const font = (subset.fonts as Uint8Array[])[math] as Uint8Array;
+    expect(maps(font, "\u{1d465}")).toBe(true);
+    expect(maps(font, "\u{1d466}")).toBe(true);
+    // Not a character the document uses.
+    expect(maps(font, "\u{1d467}")).toBe(false);
+    expect(font.length * 4).toBeLessThan(((whole.fonts as Uint8Array[])[math] as Uint8Array).length);
+  });
+
+  it("subsets a list label Word has no numbering for with the face its paragraph starts in", () => {
+    // Bengali digits are text labels, set in the first run's face: here the bold one.
+    engine.set_source(
+      "/main.typ",
+      `#set text(lang: "bn")\n#set enum(numbering: "১.")\n+ *গাছ* পাতা\n+ *ফুল* ফল\n${Engine.docx_margin_probe()}`,
+    );
+    const result = engine.compile_docx_model(true);
+    const model = JSON.parse(result.model as string);
+    const bold = model.fonts.findIndex((f: { name: string; bold: boolean }) => /Bengali/.test(f.name) && f.bold);
+    expect(bold).toBeGreaterThanOrEqual(0);
+    expect(maps((result.fonts as Uint8Array[])[bold] as Uint8Array, "১")).toBe(true);
+    expect(maps((result.fonts as Uint8Array[])[bold] as Uint8Array, "২")).toBe(true);
   });
 });

@@ -1080,7 +1080,8 @@ fn subset_fonts(
     }
     for page in doc.pages() {
         frames(&page.frame, &mut |t| {
-            if let Some(&i) = index.get(&typst::utils::hash128(&t.font)) {
+            // Keyed as `Fonts::get` keys them: by the font, not the instance (which hashes its variations too).
+            if let Some(&i) = index.get(&typst::utils::hash128(t.font.font())) {
                 glyphs[i].extend(t.glyphs.iter().map(|g| g.id));
                 chars[i].extend(t.text.chars());
             }
@@ -1102,6 +1103,20 @@ fn subset_fonts(
                     .map(|f| f as usize)
                     .or(font);
                 o.values().for_each(|v| strings(v, font, out));
+                // A list label Word has no numbering for is text in the paragraph's first text run's face (the
+                // writer's `paragraph`), which its own object doesn't name.
+                let label = o.get("list").and_then(|l| l.get("label")).and_then(Json::as_str);
+                let runs = o.get("runs").and_then(Json::as_array);
+                if let (Some(label), Some(runs)) = (label, runs) {
+                    let first = runs
+                        .iter()
+                        .find(|r| r.get("text").is_some())
+                        .or_else(|| runs.iter().find(|r| r.get("gap").is_some()));
+                    let f = first.and_then(|r| r.get("font")?.as_u64()).unwrap_or(0) as usize;
+                    if let Some(set) = out.get_mut(f) {
+                        set.extend(label.chars());
+                    }
+                }
             }
             _ => {}
         }
