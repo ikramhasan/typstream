@@ -982,6 +982,9 @@ mod tests {
             "NotoSerifDevanagari-Regular.ttf",
             "नमस्ते दुनिया। क्षत्रिय श्रृंखला र्क द्ध",
         );
+        // A kern from a pair set two lookups share (the nukta forms' lookup emptied it for the other).
+        reshapes("NotoSerifDevanagari-Regular.ttf", "दु)");
+        reshapes("NotoSerifDevanagari-Bold.ttf", "दु)");
         reshapes(
             "LibertinusSerif-Italic.ttf",
             "office affluent ffi fl “quoted” — 1/2",
