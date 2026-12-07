@@ -1410,10 +1410,10 @@ impl Builder {
                 }
                 // Elsewhere, whole in the text, where its `place`s are pictures anchored to the page (its tags, at the
                 // page's corner, would go to the header without what they hold).
-                // An empty one (a cover page's) goes in neither: the marginal's distance is read from page 1's.
-                let empty = self.extent(i + 1..end).is_none();
+                // An empty one (a cover page's, `to` none) goes in neither: the marginal's distance is read from
+                // page 1's.
                 let map = match (margin_zone, alike) {
-                    (Some(z), _) if to == Some(z) && !empty => {
+                    (Some(z), _) if to == Some(z) => {
                         if z {
                             header.entry(item.page).or_default()
                         } else {
@@ -1527,13 +1527,19 @@ impl Builder {
             let pages: Vec<(Vec<Json>, String)> =
                 laid.into_iter().map(|(b, k, _)| (b, k)).collect();
             let labels: Vec<String> = numbering.iter().map(|n| n.2.clone()).collect();
-            let roles = field_roles(
-                &pages.iter().map(|(b, _)| b.clone()).collect::<Vec<_>>(),
-                &labels,
-            );
+            // The first page's apart from the rest's, as its marginals are its own: a cover page's footer that says
+            // something else would shift the others' numbers, lined up by index.
+            let blocks: Vec<Vec<Json>> = pages.iter().map(|(b, _)| b.clone()).collect();
+            let split = 1.min(page_count - 1);
+            let roles = [
+                field_roles(&blocks[..split], &labels[..split], page_count),
+                field_roles(&blocks[split..], &labels[split..], page_count),
+            ];
             let fielded: Vec<(Vec<Json>, String)> = pages
                 .iter()
-                .map(|(blocks, _)| {
+                .enumerate()
+                .map(|(p, (blocks, _))| {
+                    let roles = &roles[usize::from(p >= split)];
                     let mut k = 0;
                     let blocks: Vec<Json> = blocks
                         .iter()
@@ -5868,11 +5874,16 @@ fn page_numbering(page: &Page) -> (&'static str, u64, String) {
     (format, page.number, label)
 }
 
-/// What each number in the marginals is, by its index: the page's number (`PAGE`) where some page has it and not
-/// the count, the page count (`NUMPAGES`) the other way round. "2 / 2" alone can't say which is which.
-fn field_roles(pages: &[Vec<Json>], labels: &[String]) -> Vec<Option<&'static str>> {
+/// What each number in the marginals of some pages (`pages`, their numbers `labels`) is, by its index: the page's
+/// number (`PAGE`) where some page has it and not the count (`count_all` pages), the page count (`NUMPAGES`) the
+/// other way round. "2 / 2" alone can't say which is which.
+fn field_roles(
+    pages: &[Vec<Json>],
+    labels: &[String],
+    count_all: usize,
+) -> Vec<Option<&'static str>> {
     let count = pages.len();
-    let total_label = count.to_string();
+    let total_label = count_all.to_string();
     let lists: Vec<Vec<String>> = pages.iter().map(|p| numbers(p)).collect();
     let len = lists.iter().map(|l| l.len()).max().unwrap_or(0);
     (0..len)
@@ -5889,7 +5900,7 @@ fn field_roles(pages: &[Vec<Json>], labels: &[String]) -> Vec<Option<&'static st
                 Some("PAGE")
             } else if total && all_total {
                 Some("NUMPAGES")
-            } else if count == 1 && all_page {
+            } else if count_all == 1 && all_page {
                 Some("PAGE")
             } else {
                 None
