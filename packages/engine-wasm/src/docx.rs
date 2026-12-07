@@ -1334,6 +1334,32 @@ impl Builder {
         let mut footer: HashMap<usize, Vec<usize>> = HashMap::new();
         let all: Vec<usize> = (0..n).collect();
         let mut marginal_ends: HashMap<Location, bool> = HashMap::new();
+        // Where each page's background is drawn: in a margin it goes with the header or footer, but only when every
+        // page draws one there; a band only some pages draw would be in their footers only, and the footer every page
+        // gets is the first page's (or the next's), so it stays in their text.
+        let mut backgrounds: Vec<(usize, usize, Option<bool>)> = Vec::new();
+        for i in 0..n {
+            if let Some(end) = self.background_end(i) {
+                let (size, m) = self.geometry[self.items[i].page];
+                let bottom_edge = size.y.to_pt() - m.bottom;
+                let to = self.extent(i + 1..end).and_then(|(y0, y1)| {
+                    if y1 <= m.top + 0.5 {
+                        Some(true)
+                    } else if y0 >= bottom_edge - 0.5 {
+                        Some(false)
+                    } else {
+                        None
+                    }
+                });
+                backgrounds.push((i, end, to));
+            }
+        }
+        let margin_zone = backgrounds.first().and_then(|b| b.2).filter(|&z| {
+            (0..pages.len()).all(|p| {
+                let on = backgrounds.iter().filter(|b| self.items[b.0].page == p);
+                on.clone().count() > 0 && on.into_iter().all(|b| b.2 == Some(z))
+            })
+        });
         let mut i = 0;
         while i < n {
             let item = &self.items[i];
@@ -1351,14 +1377,18 @@ impl Builder {
             };
             // A page's background goes whole where what it draws is: in the bottom margin (a letterhead's band, its
             // page numbers in it), the footer's, and its pictures behind the text either way.
-            if let Some(end) = self.background_end(i) {
+            if let Some(&(_, end, _)) = backgrounds.iter().find(|b| b.0 == i) {
                 self.background.extend(i..=end);
-                if let Some(to) = self.extent(i + 1..end).and_then(|(y0, y1)| zone(y0, y1)) {
-                    let map = if to { &mut header } else { &mut footer };
-                    map.entry(item.page).or_default().extend(i..=end);
-                    i = end + 1;
-                    continue;
-                }
+                // Elsewhere, whole in the text, where its `place`s are pictures anchored to the page (its tags, at the
+                // page's corner, would go to the header without what they hold).
+                let map = match margin_zone {
+                    Some(true) => header.entry(item.page).or_default(),
+                    Some(false) => footer.entry(item.page).or_default(),
+                    None => &mut body,
+                };
+                map.extend(i..=end);
+                i = end + 1;
+                continue;
             }
             let (to, end) = match &item.kind {
                 Kind::Group(r, _) => (zone(r.y, r.bottom()), group_end(&self.items, &all, i)),
@@ -1422,17 +1452,13 @@ impl Builder {
             b.marginal = true;
             let mut blocks = b.flow(&ids, area(&b.geometry[page]), false);
             b.marginal = false;
-            // A picture each page draws alike (the background's band) is the first page's, so pages compare equal.
+            // A picture each page draws alike (the background's band, a logo in its grid) is the first page's, so
+            // pages compare equal.
             for bl in &mut blocks {
-                if let Some(k) = bl.json.get("picture").and_then(|p| p["index"].as_u64()) {
-                    let k = k as usize;
-                    let same = |q: &Picture| {
-                        let p = &b.pictures[k];
-                        q.svg == p.svg && q.png == p.png && q.x == p.x && q.y == p.y
-                    };
-                    if let Some(first) = b.pictures[..k].iter().position(same) {
-                        bl.json["picture"]["index"] = json!(first);
-                    }
+                let mut json = Json::Object(std::mem::take(&mut bl.json));
+                first_pictures(&mut json, &b.pictures);
+                if let Json::Object(o) = json {
+                    bl.json = o;
                 }
             }
             let key = blocks
@@ -1653,6 +1679,11 @@ impl Builder {
                 Kind::Start(elem, at) => {
                     if let Some(end) = self.take_placed(ids, i, area, body, &mut out) {
                         i = end + 1;
+                        continue;
+                    }
+                    // A page's background is what it draws: its `place`s, out of the flow.
+                    if self.background_end(id).is_some() {
+                        i += 1;
                         continue;
                     }
                     let node = classify(elem, *at, items[id].page);
@@ -2338,7 +2369,9 @@ impl Builder {
         json.insert("height".into(), json!(round(p.h)));
         json.insert("indent".into(), json!(0.0));
         json.insert("placed".into(), json!(true));
-        if ids.iter().any(|id| self.background.contains(id)) {
+        // Behind the text: a page's background, and a drawing a header or footer places (Typst draws the text after
+        // it over it; a logo that overlaps nothing looks the same).
+        if self.marginal || ids.iter().any(|id| self.background.contains(id)) {
             json.insert("behind".into(), json!(true));
         }
         json.insert("picture".into(), json!({ "index": k, "x": 0.0, "y": 0.0 }));
@@ -5516,6 +5549,28 @@ fn numbers(blocks: &[Json]) -> Vec<String> {
         }
     }
     out
+}
+
+/// Every picture in `json` (a block's, its runs', its cells') as the first of `pictures` drawn alike: the same image,
+/// where a placed one is on the page.
+fn first_pictures(json: &mut Json, pictures: &[Picture]) {
+    match json {
+        Json::Object(o) => {
+            let placed = o.contains_key("placed");
+            if let Some(k) = o.get("picture").and_then(|p| p["index"].as_u64()) {
+                let p = &pictures[k as usize];
+                let same = |q: &Picture| {
+                    q.svg == p.svg && q.png == p.png && (!placed || (q.x == p.x && q.y == p.y))
+                };
+                if let Some(first) = pictures[..k as usize].iter().position(same) {
+                    o["picture"]["index"] = json!(first);
+                }
+            }
+            o.values_mut().for_each(|v| first_pictures(v, pictures));
+        }
+        Json::Array(a) => a.iter_mut().for_each(|v| first_pictures(v, pictures)),
+        _ => {}
+    }
 }
 
 /// A block without what Typst measured in it: its tables' column widths and its lines' room.
