@@ -3927,20 +3927,79 @@ impl Builder {
             }) if *p == page => r.x,
             _ => at.x.to_pt(),
         };
+        // Only a group that holds nothing but the table can be its frame. Where it goes on to a page, Typst inlines its
+        // frame there into the page's flow (a frame is inlined into an empty one): with a page header or footer, that
+        // flow is a group of its own, opened before the table's next row and its end tag and closed after them, the
+        // page's whole body. Taken for the grid's frame, it made the table's last row there reach the page's bottom.
+        // So a group closes among its items, or right after them (nothing but end tags between: the grid's own frame
+        // there can hold its end tag), and then reaches no lower than the table's groups there (below).
+        // On a page the table fills from top to bottom, its body opens and closes among the table's items: a group
+        // as tall as the page's body, on a page after its first, is the page's, not the table's.
+        let body = |id: usize| match &self.items[id].kind {
+            Kind::Group(r, _) => {
+                let p = self.items[id].page;
+                let (size, m) = self.geometry[p];
+                p > page
+                    && (r.y - m.top).abs() < 0.5
+                    && (r.bottom() - (size.y.to_pt() - m.bottom)).abs() < 0.5
+            }
+            _ => false,
+        };
+        let mut closed: HashSet<usize> = HashSet::new();
+        let mut open_groups: Vec<usize> = Vec::new();
+        for &id in &ids[1..] {
+            match self.items[id].kind {
+                Kind::Group(..) => open_groups.push(id),
+                Kind::GroupEnd => {
+                    closed.extend(open_groups.pop().filter(|&g| !body(g)));
+                }
+                _ => {}
+            }
+        }
+        let mut after: HashSet<usize> = HashSet::new();
+        let next = ids.last().map_or(self.items.len(), |&last| last + 1);
+        for item in &self.items[next..] {
+            match item.kind {
+                _ if open_groups.is_empty() => break,
+                Kind::End(_) => {}
+                Kind::GroupEnd => after.extend(open_groups.pop().filter(|&g| !body(g))),
+                _ => break,
+            }
+        }
         let mut frames: HashMap<usize, Rect> = HashMap::new();
+        // Pages whose frame closes after the table's items.
+        let mut outer: HashSet<usize> = HashSet::new();
         let mut drawn: HashSet<usize> = HashSet::new();
         // What it draws on each page, as (x0, y0, x1, y1): where a page has no frame of its own (the flow inlines it
-        // where a row moved on whole), where it ends there.
+        // where a row moved on whole), where it ends there. Its groups count (a row's, as tall as its insets make it).
         let mut extents: HashMap<usize, (f64, f64, f64, f64)> = HashMap::new();
+        let mut groups_bottom: HashMap<usize, f64> = HashMap::new();
+        // How low what it draws besides text reaches (strokes, fills, groups: a row's edges).
+        let mut edges: HashMap<usize, f64> = HashMap::new();
         for &id in &ids[1..] {
             let page = self.items[id].page;
+            if let (Kind::Group(r, _), true) = (&self.items[id].kind, closed.contains(&id)) {
+                let b = groups_bottom.entry(page).or_insert(r.bottom());
+                *b = b.max(r.bottom());
+            }
             let extent = match &self.items[id].kind {
-                Kind::Seg(s) => Some((
-                    s.x0.min(s.x1),
-                    s.y0.min(s.y1),
-                    s.x0.max(s.x1),
-                    s.y0.max(s.y1),
-                )),
+                Kind::Group(r, _) if closed.contains(&id) => {
+                    Some((r.x, r.y, r.right(), r.bottom()))
+                }
+                // Typst draws a grid's lines half their thickness past the cells at either end (for the corners).
+                Kind::Seg(s) => {
+                    let (dx, dy) = if s.horizontal() {
+                        ((s.thickness / 2.0).min((s.x1 - s.x0).abs() / 2.0), 0.0)
+                    } else {
+                        (0.0, (s.thickness / 2.0).min((s.y1 - s.y0).abs() / 2.0))
+                    };
+                    Some((
+                        s.x0.min(s.x1) + dx,
+                        s.y0.min(s.y1) + dy,
+                        s.x0.max(s.x1) - dx,
+                        s.y0.max(s.y1) - dy,
+                    ))
+                }
                 Kind::Fill(r, _) => Some((r.x, r.y, r.right(), r.bottom())),
                 Kind::Text(t) => Some((
                     t.x,
@@ -3953,14 +4012,24 @@ impl Builder {
             if let Some((x0, y0, x1, y1)) = extent {
                 let e = extents.entry(page).or_insert((x0, y0, x1, y1));
                 *e = (e.0.min(x0), e.1.min(y0), e.2.max(x1), e.3.max(y1));
+                if !matches!(self.items[id].kind, Kind::Text(_)) {
+                    let b = edges.entry(page).or_insert(y1);
+                    *b = b.max(y1);
+                }
             }
             match &self.items[id].kind {
                 Kind::Group(r, _)
                     if !drawn.contains(&page)
+                        && (closed.contains(&id) || after.contains(&id))
                         && (r.x - x0).abs() < 0.5
                         && frames.get(&page).is_none_or(|f| r.w >= f.w - 0.5) =>
                 {
                     frames.insert(page, *r);
+                    if after.contains(&id) {
+                        outer.insert(page);
+                    } else {
+                        outer.remove(&page);
+                    }
                 }
                 Kind::Text(_)
                 | Kind::Seg(_)
@@ -3972,6 +4041,12 @@ impl Builder {
                 _ => {}
             }
         }
+        // And the grid's frame holds its groups there: where Typst repeats a header on a page, the header's cells come
+        // first and the first group is a row's. One closing after its items reaches no lower than they do.
+        frames.retain(|p, f| match groups_bottom.get(p) {
+            Some(b) => *b <= f.bottom() + 0.5 && (!outer.contains(p) || f.bottom() <= b + 0.5),
+            None => !outer.contains(p),
+        });
         let frame = frames.get(&page).copied();
         // Cells, and what is drawn outside them (strokes, fills).
         let mut cells: Vec<(Node, Vec<usize>)> = Vec::new();
@@ -4141,11 +4216,35 @@ impl Builder {
                 }
             }
         }
+        // Where a page has no frame and nothing but text marks its last row's bottom (no strokes or fills there, a row
+        // inlined, alone on its page), the row ends at its lowest line's box (the layout profile's text edges) and its
+        // cell's bottom inset.
+        let mut inset_bottom: HashMap<usize, (f64, f64)> = HashMap::new();
+        for (n, cell_ids) in &cells {
+            if let Node::Cell { inset, .. } = n {
+                for &id in cell_ids {
+                    if let Kind::Text(t) = &self.items[id].kind {
+                        let line = t.y + BOTTOM * t.size;
+                        let b = inset_bottom
+                            .entry(self.items[id].page)
+                            .or_insert((f64::MIN, f64::MIN));
+                        *b = (b.0.max(line), b.1.max(line + inset.bottom));
+                    }
+                }
+            }
+        }
         let frame_bottom = |p: usize| {
             frames
                 .get(&p)
                 .map(|f| f.bottom())
-                .or(extents.get(&p).map(|e| e.3))
+                .or(extents
+                    .get(&p)
+                    .map(|e| match (inset_bottom.get(&p), edges.get(&p)) {
+                        (Some(&(line, cell)), edge) if edge.is_none_or(|&b| b < line - 0.5) => {
+                            e.3.max(cell)
+                        }
+                        _ => e.3,
+                    }))
         };
         let row_gutter = |r: usize| {
             if r + 1 < nrows {
@@ -4163,9 +4262,30 @@ impl Builder {
                 _ => frame_bottom(p).map(|b| b - top).unwrap_or(0.0).max(0.0),
             }
         };
+        // The last page each row's cells draw on: a cell broken across pages goes on there. What they draw only (a
+        // repeated header's cells leave their empty frames, which go to the cells above them).
+        let mut reach: Vec<usize> = vec![0; nrows];
+        for (n, cell_ids) in &cells {
+            if let Node::Cell { y, rowspan, .. } = n {
+                let last = y + rowspan - 1;
+                for &id in cell_ids {
+                    if matches!(
+                        self.items[id].kind,
+                        Kind::Text(_)
+                            | Kind::Seg(_)
+                            | Kind::Fill(..)
+                            | Kind::Drawing(_)
+                            | Kind::Link(..)
+                    ) {
+                        reach[last] = reach[last].max(self.items[id].page);
+                    }
+                }
+            }
+        }
         // Where a row's last part ends: at the next row on its page, or at the bottom of the grid's frame. A row goes
-        // on to the pages after its first where the grid's frame starts above the next row (a cell broken across
-        // pages, or a block Typst moved on whole, as an answer space).
+        // on to the pages after its first where its cells do, or where the grid's frame starts above the next row (a
+        // cell broken across pages, or a block Typst moved on whole, as an answer space). Where Typst inlined the
+        // grid's frame into the page's, it has none there.
         let row_end = |r: usize| -> (usize, f64) {
             let Some((p, top)) = row_top[r] else {
                 return (page, at.y.to_pt());
@@ -4177,17 +4297,21 @@ impl Builder {
                 }
             }
             let mut end = (p, frame_bottom(p).unwrap_or(top));
-            let last = frames.keys().copied().max().unwrap_or(p);
+            let last = frames.keys().copied().max().unwrap_or(p).max(reach[r]);
             for k in p + 1..=last {
-                let Some(f) = frames.get(&k) else { break };
+                let frame = frames.get(&k);
+                let on = reach[r] >= k;
+                if frame.is_none() && !on {
+                    break;
+                }
                 match next {
                     Some((q, n)) if q == k => {
-                        if f.y < n - row_gutter(r) - 0.5 {
+                        if on || frame.is_some_and(|f| f.y < n - row_gutter(r) - 0.5) {
                             end = (k, n - row_gutter(r));
                         }
                         break;
                     }
-                    _ => end = (k, f.bottom()),
+                    _ => end = (k, frame_bottom(k).unwrap_or(0.0)),
                 }
             }
             end
@@ -4309,14 +4433,23 @@ impl Builder {
             // Where the row goes on past the content, what is left is empty paragraphs, a page's room each, which
             // engines break between; not a margin, which they would put under each part of the row.
             let mut tail: Vec<f64> = Vec::new();
+            // A page's room: the grid's frame there, or the page's body where Typst inlined it.
+            let room = |k: usize| {
+                frames
+                    .get(&k)
+                    .map(|f| (f.y, f.bottom()))
+                    .unwrap_or_else(|| {
+                        let (size, m) = self.geometry[k];
+                        (m.top, size.y.to_pt() - m.bottom)
+                    })
+            };
             let cell_bottom = if rpage > end_page {
-                tail.push(
-                    frame_bottom(end_page).unwrap_or(content_bottom) - content_bottom - SLACK,
-                );
+                tail.push(room(end_page).1.max(content_bottom) - content_bottom - SLACK);
                 for k in end_page + 1..rpage {
-                    tail.push(frames.get(&k).map(|f| f.h).unwrap_or(0.0));
+                    let (top, bottom) = room(k);
+                    tail.push(bottom - top);
                 }
-                tail.push(rend - frames.get(&rpage).map(|f| f.y).unwrap_or(rend));
+                tail.push(rend - room(rpage).0.min(rend));
                 content_bottom
             } else if end_page == cpage && rpage == cpage {
                 cy + ch
