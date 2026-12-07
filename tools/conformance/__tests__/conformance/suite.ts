@@ -288,7 +288,7 @@ Cut along the dashed line:
 `,
     },
     {
-      name: "scripts: source markers in key-number tiles, after a smaller label",
+      name: "scripts: source markers in key-number tiles, after a smaller label, light on a dark tile too",
       source: `= Key numbers
 
 Six coastal wards would flood#super[1], and CO#sub[2] levels keep rising#super[2].
@@ -308,6 +308,12 @@ Six coastal wards would flood#super[1], and CO#sub[2] levels keep rising#super[2
     #text(20pt, weight: "black")[410]
     #v(0.1em)
     #text(8.5pt)[ppm of CO]#sub[2]#text(8.5pt)[, a record]
+  ],
+  block(width: 100%, fill: rgb("#293e8f"), inset: 10pt)[
+    #set text(fill: white)
+    #text(20pt, weight: "black")[0.23 m]
+    #v(0.1em)
+    #text(8.5pt)[sea-level rise by 2050]#h(0.2em)#super[3]
   ],
 )
 `,
