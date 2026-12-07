@@ -129,7 +129,7 @@ pub fn model(doc: &PagedDocument, subset: bool) -> Model {
         picture_json: Vec::new(),
         fallbacks: Vec::new(),
         background: HashSet::new(),
-        anchored: HashSet::new(),
+        anchored: HashMap::new(),
         marginal: false,
     };
     let sections = builder.sections(pages);
@@ -1290,8 +1290,9 @@ struct Builder {
     fallbacks: Vec<(Span, &'static str)>,
     /// Items a page's `background` draws: its pictures go behind the text.
     background: HashSet<usize>,
-    /// Items of a background every page draws alike, in the header: pictures whatever they hold (a watermark's text).
-    anchored: HashSet<usize>,
+    /// Backgrounds every page draws alike, by their start's index and to their end's: in the header, one picture of
+    /// all they draw (a watermark's text included), behind the text and anchored to the page.
+    anchored: HashMap<usize, usize>,
     /// Laying out a header or footer: a placed drawing there is anchored to the page (a band the text sits on).
     marginal: bool,
 }
@@ -1357,10 +1358,13 @@ impl Builder {
                         None
                     }
                 });
-                let drawn: Vec<&(Point, FrameItem)> = self.items[i + 1..end]
-                    .iter()
-                    .filter_map(|item| item.drawn.as_ref())
-                    .collect();
+                let mut drawn = Vec::new();
+                drawn_hashes(
+                    self.items[i + 1..end]
+                        .iter()
+                        .filter_map(|item| item.drawn.as_ref()),
+                    &mut drawn,
+                );
                 backgrounds.push((i, end, to, typst::utils::hash128(&drawn)));
             }
         }
@@ -1402,14 +1406,14 @@ impl Builder {
             if let Some(&(_, end, to, _)) = backgrounds.iter().find(|b| b.0 == i) {
                 self.background.extend(i..=end);
                 if alike {
-                    self.anchored.extend(i..=end);
+                    self.anchored.insert(i, end);
                 }
                 // Elsewhere, whole in the text, where its `place`s are pictures anchored to the page (its tags, at the
-                // page's corner, would go to the header without what they hold). An empty one (a cover page's) goes
-                // with the others.
+                // page's corner, would go to the header without what they hold).
+                // An empty one (a cover page's) goes in neither: the marginal's distance is read from page 1's.
                 let empty = self.extent(i + 1..end).is_none();
                 let map = match (margin_zone, alike) {
-                    (Some(z), _) if to == Some(z) || empty => {
+                    (Some(z), _) if to == Some(z) && !empty => {
                         if z {
                             header.entry(item.page).or_default()
                         } else {
@@ -1569,7 +1573,7 @@ impl Builder {
                 .or_else(|| map.get(&1))
                 .map(|ids| {
                     ids.iter()
-                        .filter(|i| !self.anchored.contains(i))
+                        .filter(|&&i| !self.in_anchored(i))
                         .filter_map(|&i| match &self.items[i].kind {
                             Kind::Text(t) => Some(if name == "header" {
                                 t.y - TOP * t.size
@@ -1713,6 +1717,14 @@ impl Builder {
                 Kind::Start(elem, at) => {
                     if let Some(end) = self.take_placed(ids, i, area, body, &mut out) {
                         i = end + 1;
+                        continue;
+                    }
+                    // A background every page draws alike: one picture of it all, behind the text (each page's, which
+                    // the header's comparison takes as the first's; docx-check finds the one on each page).
+                    if let Some(&end) = self.anchored.get(&id) {
+                        let last = ids.iter().position(|&j| j == end).unwrap_or(ids.len() - 1);
+                        out.extend(self.placed_picture(&ids[i + 1..last]));
+                        i = last + 1;
                         continue;
                     }
                     // A page's background is what it draws: its `place`s, out of the flow.
@@ -2467,7 +2479,7 @@ impl Builder {
             let text = inner
                 .iter()
                 .any(|&id| matches!(self.items[id].kind, Kind::Text(_) | Kind::Math(_)));
-            if text && !inner.iter().any(|id| self.anchored.contains(id)) {
+            if text {
                 return None;
             }
             out.push(self.placed_picture(inner)?);
@@ -2492,6 +2504,11 @@ impl Builder {
             }
         }
         ids.len() - 1
+    }
+
+    /// Whether item `i` is in a background every page draws alike.
+    fn in_anchored(&self, i: usize) -> bool {
+        self.anchored.iter().any(|(&a, &b)| a <= i && i <= b)
     }
 
     /// Index of the end tag of the page background (`page(background: …)`, which Typst tags as an artifact) starting
@@ -5583,6 +5600,26 @@ fn numbers(blocks: &[Json]) -> Vec<String> {
         }
     }
     out
+}
+
+/// Hashes of what `items` draw, groups' contents included, without their tags: a tag's location differs on every
+/// page, where what is drawn doesn't (a watermark in bold).
+fn drawn_hashes<'a>(items: impl Iterator<Item = &'a (Point, FrameItem)>, out: &mut Vec<u128>) {
+    for (at, item) in items {
+        match item {
+            FrameItem::Tag(_) => {}
+            FrameItem::Group(g) => {
+                out.push(typst::utils::hash128(&(
+                    at,
+                    g.transform,
+                    &g.clip,
+                    g.frame.size(),
+                )));
+                drawn_hashes(g.frame.items(), out);
+            }
+            _ => out.push(typst::utils::hash128(&(at, item))),
+        }
+    }
 }
 
 /// Every picture in `json` (a block's, its runs', its cells') as the first of `pictures` drawn alike: the same image,
