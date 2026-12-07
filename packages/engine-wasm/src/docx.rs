@@ -3933,13 +3933,25 @@ impl Builder {
         // page's whole body. Taken for the grid's frame, it made the table's last row there reach the page's bottom.
         // So a group closes among its items, or right after them (nothing but end tags between: the grid's own frame
         // there can hold its end tag), and then reaches no lower than the table's groups there (below).
+        // On a page the table fills from top to bottom, its body opens and closes among the table's items: a group
+        // as tall as the page's body, on a page after its first, is the page's, not the table's.
+        let body = |id: usize| match &self.items[id].kind {
+            Kind::Group(r, _) => {
+                let p = self.items[id].page;
+                let (size, m) = self.geometry[p];
+                p > page
+                    && (r.y - m.top).abs() < 0.5
+                    && (r.bottom() - (size.y.to_pt() - m.bottom)).abs() < 0.5
+            }
+            _ => false,
+        };
         let mut closed: HashSet<usize> = HashSet::new();
         let mut open_groups: Vec<usize> = Vec::new();
         for &id in &ids[1..] {
             match self.items[id].kind {
                 Kind::Group(..) => open_groups.push(id),
                 Kind::GroupEnd => {
-                    closed.extend(open_groups.pop());
+                    closed.extend(open_groups.pop().filter(|&g| !body(g)));
                 }
                 _ => {}
             }
@@ -3950,7 +3962,7 @@ impl Builder {
             match item.kind {
                 _ if open_groups.is_empty() => break,
                 Kind::End(_) => {}
-                Kind::GroupEnd => after.extend(open_groups.pop()),
+                Kind::GroupEnd => after.extend(open_groups.pop().filter(|&g| !body(g))),
                 _ => break,
             }
         }
@@ -3962,6 +3974,8 @@ impl Builder {
         // where a row moved on whole), where it ends there. Its groups count (a row's, as tall as its insets make it).
         let mut extents: HashMap<usize, (f64, f64, f64, f64)> = HashMap::new();
         let mut groups_bottom: HashMap<usize, f64> = HashMap::new();
+        // How low what it draws besides text reaches (strokes, fills, groups: a row's edges).
+        let mut edges: HashMap<usize, f64> = HashMap::new();
         for &id in &ids[1..] {
             let page = self.items[id].page;
             if let (Kind::Group(r, _), true) = (&self.items[id].kind, closed.contains(&id)) {
@@ -3998,6 +4012,10 @@ impl Builder {
             if let Some((x0, y0, x1, y1)) = extent {
                 let e = extents.entry(page).or_insert((x0, y0, x1, y1));
                 *e = (e.0.min(x0), e.1.min(y0), e.2.max(x1), e.3.max(y1));
+                if !matches!(self.items[id].kind, Kind::Text(_)) {
+                    let b = edges.entry(page).or_insert(y1);
+                    *b = b.max(y1);
+                }
             }
             match &self.items[id].kind {
                 Kind::Group(r, _)
@@ -4198,11 +4216,35 @@ impl Builder {
                 }
             }
         }
+        // Where a page has no frame and nothing but text marks its last row's bottom (no strokes or fills there, a row
+        // inlined, alone on its page), the row ends at its lowest line's box (the layout profile's text edges) and its
+        // cell's bottom inset.
+        let mut inset_bottom: HashMap<usize, (f64, f64)> = HashMap::new();
+        for (n, cell_ids) in &cells {
+            if let Node::Cell { inset, .. } = n {
+                for &id in cell_ids {
+                    if let Kind::Text(t) = &self.items[id].kind {
+                        let line = t.y + BOTTOM * t.size;
+                        let b = inset_bottom
+                            .entry(self.items[id].page)
+                            .or_insert((f64::MIN, f64::MIN));
+                        *b = (b.0.max(line), b.1.max(line + inset.bottom));
+                    }
+                }
+            }
+        }
         let frame_bottom = |p: usize| {
             frames
                 .get(&p)
                 .map(|f| f.bottom())
-                .or(extents.get(&p).map(|e| e.3))
+                .or(extents
+                    .get(&p)
+                    .map(|e| match (inset_bottom.get(&p), edges.get(&p)) {
+                        (Some(&(line, cell)), edge) if edge.is_none_or(|&b| b < line - 0.5) => {
+                            e.3.max(cell)
+                        }
+                        _ => e.3,
+                    }))
         };
         let row_gutter = |r: usize| {
             if r + 1 < nrows {
