@@ -662,6 +662,25 @@ describe("writeDocx", () => {
     for (const s of sects) expect(s).toContain('<w:footerReference w:type="default"');
   });
 
+  it("writes a page number as a complex field whose runs keep the number's colour and size", () => {
+    // LibreOffice set a `w:fldSimple`'s number in the paragraph's default colour and size.
+    const m = model([p("Body")]);
+    (m.sections[0] as DocxModel["sections"][number]).footer = [
+      p("", { runs: [{ text: "0", font: 0, size: 8, color: "FFFFFF", field: "NUMPAGES" }] }),
+    ];
+    const footer = parts(m).xml("word/footer1.xml");
+    expect(footer).not.toContain("fldSimple");
+    const runs = footer.match(/<w:r>.*?<\/w:r>/g) ?? [];
+    expect(runs.map((r) => /fldCharType="(\w+)"|<w:(instrText|t) [^>]*>([^<]*)/.exec(r)?.slice(1).join(""))).toEqual([
+      "begin",
+      "instrText NUMPAGES ",
+      "separate",
+      "t0",
+      "end",
+    ]);
+    for (const r of runs) expect(r).toContain('<w:color w:val="FFFFFF"/><w:sz w:val="16"/>');
+  });
+
   it("writes placed text as a frame at its page position, in the schema's order", () => {
     const doc = parts(model([p("¶1", { frame: { x: 50, y: 120, width: 12, height: 10.4 } })])).xml("word/document.xml");
     expect(doc).toContain(

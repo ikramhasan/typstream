@@ -222,8 +222,14 @@ class Writer {
       const rest = Math.round(twips(r.gap) - count * nbsp);
       return (count > 1 ? space(count - 1, 0) : "") + space(1, rest);
     }
-    const run = `<w:r>${this.rPr(r.font, r.size, r.color, r.underline, undefined, r)}<w:t xml:space="preserve">${esc(r.text)}</w:t></w:r>`;
-    if (r.field) return `<w:fldSimple w:instr="${r.field}">${run}</w:fldSimple>`;
+    const rPr = this.rPr(r.font, r.size, r.color, r.underline, undefined, r);
+    const run = `<w:r>${rPr}<w:t xml:space="preserve">${esc(r.text)}</w:t></w:r>`;
+    // A complex field, each of its runs styled: LibreOffice sets a `w:fldSimple`'s result in the paragraph's default
+    // size and colour, whatever its run says (a white "2 of 5" on a band came out black, larger, and wrapped).
+    if (r.field) {
+      const char = (type: string) => `<w:r>${rPr}<w:fldChar w:fldCharType="${type}"/></w:r>`;
+      return `${char("begin")}<w:r>${rPr}<w:instrText xml:space="preserve"> ${r.field} </w:instrText></w:r>${char("separate")}${run}${char("end")}`;
+    }
     if (r.link) {
       const id = `rIdLink${part.rels.length + 1}`;
       part.rels.push(`<Relationship Id="${id}" Type="${REL}hyperlink" Target="${esc(r.link)}" TargetMode="External"/>`);
