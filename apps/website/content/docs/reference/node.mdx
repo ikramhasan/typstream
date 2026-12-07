@@ -125,10 +125,12 @@ else console.error(pdf.diagnostics);
 
 <auto-type-table path="packages/node/src/validate.ts" name="RenderData" />
 
-**DOCX (beta).** `"docx"` writes an editable Word document laid out as the PDF is, with the fonts embedded, the same
-file `exportDocx()` gives in the browser. What Word can't draw (images, canvases) is a picture of Typst's drawing, and
+**DOCX (beta).** `"docx"` writes an editable Word document laid out as the PDF is, with the fonts embedded, as
+`exportDocx()` does in the browser. What Word can't draw (images, canvases) is a picture of Typst's drawing, and
 free-form drawing that becomes one, such as a box with rounded corners, is a warning in `diagnostics`
-(`code: "docx/fallback"`). See [Exports](/docs/guides/exports#docx).
+(`code: "docx/fallback"`). Unlike the browser's export, `render` compiles the source as given, without healing, so
+heal's `layout-profile` fix doesn't square such a box's corners here: `validate` reports the box first, as a
+`layout-profile` warning, and `fixLoop` with `strict` repairs it. See [Exports](/docs/guides/exports#docx).
 
 ```ts
 const docx = await render(source, "docx", { preamble: eduPreamble, files: eduFiles });

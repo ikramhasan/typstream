@@ -88,7 +88,8 @@ Free-form drawing that Word could keep editable if it were drawn otherwise, a bo
 gradient or rotated text, becomes a picture too, its text with it, and the export warns about it: a diagnostic with
 `code: "docx/fallback"` at the box. edu's `callout` draws a box Word keeps editable, and heal's
 [`layout-profile`](/docs/concepts/healing#lint-rules) lint rule squares the corners of the boxes a model draws around
-text, on the page too, so they come out as table cells Word can edit. Highlights and filled boxes around words are
+text, on the page too, so they come out as table cells Word can edit (in the browser; `@typstream/node`'s `render`
+doesn't heal, and its `validate` reports those boxes instead). Highlights and filled boxes around words are
 Word's shading, dashed and dotted frames Word's dashed and dotted borders, and a dashed line a picture. The file is checked against the PDF with
 LibreOffice, ONLYOFFICE and Microsoft's Open XML validator, pictures pixel by pixel; edits made in Word don't come back
 to the document. What Word can't reproduce exactly:
