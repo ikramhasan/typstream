@@ -61,7 +61,7 @@ export class Engine {
     constructor();
     static add_font(bytes: Uint8Array): number;
     check_paged(): CheckResult;
-    compile_docx_model(full_fonts?: boolean | null): DocxModelResult;
+    compile_docx_model(subset_fonts?: boolean | null): DocxModelResult;
     compile_html(): HtmlResult;
     compile_pdf(): PdfResult;
     compile_svg_changed(drawings?: boolean | null, positions?: boolean | null): SvgChangedResult;

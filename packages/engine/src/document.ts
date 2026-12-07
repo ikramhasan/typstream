@@ -311,9 +311,9 @@ export interface ExportOptions {
    */
   anchors?: boolean;
   /**
-   * DOCX only: embed each font as a subset of the glyphs the document uses (`"subset"`, the default: a few
-   * kilobytes a face instead of hundreds), or whole (`"full"`). A character typed into the file later that the subset
-   * lacks shows in a fallback font; Basic Latin and Latin-1 are always kept, so most typing doesn't.
+   * DOCX only: embed each font whole (`"full"`, the default), so text typed into the file later keeps its font, or
+   * as a subset of the glyphs the document uses (`"subset"`: a few kilobytes a face instead of hundreds). A character
+   * typed later that a subset lacks shows in a fallback font; Basic Latin and Latin-1 are always kept.
    */
   fonts?: DocxFonts;
 }

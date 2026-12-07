@@ -100,10 +100,10 @@ export interface AdapterDocument {
    * Compiles paged output into a DOCX export's document model (engine-wasm's `compile_docx_model`): `model` is
    * `@typstream/docx`'s `DocxModel` as JSON, `fonts` the data of the faces it names and `pictures` the SVG and PNG of
    * the pictures it refers to (#133). The server appends {@link DOCX_MARGIN_PROBE} to `/main.typ` first and writes
-   * the file. Only when `exports` include `"docx"`. The fonts are subsets of the glyphs the document uses (with every
-   * table Word shapes and lays equations out with, glyph ids unchanged) unless `fullFonts`.
+   * the file. Only when `exports` include `"docx"`. The fonts are whole unless `subsetFonts`: then subsets of the glyphs
+   * the document uses (with every table Word shapes and lays equations out with, glyph ids unchanged).
    */
-  exportDocxModel?(options?: AdapterCompileOptions & { fullFonts?: boolean }): MaybePromise<
+  exportDocxModel?(options?: AdapterCompileOptions & { subsetFonts?: boolean }): MaybePromise<
     AdapterCompileResult & {
       model: string | null;
       fonts: Uint8Array[];

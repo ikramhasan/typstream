@@ -265,7 +265,7 @@ export const engineWasm = (options: EngineWasmOptions = {}): EngineAdapter => {
           return withPending(result, r.missingFonts);
         },
         exportDocxModel(options) {
-          const r = engine.compile_docx_model(options?.fullFonts ?? false);
+          const r = engine.compile_docx_model(options?.subsetFonts ?? false);
           const result = {
             model: r.ok ? (r.model ?? null) : null,
             fonts: r.fonts ?? [],

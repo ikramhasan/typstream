@@ -171,13 +171,16 @@ describe("render", () => {
     expect(r.pageCount).toBe(2);
   });
 
-  it('embeds DOCX fonts as subsets of what the document uses, or whole with `fonts: "full"`', async () => {
+  it('embeds DOCX fonts whole, or as subsets of what the document uses with `fonts: "subset"`', async () => {
     // Two pages: regular, bold and italic text, a heading, an equation.
     const para = "The *committee* reviewed _every_ ward's exposure figures, and the office's staff affirmed them. ";
     const source = `= Decision brief\n\n${para.repeat(14)}\n\n$ sum_(i=1)^n x_i^2 = sqrt(a + b) $\n\n#pagebreak()\n${para.repeat(6)}`;
-    const subset = await render(source, "docx", { engine });
+    const byDefault = await render(source, "docx", { engine });
     const full = await render(source, "docx", { engine, fonts: "full" });
-    if (!subset.ok || !full.ok) throw new Error("didn't export");
+    const subset = await render(source, "docx", { engine, fonts: "subset" });
+    if (!byDefault.ok || !subset.ok || !full.ok) throw new Error("didn't export");
+    // Whole fonts unless asked: the default is the file `fonts: "full"` writes.
+    expect(unzipSync(byDefault.data)).toEqual(unzipSync(full.data));
     const sizes = (data: Uint8Array) =>
       Object.entries(unzipSync(data))
         .filter(([name]) => name.endsWith(".odttf"))

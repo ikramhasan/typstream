@@ -121,8 +121,8 @@ export interface CompileRequest {
   affinity?: unknown;
   baseline?: string | null;
   token?: string;
-  /** `docx` only: the fonts whole, not subset. */
-  fullFonts?: boolean;
+  /** `docx` only: the fonts as subsets of what the document uses, not whole. */
+  subsetFonts?: boolean;
 }
 
 /** Compiles a document on the engine's pool; timeouts and crashes come back as diagnostics. */
@@ -141,7 +141,7 @@ export const compile = async (engine: NodeEngine, req: CompileRequest): Promise<
       inputs: req.inputs ?? {},
       baseline: req.baseline,
       token: req.token,
-      ...(req.fullFonts ? { fullFonts: true } : {}),
+      ...(req.subsetFonts ? { subsetFonts: true } : {}),
     },
     { timeoutMs, affinity: req.affinity },
   );
@@ -183,10 +183,10 @@ export const compileOnce = (
   text: string,
   op: JobOp,
   options: DocumentOptions,
-  fullFonts?: boolean,
+  subsetFonts?: boolean,
 ): Promise<Compiled> =>
   compile(options.engine ?? defaultEngine(), {
-    ...(fullFonts ? { fullFonts } : {}),
+    ...(subsetFonts ? { subsetFonts } : {}),
     text,
     op,
     preamble: options.preamble,

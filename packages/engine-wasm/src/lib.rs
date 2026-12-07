@@ -506,9 +506,9 @@ impl Engine {
 
     /// Compiles paged and reads the pages into the document model a DOCX export is written from (docx.rs, #131).
     /// The source should end with `docx_margin_probe()`, which records the page margins. Its fonts are subsets of
-    /// the glyphs the document uses (subset.rs) unless `full_fonts`.
+    /// the glyphs the document uses (subset.rs) with `subset_fonts`, whole otherwise.
     #[wasm_bindgen(unchecked_return_type = "DocxModelResult")]
-    pub fn compile_docx_model(&mut self, full_fonts: Option<bool>) -> JsValue {
+    pub fn compile_docx_model(&mut self, subset_fonts: Option<bool>) -> JsValue {
         let t0 = perf_now();
         self.world.begin_compile();
         self.world.set_docx(true);
@@ -517,7 +517,7 @@ impl Engine {
         self.world.set_docx(false);
         let obj = match output {
             Ok(doc) => {
-                let model = docx::model(&doc, full_fonts.unwrap_or(false));
+                let model = docx::model(&doc, subset_fonts.unwrap_or(false));
                 let obj = self.result(true, &[], &warnings);
                 set(&obj, "model", model.json);
                 let fonts: js_sys::Array = model

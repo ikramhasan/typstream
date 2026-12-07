@@ -1080,7 +1080,7 @@ class Server implements EngineServer {
       this.sync(doc, inputs);
       // Laid-out pages don't keep their margins: the probe records them where the document ends.
       this.writeFixed(doc, doc.text + DOCX_MARGIN_PROBE, false, (p) => p);
-      const r = await this.exportOnce(doc, () => exportModel({ mode: "final", fullFonts: fonts === "full" }));
+      const r = await this.exportOnce(doc, () => exportModel({ mode: "final", subsetFonts: fonts === "subset" }));
       const diagnostics = this.diagnostics(doc, r.diagnostics);
       if (r.model === null) return { uri, rev, diagnostics, status: "error" };
       // The writer loads on the first DOCX export: it isn't part of the worker's own code.

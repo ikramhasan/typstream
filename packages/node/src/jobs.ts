@@ -29,8 +29,8 @@ export interface Job {
    */
   baseline?: string | null;
   token?: string;
-  /** `docx` only: the fonts whole, not subset. */
-  fullFonts?: boolean;
+  /** `docx` only: the fonts as subsets of what the document uses, not whole. */
+  subsetFonts?: boolean;
 }
 
 export interface JobResult {

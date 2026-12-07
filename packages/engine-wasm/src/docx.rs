@@ -83,8 +83,8 @@ pub struct Model {
     pub fallbacks: Vec<(Span, &'static str)>,
 }
 
-/// The model of `doc`, its fonts whole (`full_fonts`) or subset to what it uses (subset.rs).
-pub fn model(doc: &PagedDocument, full_fonts: bool) -> Model {
+/// The model of `doc`, its fonts whole or, with `subset`, subsets of what it uses (subset.rs).
+pub fn model(doc: &PagedDocument, subset: bool) -> Model {
     let pages = doc.pages();
     let margin_value = doc
         .introspector()
@@ -137,7 +137,7 @@ pub fn model(doc: &PagedDocument, full_fonts: bool) -> Model {
         "pictures": builder.picture_json,
     });
     let mut fonts = std::mem::take(&mut builder.fonts.data);
-    if !full_fonts {
+    if subset {
         let subset = subset_fonts(doc, &builder.fonts.index, &builder.fonts.faces, &json, &mut fonts);
         for i in subset {
             json["fonts"][i]["subset"] = Json::Bool(true);

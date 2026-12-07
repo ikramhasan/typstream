@@ -107,9 +107,9 @@ export const validate = async (source: string, options: ValidateOptions = {}): P
 /** Options for {@link render}: the document's, plus how a DOCX embeds its fonts. @public */
 export interface RenderOptions extends DocumentOptions {
   /**
-   * DOCX only: embed each font as a subset of the glyphs the document uses (`"subset"`, the default: a few
-   * kilobytes a face instead of hundreds), or whole (`"full"`). A character typed into the file later that the subset
-   * lacks shows in a fallback font; Basic Latin and Latin-1 are always kept, so most typing doesn't.
+   * DOCX only: embed each font whole (`"full"`, the default), so text typed into the file later keeps its font, or
+   * as a subset of the glyphs the document uses (`"subset"`: a few kilobytes a face instead of hundreds). A character
+   * typed later that a subset lacks shows in a fallback font; Basic Latin and Latin-1 are always kept.
    */
   fonts?: DocxFonts;
 }
@@ -152,7 +152,7 @@ export const render = async <F extends RenderFormat>(
   const t0 = performance.now();
   // A DOCX export's compile records the page margins, which laid-out pages don't keep.
   const text = format === "docx" ? source + DOCX_MARGIN_PROBE : source;
-  const compiled = await compileOnce(text, format, options, format === "docx" && options.fonts === "full");
+  const compiled = await compileOnce(text, format, options, format === "docx" && options.fonts === "subset");
   const diagnostics = normalizeDiagnostics(compiled.diagnostics);
   const r = compiled.result;
   const ms = performance.now() - t0;
@@ -187,7 +187,7 @@ export const renderDocxModel = async (
     }
   | { ok: false; diagnostics: Diagnostic[] }
 > => {
-  const compiled = await compileOnce(source + DOCX_MARGIN_PROBE, "docx", options, options.fonts === "full");
+  const compiled = await compileOnce(source + DOCX_MARGIN_PROBE, "docx", options, options.fonts === "subset");
   const diagnostics = normalizeDiagnostics(compiled.diagnostics);
   const r = compiled.result;
   if (!compiled.ok || !r?.model) return { ok: false, diagnostics };

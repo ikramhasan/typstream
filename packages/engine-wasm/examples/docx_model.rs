@@ -1,6 +1,6 @@
 //! A document's DOCX model, fonts and PDF, compiled natively the way the engine exports (#131):
-//! `cargo run --release --example docx_model -- doc.typ --out DIR [--packages DIR] [--input k=v] [--full-fonts]`.
-//! Writes DIR/model.json, DIR/font-N.ttf (subsets of what the document uses, whole with `--full-fonts`),
+//! `cargo run --release --example docx_model -- doc.typ --out DIR [--packages DIR] [--input k=v] [--subset-fonts]`.
+//! Writes DIR/model.json, DIR/font-N.ttf (whole, or subsets of what the document uses with `--subset-fonts`),
 //! DIR/picture-N.svg and .png, and DIR/typst.pdf (from a compile without the DOCX rule for equations, as the engine's
 //! PDF; `--docx-pdf` also writes the DOCX compile's as DIR/typst-docx.pdf, which should look the same).
 
@@ -17,9 +17,9 @@ fn main() {
     let out = PathBuf::from(args.remove(at + 1));
     args.remove(at);
     let docx_pdf = args.iter().any(|a| a == "--docx-pdf");
-    // Fonts whole, not subset to what the document uses (subset.rs).
-    let full_fonts = args.iter().any(|a| a == "--full-fonts");
-    args.retain(|a| a != "--docx-pdf" && a != "--full-fonts");
+    // Fonts as subsets of what the document uses (subset.rs), not whole.
+    let subset_fonts = args.iter().any(|a| a == "--subset-fonts");
+    args.retain(|a| a != "--docx-pdf" && a != "--subset-fonts");
     let (main, fonts, packages, inputs) = common::options(&args);
     // The export compiles the document with the margin probe after it (beside it, so its assets are found).
     let probed = main.with_extension(format!("probed-{}.typ", std::process::id()));
@@ -47,7 +47,7 @@ fn main() {
         }
     };
     fs::create_dir_all(&out).unwrap();
-    let model = docx::model(&doc, full_fonts);
+    let model = docx::model(&doc, subset_fonts);
     fs::write(out.join("model.json"), &model.json).unwrap();
     for (i, p) in model.pictures.iter().enumerate() {
         fs::write(out.join(format!("picture-{i}.svg")), &p.svg).unwrap();
