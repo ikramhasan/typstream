@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createEngine, render, validate } from "../src";
 
 const engine = createEngine({ workers: 3 });
-/** The subset fixture's DOCX, at most: 177 KB measured, 1.59 MB with whole fonts. */
+/** The subset fixture's DOCX, at most: 175 KB measured, 1.59 MB with whole fonts. */
 const SUBSET_DOCX_BYTES = 200_000;
 afterAll(() => engine.close());
 
