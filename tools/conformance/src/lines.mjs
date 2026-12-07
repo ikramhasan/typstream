@@ -64,7 +64,8 @@ const pictured = (regions, n, x0, y0, x1, y1) => {
 
 /**
  * [page, "words of the line", bottom, left], lines by the bottom of their words' boxes (points), top to bottom; none in
- * `regions`.
+ * `regions`. A script set smaller (Word draws a superscript or subscript so, Typst with the font's own glyphs at full
+ * size on the baseline) is in the line of the word it follows.
  */
 export const linesOf = (pdf, regions = []) => {
   const xml = bbox(pdf);
@@ -76,11 +77,22 @@ export const linesOf = (pdf, regions = []) => {
     for (const [, x0, y0, x1, y1, w] of page.matchAll(WORD)) {
       const t = plain(w);
       if (t && !pictured(regions, n, Number(x0), Number(y0), Number(x1), Number(y1)))
-        words.push([Number(y1), Number(x0), t]);
+        words.push([Number(y1), Number(x0), t, Number(y0), Number(x1)]);
     }
-    words.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    // A script (smaller than the word it follows, its box mostly within that word's) goes by that word's bottom.
+    const base = (w) =>
+      words.find(
+        (v) =>
+          v !== w &&
+          w[1] - v[4] > -1 &&
+          w[1] - v[4] < 4 &&
+          w[0] - w[3] < 0.8 * (v[0] - v[3]) &&
+          Math.min(w[0], v[0]) - Math.max(w[3], v[3]) >= 0.5 * (w[0] - w[3]),
+      );
+    const keyed = words.map((w) => [base(w)?.[0] ?? w[0], w[1], w[2]]);
+    keyed.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const lines = [];
-    for (const [y, x, t] of words) {
+    for (const [y, x, t] of keyed) {
       const last = lines.at(-1);
       if (last && Math.abs(last[0] - y) < 3) last[1].push([x, t]);
       else lines.push([y, [[x, t]]]);
