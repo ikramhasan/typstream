@@ -608,6 +608,53 @@ describe("compile_docx_model", () => {
     });
   });
 
+  describe("a page's background in a margin (a letterhead's band)", () => {
+    // Every run in blocks, tables' cells included, in order.
+    type Json = { [key: string]: unknown };
+    const runs = (blocks: Json[]): Json[] =>
+      blocks.flatMap((b) => [
+        ...((b.runs as Json[] | undefined) ?? []),
+        ...((b.rows as { cells: { blocks: Json[] }[] }[] | undefined) ?? []).flatMap((r) =>
+          r.cells.flatMap((c) => runs(c.blocks)),
+        ),
+      ]);
+    const numbers = "grid(columns: (1fr, auto, 1fr), [Fund], [Page #here().page() of #counter(page).final().first()], [fund.org])";
+    const body = "Body one.\n#pagebreak()\nBody two.\n#pagebreak()\nBody three.\n";
+
+    it("numbers its pages with fields where the band's grid has them", () => {
+      // The band's grid is a table in the footer: its numbers were page 1's text on every page.
+      const section = model(
+        `#set page(height: 200pt, margin: (bottom: 50pt), background: context place(bottom, block(width: 100%, height: 30pt, fill: navy, inset: (x: 20pt), {
+  set text(8pt, fill: white)
+  set align(horizon)
+  ${numbers}
+})))\n${body}`,
+      ).sections[0];
+      const footer = runs(section.footer);
+      expect(footer.filter((r) => r.field).map((r) => r.field)).toEqual(["PAGE", "NUMPAGES"]);
+      expect(footer.map((r) => r.text).join("")).toBe("FundPage 0 of 0fund.org");
+      expect(section.footerFirst).toBeUndefined();
+      expect(runs(section.blocks).map((r) => r.text)).toEqual(["Body one.", "Body two.", "Body three."]);
+    });
+
+    it("draws a background shape in the bottom margin behind the footer, not in the text", () => {
+      // A footer lowered into a band the background draws: the band was a table in the body, first on every page.
+      const section = model(
+        `#set page(height: 200pt, margin: (bottom: 50pt), footer-descent: 35pt, footer: context {
+  set text(8pt, fill: white)
+  set align(horizon)
+  ${numbers}
+}, background: place(bottom, rect(width: 100%, height: 30pt, fill: navy)))\n${body}`,
+      ).sections[0];
+      expect(section.blocks.map((b: Json) => b.type)).toEqual(["p", "p", "p"]);
+      const band = section.footer.filter((b: Json) => b.placed);
+      expect(band).toHaveLength(1);
+      expect(band[0]).toMatchObject({ type: "drawing", behind: true, width: 595.28, height: 30 });
+      expect(runs(section.footer).filter((r) => r.field).map((r) => r.field)).toEqual(["PAGE", "NUMPAGES"]);
+      expect(section.footerFirst).toBeUndefined();
+    });
+  });
+
   it("subsets fonts with the glyphs the pages draw, not only the characters the runs hold", () => {
     // The pages draw `$x$` as the math italic 𝑥 (U+1D465); the model's math run says `x`.
     engine.set_source("/main.typ", `An equation: $x + y$.${Engine.docx_margin_probe()}`);
