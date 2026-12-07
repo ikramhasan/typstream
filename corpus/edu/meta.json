@@ -166,6 +166,12 @@
     "notes": "Reads assets/school-crest.svg. The level-1 heading's show rule places the crest at the top right, beside the title, out of the flow (the DOCX export once set it in the title's first line, pushing the page down).",
     "expectedPages": 1
   },
+  "report-term-science-crest-grid": {
+    "category": "report",
+    "tags": ["show-rule", "grid", "image", "assets"],
+    "notes": "Reads assets/school-crest.svg. The level-1 heading's show rule lays the title out in a grid, the crest in a column beside it (the DOCX export once set the grid's cells as the heading's lines, the crest in one of them).",
+    "expectedPages": 1
+  },
   "rubric-argumentative-essay": {
     "category": "rubric",
     "tags": ["table", "landscape", "colspan"],

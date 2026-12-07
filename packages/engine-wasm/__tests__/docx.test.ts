@@ -390,6 +390,18 @@ describe("compile_docx_model", () => {
         "The text.",
       ]);
     });
+
+    it("lays out a grid a heading's show rule makes as a table, the logo in its column, not in the heading's lines", () => {
+      const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="#29408f"/></svg>`;
+      const out = blocks(
+        `#show heading.where(level: 1): it => grid(columns: (1fr, 24mm), text(size: 8pt)[KICKER] + linebreak() + it.body, image(bytes("${logo.replaceAll('"', '\\"')}"), width: 22mm))\n= A title\n\nThe text.\n`,
+      );
+      expect(out.map((b) => b.type)).toEqual(["table", "p"]);
+      const [title, picture] = out[0]?.rows?.[0]?.cells ?? [];
+      expect(title?.blocks.map((b) => b.runs?.map(show).join(""))).toEqual(["KICKER", "A title"]);
+      expect(title?.blocks.some((b) => b.runs?.some((r) => r.picture))).toBe(false);
+      expect(picture?.blocks.map((b) => b.type)).toEqual(["drawing"]);
+    });
   });
 
   it("makes a picture of a drawing, SVG and PNG, with a stroke outside its view box for LibreOffice", () => {

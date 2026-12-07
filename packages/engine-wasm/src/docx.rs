@@ -1522,16 +1522,29 @@ impl Builder {
                             heading = Some(level);
                             let end = self.end_of(ids, i, elem);
                             // Its lines, but not what its show rule placed (a logo beside a title): that takes no room
-                            // in Typst, and as a picture in a line it would make the line as tall as itself.
+                            // in Typst, and as a picture in a line it would make the line as tall as itself. Nor a grid
+                            // it lays out (the logo in a column beside the title), whose cells' lines would be the
+                            // heading's lines, one after another, and the logo a picture in one of them.
                             let mut j = i + 1;
                             while j < end {
-                                match self.take_placed(&ids[..end], j, area, body, &mut out) {
-                                    Some(e) => j = e + 1,
-                                    None => {
-                                        pending.push(ids[j]);
-                                        j += 1;
+                                if let Some(e) = self.take_placed(&ids[..end], j, area, body, &mut out) {
+                                    j = e + 1;
+                                    continue;
+                                }
+                                if let Kind::Start(inner, at) = &items[ids[j]].kind {
+                                    let node = classify(inner, *at, items[ids[j]].page);
+                                    if let Node::Table { .. } = node {
+                                        self.flush(&mut pending, &mut out, area, heading);
+                                        let e = self.end_of(&ids[..end], j, inner);
+                                        if let Some(t) = self.table(&ids[j..e], area, node) {
+                                            out.push(t);
+                                        }
+                                        j = e + 1;
+                                        continue;
                                     }
                                 }
+                                pending.push(ids[j]);
+                                j += 1;
                             }
                             self.flush(&mut pending, &mut out, area, heading);
                             heading = None;
