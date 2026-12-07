@@ -745,6 +745,33 @@ describe("compile_docx_model", () => {
       }
     });
 
+    it("numbers the pages after a cover page whose footer says something else", () => {
+      // Page 1's words, lined up with the others' by index, hid the numbers: every page got page 1's footer.
+      const draft = model(
+        `#set page(height: 200pt, footer: context if here().page() == 1 [Confidential draft] else [Page #here().page() of #counter(page).final().first()])\n${body}`,
+      ).sections[0];
+      expect(
+        runs(draft.footer)
+          .filter((r) => r.field)
+          .map((r) => r.field),
+      ).toEqual(["PAGE", "NUMPAGES"]);
+      expect(runs(draft.footerFirst).map((r) => r.text)).toEqual(["Confidential draft"]);
+      // And a band the background draws after it.
+      const band = model(
+        `#set page(height: 200pt, margin: (bottom: 50pt), footer: [Confidential draft], background: context if here().page() > 1 { place(bottom, block(width: 100%, height: 30pt, fill: navy, inset: (x: 20pt), {
+  set text(8pt, fill: white)
+  set align(left + horizon)
+  ${numbers}
+})) })\n${body}`,
+      ).sections[0];
+      expect(
+        runs(band.footer)
+          .filter((r) => r.field)
+          .map((r) => r.field),
+      ).toEqual(["PAGE", "NUMPAGES"]);
+      expect(runs(band.footerFirst).map((r) => r.text)).toEqual(["Confidential draft"]);
+    });
+
     it("keeps a band only some pages draw in their text, where it isn't lost", () => {
       // Page 2's footer alone would have the band, and the footer all pages get is page 1's.
       const section = model(
