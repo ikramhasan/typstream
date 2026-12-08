@@ -33,8 +33,9 @@ export const OTHER_SCRIPT =
  *   pages both have; none with equations, which each engine sets taller or shorter, moving what follows;
  * - `drift`: the line set farthest from where Typst set it (lines.mjs's `drift`); none with equations or in other
  *   scripts;
- * - `colours`: the words whose paper or ink differ from Typst's (colour.mjs): a highlight or a text colour lost;
- *   equations' left out, and in other scripts their papers only.
+ * - `colours`: the words whose paper or ink differ from Typst's (colour.mjs): a highlight or a text colour lost; and
+ *   numbers whose glyphs are another height (a superscript drawn full size); equations' left out, and in other
+ *   scripts their papers only.
  */
 export const compareExport = (typst, other, model, { scripts = false, unmapped } = {}) => {
   const regions = model.pictures ?? [];

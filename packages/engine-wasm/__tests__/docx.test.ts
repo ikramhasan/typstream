@@ -859,4 +859,52 @@ describe("compile_docx_model", () => {
     expect(maps((result.fonts as Uint8Array[])[bold] as Uint8Array, "১")).toBe(true);
     expect(maps((result.fonts as Uint8Array[])[bold] as Uint8Array, "২")).toBe(true);
   });
+
+  describe("superscripts and subscripts", () => {
+    type Run = { text?: string; size?: number; script?: string };
+    const runs = (source: string): Run[] => {
+      const out: Run[] = [];
+      const walk = (blocks: { runs?: Run[]; rows?: { cells: { blocks: unknown[] }[] }[] }[]) => {
+        for (const b of blocks) {
+          out.push(...(b.runs ?? []));
+          for (const row of b.rows ?? []) for (const cell of row.cells) walk(cell.blocks as typeof blocks);
+        }
+      };
+      walk(model(source).sections[0].blocks);
+      return out;
+    };
+    const run = (source: string, text: string) => runs(source).find((r) => r.text === text);
+
+    it("raises a script set with the font's own glyphs after smaller text (a source marker in a key-number tile)", () => {
+      // Typst sets `super[1]` at the size around it (11 pt), with the font's superscript glyphs, after the label's
+      // 8.5 pt words: the marker was taken for a script Typst synthesized, so Word drew a full-size 1 on the baseline.
+      const tile = (marker: string) =>
+        `#grid(columns: 2, block(fill: luma(230), inset: 10pt)[#text(20pt)[16,050] #text(8.5pt)[people in the zone]#h(0.2em)${marker}], [x])\n`;
+      expect(run(tile("#super[1]"), "1")).toMatchObject({ size: 11, script: "superscript" });
+      expect(run(tile("#sub[2]"), "2")).toMatchObject({ size: 11, script: "subscript" });
+      // After bigger text too.
+      expect(run("#text(14pt)[Big]#super[3]\n", "3")).toMatchObject({ size: 11, script: "superscript" });
+      // A footnote's marker is a `super` too (a stat card's note).
+      const card = runs(
+        `#block(fill: luma(230), inset: 10pt)[#text(20pt)[42] #text(8pt)[schools]#footnote[2023 count.]]\n`,
+      );
+      expect(card.filter((r) => r.text === "1")).toEqual([
+        expect.objectContaining({ size: 11, script: "superscript" }),
+        expect.objectContaining({ script: "superscript" }),
+      ]);
+    });
+
+    it("keeps a script in a paragraph a script, and leaves one Typst synthesized as Typst drew it", () => {
+      expect(run("Flooded#super[1] and H#sub[2]O.\n", "1")).toMatchObject({ script: "superscript" });
+      expect(run("Flooded#super[1] and H#sub[2]O.\n", "2")).toMatchObject({ script: "subscript" });
+      // Not the font's glyphs: smaller and raised already, so not a script again in Word.
+      const synthesized = run(
+        "Flooded#super(typographic: false)[4] and #text(8pt)[small]#super(typographic: false)[5]\n",
+        "4",
+      );
+      expect(synthesized).not.toHaveProperty("script");
+      expect(synthesized?.size).toBeLessThan(11);
+      expect(run("#text(8pt)[small]#super(typographic: false)[5]\n", "5")).not.toHaveProperty("script");
+    });
+  });
 });

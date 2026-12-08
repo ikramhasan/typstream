@@ -168,10 +168,11 @@ export const docxConformance = (suite, options = {}) => {
           r.ink.cluster,
           `${where}: ink besides text on page ${r.ink.page + 1} at ${JSON.stringify(r.ink.box)}`,
         ).toBeLessThanOrEqual(INK_TOLERANCE);
-      // Every word in its colours: a highlight, a shaded box or a coloured word, which the rest don't see.
+      // Every word in its colours: a highlight, a shaded box or a coloured word, which the rest don't see; and every
+      // number as tall: a superscript drawn full size on the baseline.
       expect(
         r.colours.differing,
-        `${where}: colours more than ${COLOUR_TOLERANCE} apart, first ${JSON.stringify(r.colours.first)}`,
+        `${where}: words in other colours (more than ${COLOUR_TOLERANCE} apart) or numbers another height, first ${JSON.stringify(r.colours.first)}`,
       ).toBe(0);
       // And each line where Typst set it: the same lines a gap lower, or beside a label Word moved, would pass.
       if (r.drift && identical(r))

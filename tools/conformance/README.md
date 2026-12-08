@@ -49,7 +49,11 @@ per set of `sys.inputs`).
   - on the same examples, every line is where Typst set it, to 3 pt (`src/lines.mjs`'s `drift`): the same lines a gap
     lower, or beside a label Word centred with them, match by text;
   - every word's paper (a highlight, a shaded box) and ink (its colour) are Typst's, within 48 levels a channel, words
-    in equations aside (`src/colour.mjs`): the ink check sees only what is darker than a light grey;
+    in equations aside (`src/colour.mjs`): the ink check sees only what is darker than a light grey; and a number's
+    glyphs are as tall as Typst's, within a point or a quarter: a superscript Typst set with the font's own glyphs (a
+    source marker, a footnote's number) that Word draws full size on the baseline is the same word at the same size in
+    both PDFs' text. (The lines put a script
+    Word sets smaller in the line of the word it follows.)
   - no equation is drawn with an operand missing (LibreOffice's red "¿").
 
 `src/vitest.mjs` has the two vitest projects a plugin adds (`paged`, `docx`), resolving the suite and packages from

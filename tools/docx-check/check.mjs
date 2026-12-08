@@ -18,7 +18,8 @@
 // (ink.mjs). An equation drawn with an operand missing (LibreOffice's red "¿") always fails.
 // --positions: fail when such a document sets a line farther than lines.mjs's DRIFT_TOLERANCE from where Typst set it
 // (a gap lost above it, a label centred with it): its lines would all match by text.
-// --colours: fail when a word's paper or ink (a highlight, a shaded box, a coloured word) isn't Typst's colour
+// --colours: fail when a word's paper or ink (a highlight, a shaded box, a coloured word) isn't Typst's colour, or a
+//            number's glyphs aren't as tall as Typst's (a superscript drawn full size on the baseline)
 // (colour.mjs), equations aside.
 //
 // --onlyoffice: lay the files out with ONLYOFFICE (`x2t` in the onlyoffice/documentserver image, Docker) instead of
@@ -356,7 +357,7 @@ for (const r of results.sort((a, b) => a.id.localeCompare(b.id))) {
       (inPlace
         ? ""
         : `  line ${JSON.stringify(r.drift.text)} on page ${r.drift.page} moved by ${r.drift.dx.toFixed(1)}, ${r.drift.dy.toFixed(1)} pt`) +
-      (coloured ? "" : `  ${r.colours.differing} words in other colours, first ${JSON.stringify(r.colours.first)}`),
+      (coloured ? "" : `  ${r.colours.differing} words in other colours or numbers another height, first ${JSON.stringify(r.colours.first)}`),
   );
 }
 console.log(
