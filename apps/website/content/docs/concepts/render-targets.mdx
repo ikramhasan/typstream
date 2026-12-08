@@ -117,6 +117,14 @@ The profile's rules win over a document's `#set par(justify: true)`, its `#set t
 
 Plugins can step outside the profile on purpose with an element's own arguments or a show-set rule of their own. edu's answer lines do, so that written answers sit on the ruled lines.
 
+**The line pitch is a floor, not a setting.** Each line box is exactly 1.3 times its text size, and `leading` is added between line boxes, so `par(leading: …)` only adds space. In a template's or a plugin's Typst (heal doesn't lint those):
+
+- `par(leading: 0.25em)[…]` doesn't tighten a large title. At 24 pt its lines are 31.2 + 6 = 37.2 pt apart, and the DOCX export reproduces that.
+- `#set par(leading: …)` adds space wherever text isn't a paragraph: in a grid or table cell, a block or a tight list item without `par[…]`. With `0.62em`, those lines are 1.92 times their text size apart.
+- Leave `leading` at the profile's 0. Write a title as `par(leading: 0pt)[…]` if a set rule elsewhere might reach it. Its lines are then 1.3 times its size apart, as in Word.
+
+A tighter pitch for display text, such as 1.1 times the size, is possible on pages only. You'd need `show text: set text(top-edge: …)` around the title, and the DOCX export doesn't follow it yet: it writes the profile's pitch, so the export's lines would sit lower than the PDF's.
+
 ## Which to pick
 
 - **A document panel, a print preview, anything that will be printed: paged.** It is exactly the PDF, page breaks and all, and it is typstream's primary surface, tested and polished first.
