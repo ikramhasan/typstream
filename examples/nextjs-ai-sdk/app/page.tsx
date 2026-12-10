@@ -42,6 +42,7 @@ import { DefaultChatTransport, type UIDataTypes, type UIMessage } from "ai";
 import {
   ArrowUpIcon,
   CheckIcon,
+  ClipboardCopyIcon,
   CopyIcon,
   FileDownIcon,
   FileTextIcon,
@@ -381,6 +382,41 @@ const CopySource = ({ target, text, exportHtml, disabled }: CopySourceProps) => 
   );
 };
 
+/**
+ * Copies the answer formatted, for a paste into Google Docs, Word or LibreOffice: `useTypstream().copyToClipboard()`
+ * writes HTML with its fonts, headings, lists, tables, pictures and equations, and its text. It starts the write
+ * within the click, as Safari needs.
+ */
+const CopyFormatted = ({ copy, disabled }: { copy: TypstreamInfo["copyToClipboard"]; disabled: boolean }) => {
+  const [state, setState] = useState<"idle" | "copying" | "copied" | "failed">("idle");
+  const label =
+    state === "copying"
+      ? "Copying…"
+      : state === "copied"
+        ? "Copied for Google Docs and Word"
+        : state === "failed"
+          ? "Copy failed"
+          : "Copy for Google Docs and Word";
+  return (
+    <Action
+      label={label}
+      disabled={disabled || state === "copying"}
+      onClick={() => {
+        setState("copying");
+        copy()
+          .then(() => setState("copied"))
+          .catch((e: unknown) => {
+            console.error("[typstream] copying the document failed:", e);
+            setState("failed");
+          })
+          .finally(() => setTimeout(() => setState("idle"), 2000));
+      }}
+    >
+      {state === "copied" ? <CheckIcon /> : <ClipboardCopyIcon />}
+    </Action>
+  );
+};
+
 /** A file name from the document's title (an edu template's `title:` or the first heading). */
 const fileName = (source: string, extension: string) => {
   const title = /title:\s*\[([^\]\n]+)\]/.exec(source)?.[1] ?? /^=+\s+(.+)$/m.exec(source)?.[1] ?? "document";
@@ -599,6 +635,7 @@ const Answer = ({ text: answered, streaming, target, answers, busy, onRetry }: A
         <MessageFooter className="gap-1 px-0">
           {/* Exports compile the page view's document, which isn't mounted while the editor shows. */}
           <CopySource target={target} text={text} exportHtml={t.exportHtml} disabled={streaming || editing} />
+          <CopyFormatted copy={t.copyToClipboard} disabled={streaming || editing} />
           <Export
             format={target === "html" ? "html" : "pdf"}
             exportPdf={t.exportPdf}
