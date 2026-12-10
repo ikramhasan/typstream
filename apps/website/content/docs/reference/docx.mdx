@@ -31,4 +31,11 @@ and page breaks with the PDF's (on documents with equations, the text around the
 digits; on documents with pictures, the text outside them and each picture's pixels; on documents in other scripts,
 each line's text or where its ink starts and ends), and runs Microsoft's Open XML validator on every file.
 
-The package's exports (`writeDocx` and the model's types) are internal: other typstream packages use them.
+**The clipboard.** `@typstream/docx/clipboard` writes the same model as clipboard HTML and text, for
+[`copyToClipboard()`](/docs/guides/exports#copy-formatted-beta) (beta): `writeClipboard(model, pictures)` returns a
+`ClipboardDocument`, `{ html, text }`. The HTML is what Google Docs, Word and LibreOffice read from a paste: inline
+styles in points, headings, lists, tables, pictures as `data:` PNGs, equations as Word's OMML with a picture or text
+for the others. The engine's server loads it on the first copy, a chunk of its own.
+
+The package's exports (`writeDocx`, `writeClipboard`, `ClipboardDocument` and the model's types) are for other
+typstream packages: the engine's server calls them.

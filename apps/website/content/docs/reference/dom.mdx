@@ -93,9 +93,27 @@ Renders a streaming Typst document into `element` and keeps it up to date. The r
 
 <auto-type-table path="packages/dom/src/mount.ts" name="MountedTypstream" />
 
+`copyToClipboard()` (beta) copies the document, formatted, for a paste into Google Docs, Word or LibreOffice; call it
+from a click. `exportClipboard()` returns the HTML and text it writes. See
+[Copy, formatted](/docs/guides/exports#copy-formatted-beta).
+
+#### `copyDocument` (beta)
+
+```ts
+const copyDocument: (content: ClipboardContent | Promise<ClipboardContent>) => Promise<void>;
+```
+
+Writes an `exportClipboard()` result to the clipboard as `text/html` and `text/plain`. Pass the export's promise from
+the click that asks for the copy, not its result: the write starts at once, inside the user's action, as Safari
+needs, and is filled in when the export is done. Where `ClipboardItem` is missing it writes the text alone.
+
+```ts
+button.onclick = () => copyDocument(doc.exportClipboard());
+```
+
 #### `TypstreamExportOptions`
 
-What `exportPdf` and `exportDocx` take.
+What `exportPdf`, `exportDocx`, `exportClipboard` and `copyToClipboard` take.
 
 <auto-type-table path="packages/dom/src/mount.ts" name="TypstreamExportOptions" />
 
