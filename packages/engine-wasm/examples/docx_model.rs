@@ -19,7 +19,9 @@ fn main() {
     let docx_pdf = args.iter().any(|a| a == "--docx-pdf");
     // Fonts as subsets of what the document uses (subset.rs), not whole.
     let subset_fonts = args.iter().any(|a| a == "--subset-fonts");
-    args.retain(|a| a != "--docx-pdf" && a != "--subset-fonts");
+    // Clipboard HTML's pictures of equations.
+    let equation_pictures = args.iter().any(|a| a == "--equation-pictures");
+    args.retain(|a| a != "--docx-pdf" && a != "--subset-fonts" && a != "--equation-pictures");
     let (main, fonts, packages, inputs) = common::options(&args);
     // The export compiles the document with the margin probe after it (beside it, so its assets are found).
     let probed = main.with_extension(format!("probed-{}.typ", std::process::id()));
@@ -47,7 +49,7 @@ fn main() {
         }
     };
     fs::create_dir_all(&out).unwrap();
-    let model = docx::model(&doc, subset_fonts);
+    let model = docx::model(&doc, subset_fonts, equation_pictures);
     fs::write(out.join("model.json"), &model.json).unwrap();
     for (i, p) in model.pictures.iter().enumerate() {
         fs::write(out.join(format!("picture-{i}.svg")), &p.svg).unwrap();

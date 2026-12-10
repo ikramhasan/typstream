@@ -49,8 +49,12 @@ export type Revision = number;
  */
 export type CompileTarget = "html" | "paged";
 
-/** What `export/pdf`, `export/html` and `export/docx` produce; servers list theirs in their capabilities. @public */
-export type ExportFormat = "pdf" | "html" | "docx";
+/**
+ * What `export/pdf`, `export/html`, `export/docx` and `export/clipboard` produce; servers list theirs in their
+ * capabilities.
+ * @public
+ */
+export type ExportFormat = "pdf" | "html" | "docx" | "clipboard";
 
 /** Contents of a virtual file. Strings are UTF-8 text files. @public */
 export type FileContent = string | Uint8Array;
@@ -716,6 +720,20 @@ export interface ExportParams extends DocumentParams {
 export type DocxFonts = "subset" | "full";
 
 /**
+ * A document for the clipboard (`export/clipboard`): what a copy puts there so that a paste into Google Docs, Word or
+ * LibreOffice keeps its formatting. @beta
+ */
+export interface ClipboardContent {
+  /**
+   * HTML for the clipboard's `text/html`: inline styles in points, headings, lists, tables, pictures as `data:` PNGs,
+   * and equations as Word's math with a picture of Typst's drawing for other programs.
+   */
+  html: string;
+  /** The document's text for `text/plain`: paragraphs on lines, a table's cells apart by tabs, equations as text. */
+  text: string;
+}
+
+/**
  * `ok` carries the bytes or text; `error` means the document doesn't compile.
  * Diagnostics are included either way.
  * @public
@@ -860,6 +878,11 @@ export interface RequestMap {
    * `docx` in the server's `exports`.
    */
   "export/docx": { params: ExportParams; result: ExportResult<Uint8Array> };
+  /**
+   * The current revision as HTML and text for the clipboard, from the same document model as `export/docx`. Needs
+   * `clipboard` in the server's `exports`. @beta
+   */
+  "export/clipboard": { params: ExportParams; result: ExportResult<ClipboardContent> };
   /** Click-to-edit: the source that made a point on a page. Needs `resolveSpan`. @beta */
   "resolve/span": { params: ResolveSpanParams; result: ResolveSpanResult };
   /** Cursor sync: where an offset was laid out on the pages. Needs `resolveLocation`. @beta */

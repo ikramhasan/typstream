@@ -9,6 +9,7 @@ import {
   applyEdit,
   type ClientCapabilities,
   type ClientMessage,
+  type ClipboardContent,
   type CompileFallback,
   type CompileMode,
   type CompileParams,
@@ -1086,6 +1087,23 @@ class Server implements EngineServer {
       // The writer loads on the first DOCX export: it isn't part of the worker's own code.
       const { writeDocx } = await import("@typstream/docx");
       return { uri, rev, diagnostics, status: "ok", data: writeDocx(JSON.parse(r.model), r.fonts, r.pictures) };
+    },
+
+    "export/clipboard": async ({ uri, rev, inputs }: ExportParams): Promise<ExportResult<ClipboardContent>> => {
+      const doc = this.current(uri, rev);
+      const exportModel = doc.compiler.exportDocxModel?.bind(doc.compiler);
+      if (!this.adapter.exports.includes("clipboard") || !exportModel) this.unsupported("Clipboard export");
+      await doc.packages.prepare(doc.prefix + doc.text, performance.now() + FIX_BUDGET_MS.final);
+      await this.generate(doc, "final");
+      this.sync(doc, inputs);
+      this.writeFixed(doc, doc.text + DOCX_MARGIN_PROBE, false, (p) => p);
+      // The DOCX model with a picture of every equation: Google Docs and LibreOffice keep only the text of MathML.
+      const r = await this.exportOnce(doc, () => exportModel({ mode: "final", equationPictures: true }));
+      const diagnostics = this.diagnostics(doc, r.diagnostics);
+      if (r.model === null) return { uri, rev, diagnostics, status: "error" };
+      // The writer loads on the first copy, a chunk of its own.
+      const { writeClipboard } = await import("@typstream/docx/clipboard");
+      return { uri, rev, diagnostics, status: "ok", data: writeClipboard(JSON.parse(r.model), r.pictures ?? []) };
     },
 
     "export/pdf": async ({ uri, rev, inputs }: ExportParams): Promise<ExportResult<Uint8Array>> => {

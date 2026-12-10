@@ -6,6 +6,7 @@
 
 import { Artifact } from '@typstream/core';
 import { ClientMessage } from '@typstream/core';
+import { ClipboardContent } from '@typstream/core';
 import { CompileResult } from '@typstream/core';
 import { CompileTarget } from '@typstream/core';
 import { Diagnostic } from '@typstream/core';
@@ -119,6 +120,8 @@ export interface EngineConnection {
 export interface EngineDocument {
     applyEdit(edit: TextEdit): void;
     dispose(): void;
+    // @beta
+    exportClipboard(options?: ExportOptions): Promise<ClipboardContent>;
     // @beta
     exportDocx(options?: ExportOptions): Promise<Uint8Array>;
     exportHtml(options?: ExportOptions): Promise<string>;

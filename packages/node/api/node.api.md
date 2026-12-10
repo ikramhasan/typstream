@@ -140,7 +140,8 @@ export interface RenderData {
 }
 
 // @internal
-export const renderDocxModel: (source: string, options?: RenderOptions) => Promise<{
+export const renderDocxModel: (source: string, options?: RenderOptions,
+equationPictures?: boolean) => Promise<{
     ok: true;
     diagnostics: Diagnostic[];
     model: DocxModel;

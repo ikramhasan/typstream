@@ -12,6 +12,7 @@ const alias = {
   // Before the package's own: an alias is a prefix.
   "@typstream/engine/prefetch": new URL("../engine/src/prefetch.ts", import.meta.url).pathname,
   "@typstream/engine": new URL("../engine/src/index.ts", import.meta.url).pathname,
+  "@typstream/docx/clipboard": new URL("../docx/src/clipboard.ts", import.meta.url).pathname,
   "@typstream/docx": new URL("../docx/src/index.ts", import.meta.url).pathname,
   "@typstream/dom": new URL("../dom/src/index.ts", import.meta.url).pathname,
   "@typstream/react": new URL("../react/src/index.ts", import.meta.url).pathname,

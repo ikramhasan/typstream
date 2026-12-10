@@ -846,6 +846,39 @@ describe("compile_docx_model", () => {
     expect(font.length * 4).toBeLessThan(((whole.fonts as Uint8Array[])[math] as Uint8Array).length);
   });
 
+  it("pictures equations for clipboard HTML with equation_pictures, a display equation's number left out", () => {
+    type Run = { math?: unknown; display?: boolean; picture?: { index: number; y: number } };
+    const equations = (source: string, pictures?: boolean) => {
+      engine.set_source("/main.typ", source + Engine.docx_margin_probe());
+      const result = engine.compile_docx_model(false, pictures);
+      const model = JSON.parse(result.model as string);
+      const runs: Run[] = [];
+      const walk = (blocks: { runs?: Run[]; rows?: { cells: { blocks: unknown[] }[] }[] }[]) => {
+        for (const b of blocks) {
+          runs.push(...(b.runs ?? []).filter((r) => r.math));
+          for (const row of b.rows ?? []) for (const cell of row.cells) walk(cell.blocks as typeof blocks);
+        }
+      };
+      walk(model.sections[0].blocks);
+      return { runs, pictures: model.pictures as { width: number; height: number }[], data: result.pictures };
+    };
+    const source = "Inline $a/b$ here.\n\n$ x + y = z $";
+    expect(equations(source).runs.every((r) => r.picture === undefined)).toBe(true);
+    const plain = equations(source, true);
+    expect(plain.runs).toHaveLength(2);
+    for (const r of plain.runs) expect(plain.data?.[r.picture?.index as number]?.png.length).toBeGreaterThan(100);
+    // The inline fraction's picture reaches below the baseline (its top is above it).
+    expect((plain.runs[0] as Run).picture?.y).toBeLessThan(0);
+    const numbered = equations(`#set math.equation(numbering: "(1)")\n${source}`, true);
+    const width = (e: typeof plain) => e.pictures[(e.runs[1] as Run).picture?.index as number]?.width as number;
+    expect(Math.abs(width(numbered) - width(plain))).toBeLessThan(1);
+    // An inline equation Typst breaks over lines has none: a picture of its first line would show only part of it.
+    const terms = Array.from({ length: 30 }, (_, i) => `${i + 1}/${i + 2}`).join(" + ");
+    const broken = equations(`Sum: $${terms}$.`, true);
+    expect(broken.runs).toHaveLength(1);
+    expect((broken.runs[0] as Run).picture).toBeUndefined();
+  });
+
   it("subsets a list label Word has no numbering for with the face its paragraph starts in", () => {
     // Bengali digits are text labels, set in the first run's face: here the bold one.
     engine.set_source(

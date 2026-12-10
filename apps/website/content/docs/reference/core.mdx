@@ -705,7 +705,7 @@ A structure element around some of a page's text runs: a heading, a list or its 
 ### Exports
 
 ```ts
-type ExportFormat = "pdf" | "html";
+type ExportFormat = "pdf" | "html" | "docx" | "clipboard";
 type ExportResult<Data> = DocumentParams & { diagnostics: Diagnostic[] } & (
   | { status: "ok"; data: Data }
   | { status: "error" }
@@ -714,7 +714,9 @@ type ExportResult<Data> = DocumentParams & { diagnostics: Diagnostic[] } & (
 
 `export/pdf` and `export/html` take `ExportParams` (`uri`, `rev`, optional `inputs`) and export the current revision
 in a final, anchor-free form. `export/docx` also takes `fonts`, a `DocxFonts`: `"full"` (the default) embeds each font
-whole, `"subset"` as a subset of the glyphs the document uses. `error` means the document doesn't compile; diagnostics are included either way.
+whole, `"subset"` as a subset of the glyphs the document uses. `export/clipboard` (beta) returns a `ClipboardContent`,
+`{ html, text }`: the document for the clipboard, HTML a paste into Google Docs, Word or LibreOffice keeps the
+formatting of, and its text. `error` means the document doesn't compile; diagnostics are included either way.
 
 ### Resolving positions (beta)
 

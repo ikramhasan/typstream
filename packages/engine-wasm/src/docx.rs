@@ -84,7 +84,7 @@ pub struct Model {
 }
 
 /// The model of `doc`, its fonts whole or, with `subset`, subsets of what it uses (subset.rs).
-pub fn model(doc: &PagedDocument, subset: bool) -> Model {
+pub fn model(doc: &PagedDocument, subset: bool, equation_pictures: bool) -> Model {
     let pages = doc.pages();
     let margin_value = doc
         .introspector()
@@ -130,6 +130,7 @@ pub fn model(doc: &PagedDocument, subset: bool) -> Model {
         background: HashSet::new(),
         anchored: HashMap::new(),
         marginal: false,
+        equation_pictures,
     };
     let sections = builder.sections(pages);
     let mut json = json!({
@@ -1271,6 +1272,11 @@ enum Run {
         size: f64,
         color: String,
         display: bool,
+        /// A picture of it, for clipboard HTML (`equation_pictures`): its index and where its top is below the
+        /// baseline (display: below the paragraph's top).
+        picture: Option<Json>,
+        /// An inline one's index in `lines`' equations, to drop the picture of one Typst broke over lines.
+        equation: Option<usize>,
     },
 }
 
@@ -1282,6 +1288,8 @@ struct Equation {
     size: f64,
     /// Written in the line it starts in.
     written: bool,
+    /// Typst broke it over lines: a picture of the line it starts in would show only part of it.
+    broken: bool,
 }
 
 struct Line {
@@ -1335,6 +1343,8 @@ struct Builder {
     anchored: HashMap<usize, usize>,
     /// Laying out a header or footer: a placed drawing there is anchored to the page (a band the text sits on).
     marginal: bool,
+    /// Equations get pictures too (`Run::Math`'s `picture`), for clipboard HTML.
+    equation_pictures: bool,
 }
 
 /// A region blocks flow in: the page's content area, a cell, a framed block.
@@ -2680,7 +2690,8 @@ impl Builder {
                             h: t.size * 1.2,
                         },
                         eq,
-                        None,
+                        // With `equation_pictures`, its glyphs are drawn in the equation's picture.
+                        self.equation_pictures.then_some(id),
                         id,
                         t.y,
                     ));
@@ -2691,6 +2702,7 @@ impl Builder {
                         font: None,
                         size: 11.0,
                         written: false,
+                        broken: false,
                     });
                     equation = Some((equations.len() - 1, elem.location()));
                 }
@@ -2714,7 +2726,7 @@ impl Builder {
                         h: (s.y1 - s.y0).abs().max(0.1),
                     },
                     eq,
-                    None,
+                    self.equation_pictures.then_some(id),
                     id,
                     s.y0,
                 )),
@@ -3045,20 +3057,34 @@ impl Builder {
                 (None, Some(r)) => {
                     match eq.map(|e| &mut equations[e]) {
                         // An equation broken over lines is Word's to break: all of it goes where it starts.
-                        Some(Equation { written: true, .. }) => {}
+                        Some(Equation {
+                            written: true,
+                            broken,
+                            ..
+                        }) => *broken = true,
                         Some(Equation {
                             math: Some(math),
                             font: Some((math_font, color)),
                             size: math_size,
                             written,
+                            ..
                         }) => {
                             *written = true;
+                            let (math, font, size, color) = (math.clone(), *math_font, *math_size, color.clone());
+                            let picture = if self.equation_pictures {
+                                self.picture(&drawings, r, true)
+                                    .map(|(k, p)| json!({ "index": k, "y": round(p.y - baseline) }))
+                            } else {
+                                None
+                            };
                             line.runs.push(Run::Math {
-                                math: math.clone(),
-                                font: *math_font,
-                                size: *math_size,
-                                color: color.clone(),
+                                math,
+                                font,
+                                size,
+                                color,
                                 display: false,
+                                picture,
+                                equation: eq,
                             });
                         }
                         _ => {
@@ -3202,6 +3228,21 @@ impl Builder {
                     line.runs.insert(0, run);
                 }
                 line.left = r.x;
+            }
+        }
+        // An equation Typst broke over lines has no picture: clipboard HTML writes its text instead.
+        for line in lines.iter_mut() {
+            for run in line.runs.iter_mut() {
+                if let Run::Math {
+                    picture,
+                    equation: Some(e),
+                    ..
+                } = run
+                {
+                    if equations[*e].broken {
+                        *picture = None;
+                    }
+                }
             }
         }
         lines.retain(|l| !l.runs.is_empty());
@@ -3910,6 +3951,7 @@ impl Builder {
         let mut numbered = false;
         let mut size = 11.0;
         let mut texts: Vec<(usize, &Text)> = Vec::new();
+        let mut text_ids: Vec<usize> = Vec::new();
         let mut rects: Vec<(usize, Rect)> = Vec::new();
         // The equation's frame: as tall as Typst set it (glyphs' boxes are a guess at their extent).
         let mut frame: Option<Rect> = None;
@@ -3922,7 +3964,10 @@ impl Builder {
                     numbered = m["numbered"].as_bool().unwrap_or(false);
                     size = m["size"].as_f64().unwrap_or(11.0);
                 }
-                Kind::Text(t) => texts.push((page, t)),
+                Kind::Text(t) => {
+                    texts.push((page, t));
+                    text_ids.push(id);
+                }
                 Kind::Seg(s) => rects.push((
                     page,
                     Rect {
@@ -3940,6 +3985,7 @@ impl Builder {
         let &(page, first) = texts.first()?;
         // The number: the last text, apart from the rest (Typst sets it at the area's edge).
         let mut number = None;
+        let mut number_id = None;
         if numbered && texts.len() > 1 {
             let (_, last) = texts[texts.len() - 1];
             let body = &texts[..texts.len() - 1];
@@ -3950,6 +3996,7 @@ impl Builder {
             let left = body.iter().map(|(_, t)| t.x).fold(f64::MAX, f64::min);
             if last.x > right + 2.0 || last.x + last.width < left - 2.0 {
                 number = texts.pop().map(|(_, t)| t.clone());
+                number_id = text_ids.pop();
             }
         }
         for (p, t) in &texts {
@@ -3984,13 +4031,24 @@ impl Builder {
         let font = self.fonts.get(&first.font);
         let width = area.right - area.left;
         let centered = ((r.x - area.left) - (area.right - r.right())).abs() < 2.0;
+        let first_color = first.color.clone();
+        // Clipboard HTML's picture of it: the body only, its number is a run of its own.
+        let picture = if self.equation_pictures {
+            let body: Vec<usize> = ids.iter().copied().filter(|&id| Some(id) != number_id).collect();
+            self.picture(&body, r, true)
+                .map(|(k, p)| json!({ "index": k, "y": round(p.y - r.y) }))
+        } else {
+            None
+        };
         let equation = |left: f64, align: &str| {
             let run = Run::Math {
                 math: math.clone(),
                 font,
                 size,
-                color: first.color.clone(),
+                color: first_color.clone(),
                 display: true,
+                picture: picture.clone(),
+                equation: None,
             };
             json!({
                 "type": "p",
@@ -5523,6 +5581,8 @@ fn run_json(run: &Run) -> Json {
             size,
             color,
             display,
+            picture,
+            ..
         } => {
             let mut m = Map::new();
             m.insert("math".into(), math.clone());
@@ -5533,6 +5593,9 @@ fn run_json(run: &Run) -> Json {
             }
             if *display {
                 m.insert("display".into(), json!(true));
+            }
+            if let Some(p) = picture {
+                m.insert("picture".into(), p.clone());
             }
             Json::Object(m)
         }

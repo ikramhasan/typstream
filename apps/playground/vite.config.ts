@@ -27,6 +27,7 @@ export default defineConfig({
       { find: "@typstream/corpus/stream", replacement: `${root}corpus/src/stream.ts` },
       { find: "@typstream/mindmap/react", replacement: `${root}packages/mindmap/src/react.tsx` },
       { find: "@typstream/engine/prefetch", replacement: `${root}packages/engine/src/prefetch.ts` },
+      { find: "@typstream/docx/clipboard", replacement: `${root}packages/docx/src/clipboard.ts` },
       {
         find: /^@typstream\/(core|heal|engine|docx|html-compat|dom|react|universe|mindmap|edu|google-fonts|syntax|editor-core|editor-react)$/,
         replacement: `${root}packages/$1/src/index.ts`,

@@ -1,19 +1,20 @@
 ---
-title: "Exports: PDF, DOCX, HTML and source"
-description: Export a rendered document as a PDF, an editable Word file, a standalone HTML file or its Typst source, in the browser or on the server, and handle export errors.
+title: "Exports: PDF, DOCX, HTML, source and the clipboard"
+description: Export a rendered document as a PDF, an editable Word file, a standalone HTML file or its Typst source, copy it formatted for Google Docs and Word, in the browser or on the server, and handle export errors.
 ---
 
 A document on screen can be saved four ways: as a **PDF**, as an editable **Word file** (DOCX), as an **HTML file**
-that opens on its own, or as its **Typst source**. Exports run in the same engine that renders the preview, so the file matches what the reader sees,
+that opens on its own, or as its **Typst source**. It can also be **copied, formatted**, for a paste into Google Docs,
+Word or LibreOffice. Exports run in the same engine that renders the preview, so the file matches what the reader sees,
 and they don't need a second download or a server.
 
 ## Where the exports are
 
-| | PDF | DOCX (beta) | HTML | Source |
-|---|---|---|---|---|
-| `EngineDocument` (`@typstream/engine`) | `exportPdf(options?)` | `exportDocx(options?)` | `exportHtml(options?)`: Typst's raw HTML | `exportSource()` |
-| `MountedTypstream` (`@typstream/dom`) | `exportPdf(options?)` | `exportDocx(options?)` | `exportHtml(options?)`: a standalone file | `exportSource()` |
-| React (`typstream`, `@typstream/react`) | `exportPdf(options?)` | `exportDocx(options?)` | `exportHtml(options?)`: a standalone file | `exportSource()` |
+| | PDF | DOCX (beta) | HTML | Source | Clipboard (beta) |
+|---|---|---|---|---|---|
+| `EngineDocument` (`@typstream/engine`) | `exportPdf(options?)` | `exportDocx(options?)` | `exportHtml(options?)`: Typst's raw HTML | `exportSource()` | `exportClipboard(options?)` |
+| `MountedTypstream` (`@typstream/dom`) | `exportPdf(options?)` | `exportDocx(options?)` | `exportHtml(options?)`: a standalone file | `exportSource()` | `copyToClipboard(options?)`, `exportClipboard(options?)` |
+| React (`typstream`, `@typstream/react`) | `exportPdf(options?)` | `exportDocx(options?)` | `exportHtml(options?)`: a standalone file | `exportSource()` | `copyToClipboard(options?)`, `exportClipboard(options?)` |
 
 In React, the exports are on `useTypstream()` (`t.exportPdf()`) and on the handle `<Typstream ref>` gives you. They
 are `MountedTypstream`'s: the component mounts one. Documents open when their element comes near the viewport, or when
@@ -36,7 +37,7 @@ as a finished document) with the document's preamble and files, in the engine's 
 
 ### Inputs
 
-`exportPdf`, `exportDocx` and `exportHtml` take `{ inputs }`, `sys.inputs` for that export only. Use them when the export should
+`exportPdf`, `exportDocx`, `exportHtml`, `exportClipboard` and `copyToClipboard` take `{ inputs }`, `sys.inputs` for that export only. Use them when the export should
 differ from the preview: a teacher's copy (`{ showAnswers: "true" }`, see
 [edu documents](/docs/guides/edu-documents#export-the-students-and-teachers-pdfs)), or a student's copy
 (`{ showAnswers: "false" }`) while the preview shows answers.
@@ -134,6 +135,43 @@ machine without the font installed.
 Google Docs opens the file with its own spacing: it has no exact line heights, so lines are spaced as multiples of
 the font's and its pages can break in other places. Pictures and the space around them keep their size there, so text
 doesn't run under a picture.
+
+## Copy, formatted (beta)
+
+Copying the Typst source and pasting it into Google Docs gives Typst markup, not the document. `copyToClipboard()`
+puts the document on the clipboard as those programs read it: HTML for a paste into **Google Docs, Word or
+LibreOffice**, and its text for a paste anywhere else.
+
+```tsx
+const t = useTypstream();
+// …
+<button onClick={() => t.copyToClipboard()}>Copy for Google Docs</button>
+```
+
+Call it from the click (or key) that asks for the copy: browsers write to the clipboard only during a user's action.
+It starts the write at once and fills it in when the export is done, which Safari needs. It resolves once the document
+is on the clipboard, and rejects with the export's `ExportError`, or with the browser's error when the page may not
+write to the clipboard (not focused, not a secure context). Without React, `mountTypstream(…).copyToClipboard()` is
+the same, and `copyDocument(doc.exportClipboard())` from `@typstream/dom` copies an `EngineDocument`.
+
+The HTML is written from the same document model as the DOCX export, with inline styles in points:
+
+- fonts, sizes, bold and italic, colours, highlights, links, superscripts and subscripts;
+- headings as headings (they are in Google Docs' outline), paragraphs with Typst's spacing, alignment and indents;
+- lists as numbered and bulleted lists, tables with Typst's column widths, borders and fills, `columns` side by side;
+- answer lines and blanks, images, drawings and diagrams as pictures of Typst's drawing;
+- equations as Word's own math, editable in Word. Other programs get a picture of Typst's drawing of a display equation
+  or a fraction, and an inline equation of letters, numbers and scripts as text.
+
+Each font is followed by one Google Docs knows (`'Libertinus Serif', 'Times New Roman', serif`): Docs keeps only the
+families in its font menu, and shows any other in Arial. Word and LibreOffice use the document's font where it is
+installed. A paste can't keep page headers and footers, tab stops (a tab is a space) or Typst's exact line heights.
+
+`exportClipboard()` returns the `{ html, text }` for writing them yourself, in a `copy` event for instance:
+
+```ts
+const { html, text } = await doc.exportClipboard();
+```
 
 ## HTML
 

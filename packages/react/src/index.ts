@@ -3,6 +3,7 @@
 
 export type {
   AppliedFix,
+  ClipboardContent,
   CompiledEvent,
   CompileReport,
   DocumentEvent,

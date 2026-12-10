@@ -325,7 +325,7 @@ describe(`exports in ${browser}`, { timeout: 120_000 }, () => {
 
   it("exports a PDF with the paged preview's pages, and HTML without source anchors", async () => {
     const { engine, events } = await start();
-    expect((await engine.ready).capabilities.exports).toEqual(["html", "pdf", "docx"]);
+    expect((await engine.ready).capabilities.exports).toEqual(["html", "pdf", "docx", "clipboard"]);
     const doc = engine.open({ target: "paged", text: FIVE_PAGES });
     doc.finish();
     const done = await until(doc, (s) => s.status === "done");
@@ -345,6 +345,10 @@ describe(`exports in ${browser}`, { timeout: 120_000 }, () => {
     // The worker loads the DOCX writer on this first DOCX export, a chunk of its own (#131).
     const docx = await doc.exportDocx();
     expect(new TextDecoder().decode(docx.subarray(0, 2))).toBe("PK");
+    // And the clipboard writer on the first copy, another chunk.
+    const copy = await doc.exportClipboard();
+    expect(copy.html).toContain("<!--StartFragment-->");
+    expect(copy.text).toContain("A five page handout");
     expect(trouble(events)).toEqual([]);
     engine.dispose();
   });

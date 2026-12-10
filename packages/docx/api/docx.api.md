@@ -255,6 +255,10 @@ export interface DocxMathRun {
     font: number;
     // (undocumented)
     math: DocxMath[];
+    picture?: {
+        index: number;
+        y: number;
+    };
     size: number;
 }
 

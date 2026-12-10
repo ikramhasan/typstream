@@ -101,9 +101,12 @@ export interface AdapterDocument {
    * `@typstream/docx`'s `DocxModel` as JSON, `fonts` the data of the faces it names and `pictures` the SVG and PNG of
    * the pictures it refers to (#133). The server appends {@link DOCX_MARGIN_PROBE} to `/main.typ` first and writes
    * the file. Only when `exports` include `"docx"`. The fonts are whole unless `subsetFonts`: then subsets of the glyphs
-   * the document uses (with every table Word shapes and lays equations out with, glyph ids unchanged).
+   * the document uses (with every table Word shapes and lays equations out with, glyph ids unchanged). With
+   * `equationPictures`, every equation run also has a picture (for `export/clipboard`, whose HTML needs them).
    */
-  exportDocxModel?(options?: AdapterCompileOptions & { subsetFonts?: boolean }): MaybePromise<
+  exportDocxModel?(
+    options?: AdapterCompileOptions & { subsetFonts?: boolean; equationPictures?: boolean },
+  ): MaybePromise<
     AdapterCompileResult & {
       model: string | null;
       fonts: Uint8Array[];

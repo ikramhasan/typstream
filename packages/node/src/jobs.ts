@@ -31,6 +31,8 @@ export interface Job {
   token?: string;
   /** `docx` only: the fonts as subsets of what the document uses, not whole. */
   subsetFonts?: boolean;
+  /** `docx` only: a picture of every equation too (`export/clipboard`). */
+  equationPictures?: boolean;
 }
 
 export interface JobResult {

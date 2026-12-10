@@ -5,6 +5,7 @@
 ```ts
 
 import { AppliedFix } from '@typstream/react';
+import { ClipboardContent } from '@typstream/react';
 import { CompiledEvent } from '@typstream/react';
 import { CompileReport } from '@typstream/react';
 import { createEngine } from '@typstream/engine';
@@ -50,6 +51,8 @@ import { useTypstream } from '@typstream/react';
 import { WatchdogEvent } from '@typstream/react';
 
 export { AppliedFix }
+
+export { ClipboardContent }
 
 export { CompiledEvent }
 

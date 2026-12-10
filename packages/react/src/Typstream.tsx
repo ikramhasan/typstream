@@ -4,6 +4,7 @@
 // StrictMode-safe: the second mount opens a fresh document), and every render
 // passes the latest props to `update()`, which acts only on what changed.
 
+import type { ClipboardContent } from "@typstream/core";
 import {
   type MountedTypstream,
   mountTypstream,
@@ -85,6 +86,18 @@ export interface TypstreamHandle {
    */
   exportDocx(options?: TypstreamDocxExportOptions): Promise<Uint8Array>;
   /**
+   * Exports the document for the clipboard: HTML that keeps its formatting when pasted into Google Docs, Word or
+   * LibreOffice, and its text, for writing it yourself. Otherwise as {@link TypstreamHandle.exportPdf}. @beta
+   */
+  exportClipboard(options?: TypstreamExportOptions): Promise<ClipboardContent>;
+  /**
+   * Copies the document, formatted, to the clipboard: a paste into Google Docs, Word or LibreOffice keeps its fonts,
+   * headings, lists, tables, pictures and equations, a paste anywhere else its text. Call it from the click that asks
+   * for it (browsers write to the clipboard only during a user's action). Otherwise as
+   * {@link TypstreamHandle.exportPdf}. @beta
+   */
+  copyToClipboard(options?: TypstreamExportOptions): Promise<void>;
+  /**
    * The source the exports compile: the healed input, as a `.typ` file would
    * hold it. Opens a lazy document that hasn't opened yet. Throws when the
    * component isn't mounted.
@@ -123,6 +136,9 @@ export const createHandle = () => {
     exportPdf: async (options) => mount().exportPdf(options),
     exportHtml: async (options) => mount().exportHtml(options),
     exportDocx: async (options) => mount().exportDocx(options),
+    exportClipboard: async (options) => mount().exportClipboard(options),
+    // The write starts before this returns: an async function runs to its first `await` at once.
+    copyToClipboard: async (options) => mount().copyToClipboard(options),
     exportSource: () => mount().exportSource(),
   };
   const attach = (next: MountedTypstream | null) => {

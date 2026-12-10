@@ -152,7 +152,9 @@ export const render = async <F extends RenderFormat>(
   const t0 = performance.now();
   // A DOCX export's compile records the page margins, which laid-out pages don't keep.
   const text = format === "docx" ? source + DOCX_MARGIN_PROBE : source;
-  const compiled = await compileOnce(text, format, options, format === "docx" && options.fonts === "subset");
+  const compiled = await compileOnce(text, format, options, {
+    subsetFonts: format === "docx" && options.fonts === "subset",
+  });
   const diagnostics = normalizeDiagnostics(compiled.diagnostics);
   const r = compiled.result;
   const ms = performance.now() - t0;
@@ -177,6 +179,8 @@ export const render = async <F extends RenderFormat>(
 export const renderDocxModel = async (
   source: string,
   options: RenderOptions = {},
+  /** A picture of every equation too, as `export/clipboard` asks. */
+  equationPictures = false,
 ): Promise<
   | {
       ok: true;
@@ -187,7 +191,10 @@ export const renderDocxModel = async (
     }
   | { ok: false; diagnostics: Diagnostic[] }
 > => {
-  const compiled = await compileOnce(source + DOCX_MARGIN_PROBE, "docx", options, options.fonts === "subset");
+  const compiled = await compileOnce(source + DOCX_MARGIN_PROBE, "docx", options, {
+    subsetFonts: options.fonts === "subset",
+    equationPictures,
+  });
   const diagnostics = normalizeDiagnostics(compiled.diagnostics);
   const r = compiled.result;
   if (!compiled.ok || !r?.model) return { ok: false, diagnostics };

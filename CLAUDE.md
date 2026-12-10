@@ -22,7 +22,8 @@ packages/engine-wasm  @typstream/engine-wasm: Typst 0.15.1 as wasm (Rust crate +
                   what Word can't draw (`src/picture.rs`: typst-svg, and `src/raster/`, typst-render vendored without
                   PDF images, for their PNG).
 packages/docx     @typstream/docx: the DOCX writer (OOXML from engine-wasm's model, fonts embedded, fflate); the engine's server
-                  loads it on the first `export/docx` (#131).
+                  loads it on the first `export/docx` (#131). `./clipboard`: the same model as clipboard HTML and text
+                  for `copyToClipboard()` (`export/clipboard`), loaded on the first copy.
 packages/html-compat  @typstream/html-compat: Typst prelude + CSS so HTML export keeps grid, align, shapes, place, … (tests need the engine).
 packages/universe @typstream/universe: the Typst Universe packages allowed by default (CeTZ, fletcher, cetz-plot, physica, unify,
                   chemformula, alchemist), vendored tarballs + integrity, as an allowlist plugin. The engine loads packages
@@ -128,7 +129,7 @@ In `packages/engine-wasm` (Rust build, ~3 min cold):
 In `packages/engine`:
 - `pnpm test`: the `node` vitest project (client against a fake worker; server and protocol conformance against engine-wasm in-process). Needs engine-wasm's `dist/`.
 - `pnpm test:browser`: the `browser` project, the real worker in Chromium, Firefox and WebKit (vitest browser mode, Playwright). `BROWSERS=chromium` runs one.
-- `pnpm size`: main thread ≤ 10.5 KB, worker JS ≤ 40 KB, `@typstream/engine/websocket` and `@typstream/engine/images` ≤ 1.5 KB gzipped each, `@typstream/engine/prefetch` ≤ 3 KB, the DOCX writer the worker `import()`s ≤ 14.6 KB.
+- `pnpm size`: main thread ≤ 10.5 KB, worker JS ≤ 40 KB, `@typstream/engine/websocket` and `@typstream/engine/images` ≤ 1.5 KB gzipped each, `@typstream/engine/prefetch` ≤ 3 KB, the DOCX writer the worker `import()`s ≤ 14.6 KB, and the clipboard writer (`@typstream/docx/clipboard`) ≤ 5.8 KB.
 - Every compile follows the layout profile (#129): the server puts `LAYOUT_PROFILE` (`src/server/profile.ts`) before
   every compile's and export's preamble (constant 1.3em pitch, ragged right, no hyphenation, unbreakable table rows),
   so a DOCX can match the pages; heal's `layout-profile` lint removes what would beat it. In HTML compiles it changes
@@ -190,7 +191,7 @@ In `packages/dom`:
 
 In `packages/react`:
 - `pnpm test`: Node tests (provider merging, the shared engine's lifetime). `pnpm test:browser`: `<Typstream>` with React Testing Library against the real engine worker in Chromium, Firefox and WebKit (StrictMode, lazy opening, worker cleanup). `BROWSERS=chromium` runs one. Needs engine-wasm's `dist/`.
-- `pnpm size`: ≤ 35.6 KB gzipped including `@typstream/dom` (React and the engine external).
+- `pnpm size`: ≤ 36 KB gzipped including `@typstream/dom` (React and the engine external).
 - Its bundle starts with `"use client"` (tsup banner), as does `typstream`'s, for Next.js's App Router.
 
 In `packages/syntax`: `pnpm build` runs `build.sh` (the crate to `wasm/`, skipped when `wasm/.inputs` matches, then

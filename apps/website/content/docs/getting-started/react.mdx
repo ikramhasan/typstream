@@ -170,6 +170,7 @@ function Answer({ text, streaming }: { text: string; streaming: boolean }) {
 | `openFrames` | Constructs still open at the end of the text, innermost first. |
 | `healedSource` | The healed text the engine compiled. |
 | `exportPdf()`, `exportDocx()`, `exportHtml()`, `exportSource()` | The document as a PDF (bytes), an editable DOCX file (bytes, beta), a standalone HTML file or its Typst source, at the document's own page size. See [Exports](/docs/guides/exports). |
+| `copyToClipboard()` | Copies the document, formatted, for a paste into Google Docs, Word or LibreOffice (beta); call it from a click. See [Copy, formatted](/docs/guides/exports#copy-formatted-beta). |
 | `document` | The engine document, once it has opened. |
 | `state` | The whole `DocumentState`, `null` until the document opens. |
 

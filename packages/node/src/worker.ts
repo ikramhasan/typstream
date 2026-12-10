@@ -66,7 +66,7 @@ const run = (job: Job): JobResult => {
       return { ok: r.ok, diagnostics: r.diagnostics, pdf: r.pdf, pageCount: r.pageCount, compileMs: r.ms };
     }
     case "docx": {
-      const r = engine.compile_docx_model(job.subsetFonts ?? false);
+      const r = engine.compile_docx_model(job.subsetFonts ?? false, job.equationPictures ?? false);
       return {
         ok: r.ok,
         diagnostics: r.diagnostics,

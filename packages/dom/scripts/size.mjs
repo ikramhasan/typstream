@@ -38,6 +38,6 @@ const ok = [
   // over each page, its CSS and the covered text hidden, 0.4 KB) made it 6.76 KB; 6.8 KB until SVG images drawn at a
   // whole pixel (paint.ts's drawWhole, Firefox's resampled SVG images; 0.36 KB) made it 7.12 KB.
   await measure("@typstream/dom (paged renderer)", "src/paged/index.ts", 7.2 * 1024),
-  await measure("@typstream/dom (standalone HTML export)", "src/export/index.ts", 2 * 1024),
+  await measure("@typstream/dom (standalone HTML export)", "src/export/standalone.ts", 2 * 1024),
 ];
 process.exitCode = ok.every(Boolean) ? 0 : 1;
