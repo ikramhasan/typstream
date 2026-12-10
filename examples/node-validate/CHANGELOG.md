@@ -1,5 +1,14 @@
 # @typstream/example-node-validate
 
+## 0.0.4
+
+### Patch Changes
+
+- Updated dependencies [15bed91]
+- Updated dependencies [1d5e472]
+- Updated dependencies [9c90111]
+  - @typstream/node@0.2.0
+
 ## 0.0.3
 
 ### Patch Changes

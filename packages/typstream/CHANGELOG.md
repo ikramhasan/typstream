@@ -1,5 +1,28 @@
 # typstream
 
+## 0.3.0
+
+### Minor Changes
+
+- 15bed91: Copy a document, formatted, for a paste into Google Docs, Word or LibreOffice (beta): `copyToClipboard()` on `useTypstream()`, the `<Typstream>` handle and `mountTypstream`, and `copyDocument(doc.exportClipboard())` from `@typstream/dom` for an `EngineDocument`. It writes `text/html` and `text/plain` in one `ClipboardItem`, starting the write within the click (Safari). The HTML comes from the DOCX export's document model (`export/clipboard` in the protocol, `ClipboardContent`; `@typstream/docx/clipboard`'s `writeClipboard`, loaded by the worker on the first copy): fonts with a family Google Docs knows after them, sizes, colours, headings, lists, tables, pictures, and equations as Word's math with a picture of Typst's drawing, or text, for the other programs. engine-wasm's `compile_docx_model` takes `equation_pictures`. `exportClipboard()` returns the HTML and text for writing them yourself. `@typstream/node`'s protocol server exports it too, and now sends the pictures of a DOCX export.
+- 1d5e472: DOCX exports can embed their fonts as subsets of the glyphs the document uses: `exportDocx({ fonts: "subset" })`, `render(source, "docx", { fonts: "subset" })` in `@typstream/node`, `ExportParams.fonts` in the protocol (`DocxFonts`). A two-page brief in Liberation Sans goes from 481 KB to 113 KB, a worksheet from 1.3 MB to 141 KB. A subset keeps every glyph id where it was and the tables Word shapes text and lays equations out with (`GSUB`, `GPOS`, `GDEF`, `MATH`), with Basic Latin and Latin-1 always in it; a character typed later that it lacks shows in a fallback font. Whole fonts stay the default (`fonts: "full"`), so text typed into the file keeps its font. engine-wasm's `compile_docx_model` takes `subsetFonts`; dom's `TypstreamDocxExportOptions` is what `exportDocx` takes in dom, React and typstream.
+
+### Patch Changes
+
+- Updated dependencies [15bed91]
+- Updated dependencies [db54d2e]
+- Updated dependencies [cb327aa]
+- Updated dependencies [1d5e472]
+- Updated dependencies [6983888]
+- Updated dependencies [720676e]
+- Updated dependencies [c3f66ff]
+  - @typstream/engine@0.3.0
+  - @typstream/engine-wasm@0.3.0
+  - @typstream/react@0.3.0
+  - @typstream/heal@0.3.0
+  - @typstream/html-compat@0.1.3
+  - @typstream/universe@0.1.3
+
 ## 0.2.0
 
 ### Minor Changes

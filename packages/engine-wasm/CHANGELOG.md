@@ -1,5 +1,47 @@
 # @typstream/engine-wasm
 
+## 0.3.0
+
+### Minor Changes
+
+- 15bed91: Copy a document, formatted, for a paste into Google Docs, Word or LibreOffice (beta): `copyToClipboard()` on `useTypstream()`, the `<Typstream>` handle and `mountTypstream`, and `copyDocument(doc.exportClipboard())` from `@typstream/dom` for an `EngineDocument`. It writes `text/html` and `text/plain` in one `ClipboardItem`, starting the write within the click (Safari). The HTML comes from the DOCX export's document model (`export/clipboard` in the protocol, `ClipboardContent`; `@typstream/docx/clipboard`'s `writeClipboard`, loaded by the worker on the first copy): fonts with a family Google Docs knows after them, sizes, colours, headings, lists, tables, pictures, and equations as Word's math with a picture of Typst's drawing, or text, for the other programs. engine-wasm's `compile_docx_model` takes `equation_pictures`. `exportClipboard()` returns the HTML and text for writing them yourself. `@typstream/node`'s protocol server exports it too, and now sends the pictures of a DOCX export.
+- 1d5e472: DOCX exports can embed their fonts as subsets of the glyphs the document uses: `exportDocx({ fonts: "subset" })`, `render(source, "docx", { fonts: "subset" })` in `@typstream/node`, `ExportParams.fonts` in the protocol (`DocxFonts`). A two-page brief in Liberation Sans goes from 481 KB to 113 KB, a worksheet from 1.3 MB to 141 KB. A subset keeps every glyph id where it was and the tables Word shapes text and lays equations out with (`GSUB`, `GPOS`, `GDEF`, `MATH`), with Basic Latin and Latin-1 always in it; a character typed later that it lacks shows in a fallback font. Whole fonts stay the default (`fonts: "full"`), so text typed into the file keeps its font. engine-wasm's `compile_docx_model` takes `subsetFonts`; dom's `TypstreamDocxExportOptions` is what `exportDocx` takes in dom, React and typstream.
+
+### Patch Changes
+
+- db54d2e: A letterhead's band with page numbers exports to DOCX with numbers Word and LibreOffice update. Page numbers in a
+  header's or footer's table (a grid of "organisation, Page 2 of 5, site") were not found, so every page showed the
+  first page's footer; they are PAGE and NUMPAGES fields now. A page's `background` drawn wholly in a margin goes in the
+  header or footer: a band `place`d at the page's bottom was a block in the text, first on every page, which pushed the
+  text down (twice the pages in LibreOffice); it is now a picture anchored to the page behind the footer's text. Page
+  numbers are complex fields, whose runs keep their colour and size in LibreOffice (a `w:fldSimple` came out black in
+  the paragraph's default size), the page count in digits; a footer whose numbers' column Typst sized to each page's
+  number (digits of different widths) is the widest page's, with a little room more, so no page's number wraps; a
+  letterhead band that skips the cover page is still the footer; a background every page draws alike elsewhere (a
+  strip down the side, a watermark) is drawn from the header behind the text, on every page; and a DOCX holds only the pictures' media its
+  parts show.
+- cb327aa: A `super` or `sub` that Typst sets with the font's own superscript or subscript glyphs is a superscript or subscript in
+  a DOCX export whatever the size of the text before it. A source marker after a smaller label (`#text(8.5pt)[…]
+  #super[1]` in a key-number tile) or a footnote's marker after smaller words came out in Word and LibreOffice as a
+  full-size digit on the baseline: the export took a script for one Typst synthesized unless its size equalled the text's
+  before it. It now decides as Typst does, from the font's `sups` and `subs` glyphs, and a `super(typographic: false)`
+  stays as Typst drew it.
+- 6983888: An SVG image in a DOCX export's picture is drawn as Typst draws it. A chart's value labels with a white halo (ECharts'
+  `label`, `paint-order="stroke"`) were white on white in LibreOffice, which paints a stroke over the fill whatever
+  `paint-order` says, and the chart's other text was set in LibreOffice's fonts. The picture's SVG now writes each SVG
+  image back from the tree Typst parsed: its text as glyph paths in Typst's fonts, its style sheet applied, and a path
+  painted stroke first as two paths, the stroke under the fill.
+- 720676e: DOCX exports keep a table's rows as tall as Typst made them where the table goes on to the next page. On pages with a
+  header or footer, the last row there was measured to the bottom of the page's body, so Word and LibreOffice moved it
+  to a page of its own and the text after it to another (a two-page report came out on four); where a repeated header
+  started the page, or the table ended a page, that row lost its height instead.
+- c3f66ff: A logo beside a title no longer pushes a DOCX export's page down. A picture a heading's show rule `place`s was set in
+  the heading's first line, which grew as tall as the picture; it is now anchored to the page where Typst drew it,
+  wrapping nothing, as placed pictures elsewhere are. A grid holding a picture that a heading's show rule lays out (the
+  title in one column, the logo in another) was set as the heading's lines one after another, the logo a picture in one
+  of them; it is now a table whose paragraphs keep the heading's level. A grid of text only (a hanging number) stays the
+  heading's lines.
+
 ## 0.2.0
 
 ### Minor Changes

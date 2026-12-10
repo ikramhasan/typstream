@@ -1,5 +1,26 @@
 # @typstream/docx
 
+## 0.3.0
+
+### Minor Changes
+
+- 15bed91: Copy a document, formatted, for a paste into Google Docs, Word or LibreOffice (beta): `copyToClipboard()` on `useTypstream()`, the `<Typstream>` handle and `mountTypstream`, and `copyDocument(doc.exportClipboard())` from `@typstream/dom` for an `EngineDocument`. It writes `text/html` and `text/plain` in one `ClipboardItem`, starting the write within the click (Safari). The HTML comes from the DOCX export's document model (`export/clipboard` in the protocol, `ClipboardContent`; `@typstream/docx/clipboard`'s `writeClipboard`, loaded by the worker on the first copy): fonts with a family Google Docs knows after them, sizes, colours, headings, lists, tables, pictures, and equations as Word's math with a picture of Typst's drawing, or text, for the other programs. engine-wasm's `compile_docx_model` takes `equation_pictures`. `exportClipboard()` returns the HTML and text for writing them yourself. `@typstream/node`'s protocol server exports it too, and now sends the pictures of a DOCX export.
+- 1d5e472: DOCX exports can embed their fonts as subsets of the glyphs the document uses: `exportDocx({ fonts: "subset" })`, `render(source, "docx", { fonts: "subset" })` in `@typstream/node`, `ExportParams.fonts` in the protocol (`DocxFonts`). A two-page brief in Liberation Sans goes from 481 KB to 113 KB, a worksheet from 1.3 MB to 141 KB. A subset keeps every glyph id where it was and the tables Word shapes text and lays equations out with (`GSUB`, `GPOS`, `GDEF`, `MATH`), with Basic Latin and Latin-1 always in it; a character typed later that it lacks shows in a fallback font. Whole fonts stay the default (`fonts: "full"`), so text typed into the file keeps its font. engine-wasm's `compile_docx_model` takes `subsetFonts`; dom's `TypstreamDocxExportOptions` is what `exportDocx` takes in dom, React and typstream.
+
+### Patch Changes
+
+- db54d2e: A letterhead's band with page numbers exports to DOCX with numbers Word and LibreOffice update. Page numbers in a
+  header's or footer's table (a grid of "organisation, Page 2 of 5, site") were not found, so every page showed the
+  first page's footer; they are PAGE and NUMPAGES fields now. A page's `background` drawn wholly in a margin goes in the
+  header or footer: a band `place`d at the page's bottom was a block in the text, first on every page, which pushed the
+  text down (twice the pages in LibreOffice); it is now a picture anchored to the page behind the footer's text. Page
+  numbers are complex fields, whose runs keep their colour and size in LibreOffice (a `w:fldSimple` came out black in
+  the paragraph's default size), the page count in digits; a footer whose numbers' column Typst sized to each page's
+  number (digits of different widths) is the widest page's, with a little room more, so no page's number wraps; a
+  letterhead band that skips the cover page is still the footer; a background every page draws alike elsewhere (a
+  strip down the side, a watermark) is drawn from the header behind the text, on every page; and a DOCX holds only the pictures' media its
+  parts show.
+
 ## 0.2.0
 
 ### Patch Changes
