@@ -322,6 +322,12 @@ describe("writeClipboard", () => {
           ]),
           math([{ t: "d", open: "(", close: ")", e: [{ t: "r", text: "-mn,2" }] }]),
           math([{ t: "r", text: "sin", sty: "p" }]),
+          // A unit after a space Typst set: `5 "cm"`.
+          math([
+            { t: "r", text: "5" },
+            { t: "r", text: " " },
+            { t: "r", text: "cm", nor: true },
+          ]),
           // A sign after a relation, as the model splits `x = −3`.
           math([
             { t: "r", text: "x" },
@@ -338,8 +344,9 @@ describe("writeClipboard", () => {
     );
     expect(html).toContain('">(-<i>m</i><i>n</i>, 2)</span>');
     expect(html).toContain('">sin</span>');
+    expect(html).toContain('">5 cm</span>');
     expect(html).toContain('"><i>x</i> = −3</span>');
-    expect(text).toBe("a^2+x_1=-3\n(-mn,2)\nsin\nx=−3");
+    expect(text).toBe("a^2+x_1=-3\n(-mn,2)\nsin\n5 cm\nx=−3");
   });
 
   it("writes drawings and pictures in a line as data: PNGs, and leaves out what isn't in the flow", () => {

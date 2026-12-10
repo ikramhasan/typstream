@@ -141,10 +141,11 @@ const mathHtml = (nodes: DocxMath[]): string =>
       const upright = n.sty === "p" || n.sty === "b";
       // What comes before: nothing, an operator or an opening delimiter make an operator a sign (`-3`, `= -3`, `(-x`).
       const last = nodes[i - 1];
-      let before = !last ? "" : last.t === "r" ? last.text.trim().slice(-1) : "x";
+      let before = !last ? "" : last.t === "r" ? last.text.trim().slice(-1) || "x" : "x";
       return [...n.text.matchAll(/\p{L}|\s+|./gu)]
         .map(([c]) => {
-          if (/^\s+$/.test(c)) return "";
+          // A space Typst set, before a unit or a word (`5 "cm"`), stays one.
+          if (/^\s+$/.test(c)) return " ";
           const sign = before === "" || SPACED.test(before) || /[([{,]/.test(before);
           before = c;
           if (/\p{L}/u.test(c)) return upright ? esc(c) : `<i>${esc(c)}</i>`;
