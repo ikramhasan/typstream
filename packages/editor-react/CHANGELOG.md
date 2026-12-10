@@ -1,5 +1,17 @@
 # @typstream/editor-react
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [15bed91]
+- Updated dependencies [1d5e472]
+  - @typstream/core@0.3.0
+  - @typstream/engine@0.3.0
+  - @typstream/dom@0.3.0
+  - @typstream/react@0.3.0
+  - @typstream/editor-core@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes
