@@ -64,7 +64,7 @@ Budgets in minified and gzipped ESM. Each is checked on every change, so they ar
 | `@typstream/ai` | ≤ 4.5 KB | Without heal and core. |
 | Engine worker JS | ≤ 40 KB | Loaded in the worker, not your bundle. Without the wasm and fonts. |
 | `@typstream/docx` | ≤ 14.6 KB | Loaded by the worker on the first DOCX export. |
-| `@typstream/docx/clipboard` | ≤ 5.5 KB | Loaded by the worker on the first copy (`copyToClipboard()`). |
+| `@typstream/docx/clipboard` | ≤ 5.8 KB | Loaded by the worker on the first copy (`copyToClipboard()`). |
 | Typst wasm (`@typstream/engine-wasm`) | ≤ 6.36 MB brotli | About 21 MB uncompressed; HTML, SVG, PDF and the DOCX export's model and font subsets in one build. |
 | `@typstream/mindmap` plugin | ≤ 10 KB | Its React entry ≤ 1 KB; React Flow ≤ 66 KB, loaded when the first map shows. |
 | `@typstream/mermaid` plugin | ≤ 6 KB | Its generator, loaded by the worker when a document with the plugin opens: ≤ 285 KB, pele included. |
