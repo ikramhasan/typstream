@@ -48,6 +48,7 @@ export interface AdapterDocument {
     } & AdapterCompileOptions): MaybePromise<AdapterPagedResult>;
     exportDocxModel?(options?: AdapterCompileOptions & {
         subsetFonts?: boolean;
+        equationPictures?: boolean;
     }): MaybePromise<AdapterCompileResult & {
         model: string | null;
         fonts: Uint8Array[];

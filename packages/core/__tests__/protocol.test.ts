@@ -61,6 +61,7 @@ describe("protocol types", () => {
       | "export/pdf"
       | "export/html"
       | "export/docx"
+      | "export/clipboard"
       | "resolve/span"
       | "resolve/location"
     >();

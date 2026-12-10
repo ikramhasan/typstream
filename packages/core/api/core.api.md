@@ -51,6 +51,12 @@ export interface ClientNotificationMap {
 // @public
 export type ClientNotificationMethod = keyof ClientNotificationMap;
 
+// @beta
+export interface ClipboardContent {
+    html: string;
+    text: string;
+}
+
 // @public
 export const compareDiagnostics: (a: Diagnostic, b: Diagnostic) => number;
 
@@ -320,7 +326,7 @@ export interface ErrorResponse {
 }
 
 // @public
-export type ExportFormat = "pdf" | "html" | "docx";
+export type ExportFormat = "pdf" | "html" | "docx" | "clipboard";
 
 // @public
 export interface ExportParams extends DocumentParams {
@@ -744,6 +750,11 @@ export interface RequestMap {
     "document/setFiles": {
         params: DocumentSetFilesParams;
         result: null;
+    };
+    // @beta
+    "export/clipboard": {
+        params: ExportParams;
+        result: ExportResult<ClipboardContent>;
     };
     "export/docx": {
         params: ExportParams;

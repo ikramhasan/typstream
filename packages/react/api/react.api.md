@@ -5,6 +5,7 @@
 ```ts
 
 import { AppliedFix } from '@typstream/core';
+import { ClipboardContent } from '@typstream/core';
 import { CompiledEvent } from '@typstream/core';
 import { CompileReport } from '@typstream/core';
 import { ComponentType } from 'react';
@@ -35,6 +36,8 @@ import { WatchdogEvent } from '@typstream/core';
 export const acquireEngine: () => Engine;
 
 export { AppliedFix }
+
+export { ClipboardContent }
 
 export { CompiledEvent }
 
@@ -103,8 +106,12 @@ export { TypstreamExportOptions }
 
 // @public
 export interface TypstreamHandle {
+    // @beta
+    copyToClipboard(options?: TypstreamExportOptions): Promise<void>;
     readonly document: EngineDocument | null;
     readonly element: HTMLElement | null;
+    // @beta
+    exportClipboard(options?: TypstreamExportOptions): Promise<ClipboardContent>;
     // @beta
     exportDocx(options?: TypstreamDocxExportOptions): Promise<Uint8Array>;
     exportHtml(options?: TypstreamHtmlExportOptions): Promise<string>;
@@ -118,8 +125,12 @@ export { TypstreamHtmlExportOptions }
 
 // @public
 export interface TypstreamInfo {
+    // @beta
+    copyToClipboard(options?: TypstreamExportOptions): Promise<void>;
     diagnostics: readonly Diagnostic[];
     document: EngineDocument | null;
+    // @beta
+    exportClipboard(options?: TypstreamExportOptions): Promise<ClipboardContent>;
     // @beta
     exportDocx(options?: TypstreamDocxExportOptions): Promise<Uint8Array>;
     exportHtml(options?: TypstreamHtmlExportOptions): Promise<string>;

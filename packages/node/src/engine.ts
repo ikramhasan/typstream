@@ -123,6 +123,8 @@ export interface CompileRequest {
   token?: string;
   /** `docx` only: the fonts as subsets of what the document uses, not whole. */
   subsetFonts?: boolean;
+  /** `docx` only: a picture of every equation too (`export/clipboard`). */
+  equationPictures?: boolean;
 }
 
 /** Compiles a document on the engine's pool; timeouts and crashes come back as diagnostics. */
@@ -142,6 +144,7 @@ export const compile = async (engine: NodeEngine, req: CompileRequest): Promise<
       baseline: req.baseline,
       token: req.token,
       ...(req.subsetFonts ? { subsetFonts: true } : {}),
+      ...(req.equationPictures ? { equationPictures: true } : {}),
     },
     { timeoutMs, affinity: req.affinity },
   );
@@ -183,10 +186,11 @@ export const compileOnce = (
   text: string,
   op: JobOp,
   options: DocumentOptions,
-  subsetFonts?: boolean,
+  docx: { subsetFonts?: boolean; equationPictures?: boolean } = {},
 ): Promise<Compiled> =>
   compile(options.engine ?? defaultEngine(), {
-    ...(subsetFonts ? { subsetFonts } : {}),
+    ...(docx.subsetFonts ? { subsetFonts: true } : {}),
+    ...(docx.equationPictures ? { equationPictures: true } : {}),
     text,
     op,
     preamble: options.preamble,

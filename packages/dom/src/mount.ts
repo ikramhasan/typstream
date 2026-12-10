@@ -10,6 +10,7 @@
 // and only the visible ones are opened and compiled.
 
 import type {
+  ClipboardContent,
   CompiledEvent,
   CompileTarget,
   Diagnostic,
@@ -25,6 +26,7 @@ import type {
   WatchdogEvent,
 } from "@typstream/core";
 import type { DocumentOptions, DocumentState, DocumentStatus, Engine, EngineDocument } from "@typstream/engine";
+import { copyDocument } from "./export/clipboard";
 import { standalonePages } from "./export/pages";
 import { type StandaloneHtmlOptions, standaloneHtml } from "./export/standalone";
 import type { AnimateOptions } from "./html/animate";
@@ -239,6 +241,19 @@ export interface MountedTypstream {
    * Otherwise as {@link MountedTypstream.exportPdf}. @beta
    */
   exportDocx(options?: TypstreamDocxExportOptions): Promise<Uint8Array>;
+  /**
+   * Exports the document for the clipboard: HTML that keeps its formatting when pasted into Google Docs, Word or
+   * LibreOffice, and its text. For writing it yourself (in a `copy` event); {@link MountedTypstream.copyToClipboard}
+   * writes it for you. Otherwise as {@link MountedTypstream.exportPdf}. @beta
+   */
+  exportClipboard(options?: TypstreamExportOptions): Promise<ClipboardContent>;
+  /**
+   * Copies the document, formatted, to the clipboard ({@link copyDocument}): a paste into Google Docs, Word or
+   * LibreOffice keeps its fonts, sizes, colours, headings, lists, tables and pictures, and its equations (Word's own
+   * math in Word, pictures elsewhere); a paste anywhere else gets its text. Call it from the click that asks for it:
+   * browsers write to the clipboard only during a user's action. Resolves once it's there. @beta
+   */
+  copyToClipboard(options?: TypstreamExportOptions): Promise<void>;
   /** The source the exports compile (the healed input); opens the document if needed. */
   exportSource(): string;
   /** Disposes the document and removes what was rendered. The engine stays (it isn't ours). */
@@ -738,6 +753,17 @@ export const mountTypstream = (element: HTMLElement, initial: TypstreamOptions):
         inputs: exportInputs(options?.inputs),
         ...(options?.fonts ? { fonts: options.fonts } : {}),
       }),
+    exportClipboard: async (options) => exportDoc().exportClipboard({ inputs: exportInputs(options?.inputs) }),
+    // Not async: the clipboard write has to start before anything is awaited (Safari).
+    copyToClipboard: (options) => {
+      let content: Promise<ClipboardContent>;
+      try {
+        content = exportDoc().exportClipboard({ inputs: exportInputs(options?.inputs) });
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      return copyDocument(content);
+    },
     async exportHtml({ inputs, pages = true, ...options } = {}) {
       const exported = exportDoc();
       const compile = (count: number) =>

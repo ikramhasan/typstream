@@ -6,6 +6,7 @@
 // retried.
 
 import {
+  type ClipboardContent,
   type CompileTarget,
   type DocumentEvent,
   type DocumentUri,
@@ -610,10 +611,12 @@ class EngineImpl implements Engine, DocumentHost {
         ? slot.conn.request("export/pdf", params)
         : job.format === "docx"
           ? slot.conn.request("export/docx", params)
-          : slot.conn.request("export/html", params);
+          : job.format === "clipboard"
+            ? slot.conn.request("export/clipboard", params)
+            : slot.conn.request("export/html", params);
     // Exports compile the whole document in final mode (PLAN §6.3).
     const disarm = this.watch(slot, params.uri, params.rev, this.watchdog.finalMs);
-    let outcome: { result: ExportResult<Uint8Array | string> } | { error: unknown };
+    let outcome: { result: ExportResult<Uint8Array | string | ClipboardContent> } | { error: unknown };
     try {
       outcome = { result: await result };
       this.losses = 0;

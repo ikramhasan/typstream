@@ -76,7 +76,7 @@ const poolAdapter = (engine: NodeEngine, options: ProtocolServerOptions): Engine
       typstVersion: TYPST_VERSION,
     },
     targets: ["html", "paged"],
-    exports: ["pdf", "html", "docx"],
+    exports: ["pdf", "html", "docx", "clipboard"],
     init: async () => {},
 
     open(): AdapterDocument {
@@ -99,7 +99,7 @@ const poolAdapter = (engine: NodeEngine, options: ProtocolServerOptions): Engine
       const run = (
         op: JobOp,
         mode: CompileMode | undefined,
-        extra: { baseline?: string | null; token?: string; subsetFonts?: boolean } = {},
+        extra: { baseline?: string | null; token?: string; subsetFonts?: boolean; equationPictures?: boolean } = {},
       ) => compile(engine, { text: main, main: true, op, files, inputs, timeoutMs: budget(mode), affinity, ...extra });
       const timings = (c: Compiled) => ({ compileMs: c.result?.compileMs, exportMs: c.result?.exportMs });
 
@@ -161,10 +161,14 @@ const poolAdapter = (engine: NodeEngine, options: ProtocolServerOptions): Engine
           return { pdf: c.ok ? (c.result?.pdf ?? null) : null, diagnostics: c.diagnostics, ...timings(c) };
         },
         async exportDocxModel(o) {
-          const c = await run("docx", "final", o?.subsetFonts ? { subsetFonts: true } : {});
+          const c = await run("docx", "final", {
+            ...(o?.subsetFonts ? { subsetFonts: true } : {}),
+            ...(o?.equationPictures ? { equationPictures: true } : {}),
+          });
           return {
             model: c.ok ? (c.result?.model ?? null) : null,
             fonts: c.result?.fonts ?? [],
+            pictures: c.result?.pictures ?? [],
             diagnostics: c.diagnostics,
             ...timings(c),
           };
@@ -230,6 +234,7 @@ const paramsProblem = (method: string, p: unknown): string | null => {
     case "export/pdf":
     case "export/html":
     case "export/docx":
+    case "export/clipboard":
       return optional(p.inputs, isStringRecord) ? null : "inputs must map names to strings";
     default:
       return null;

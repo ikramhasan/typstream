@@ -16,6 +16,7 @@ export default defineConfig({
       ["@typstream/engine/server", "../engine/src/server.ts"],
       ["@typstream/engine/websocket", "../engine/src/websocket.ts"],
       ["@typstream/engine/images", "../engine/src/images.ts"],
+      ["@typstream/docx/clipboard", "../docx/src/clipboard.ts"],
       ["@typstream/docx", "../docx/src/index.ts"],
       ["@typstream/heal", "../heal/src/index.ts"],
       ["@typstream/corpus", "../../corpus/src/index.ts"],

@@ -14,6 +14,7 @@ const alias = {
   // Before the engine's entry, which would otherwise take the subpath as a path inside it.
   "@typstream/engine/prefetch": new URL("../engine/src/prefetch.ts", import.meta.url).pathname,
   "@typstream/engine": new URL("../engine/src/index.ts", import.meta.url).pathname,
+  "@typstream/docx/clipboard": new URL("../docx/src/clipboard.ts", import.meta.url).pathname,
   "@typstream/docx": new URL("../docx/src/index.ts", import.meta.url).pathname,
   "@typstream/dom": new URL("../dom/src/index.ts", import.meta.url).pathname,
   "@typstream/html-compat": new URL("../html-compat/src/index.ts", import.meta.url).pathname,

@@ -3,7 +3,7 @@
 // refs don't announce when they are set, so the hook hands out its own
 // callback ref instead of reading one: `<Typstream ref={t.ref} />`.
 
-import type { Diagnostic } from "@typstream/core";
+import type { ClipboardContent, Diagnostic } from "@typstream/core";
 import type { TypstreamDocxExportOptions, TypstreamExportOptions, TypstreamHtmlExportOptions } from "@typstream/dom";
 import type { DocumentState, DocumentStatus, EngineDocument } from "@typstream/engine";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
@@ -41,6 +41,13 @@ export interface TypstreamInfo {
   exportPdf(options?: TypstreamExportOptions): Promise<Uint8Array>;
   /** Exports the document as an editable DOCX file. See {@link TypstreamHandle.exportDocx}. @beta */
   exportDocx(options?: TypstreamDocxExportOptions): Promise<Uint8Array>;
+  /** Exports the document for the clipboard, HTML and text. See {@link TypstreamHandle.exportClipboard}. @beta */
+  exportClipboard(options?: TypstreamExportOptions): Promise<ClipboardContent>;
+  /**
+   * Copies the document, formatted, to the clipboard; call it from a click. See
+   * {@link TypstreamHandle.copyToClipboard}. @beta
+   */
+  copyToClipboard(options?: TypstreamExportOptions): Promise<void>;
   /**
    * Exports the document as an HTML file that opens on its own, with the
    * component's plugins, `stylesheets` and `theme`; `options` add to or
@@ -80,7 +87,8 @@ export const useTypstream = (): TypstreamInfo => {
   const document = handle?.document ?? null;
   return useMemo(() => {
     // Until `ref` receives the instance, a detached handle's exports fail as an unmounted one's do.
-    const { exportPdf, exportDocx, exportHtml, exportSource } = handle ?? createHandle().handle;
+    const { exportPdf, exportDocx, exportClipboard, copyToClipboard, exportHtml, exportSource } =
+      handle ?? createHandle().handle;
     return {
       ref: setHandle,
       handle,
@@ -92,6 +100,8 @@ export const useTypstream = (): TypstreamInfo => {
       document,
       exportPdf,
       exportDocx,
+      exportClipboard,
+      copyToClipboard,
       exportHtml,
       exportSource,
     };

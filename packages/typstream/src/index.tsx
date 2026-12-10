@@ -156,6 +156,7 @@ export { createHealer, type Healer, type HealOptions, type HealResult, heal } fr
 export { htmlCompat, htmlCompatCss } from "@typstream/html-compat";
 export {
   type AppliedFix,
+  type ClipboardContent,
   type CompiledEvent,
   type CompileReport,
   type DocumentEvent,

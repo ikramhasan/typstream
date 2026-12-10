@@ -205,7 +205,9 @@ export const engineWasm = (options: EngineWasmOptions = {}): EngineAdapter => {
       for (const font of loaded) Engine.add_font(font);
       for (const font of lazy) lazyUrls.set(Engine.register_font(font.info), font.url);
       const features = Engine.features();
+      // The clipboard's HTML is written from the DOCX model.
       exports = ["html", ...(["pdf", "docx"] as const).filter((f) => features.includes(f))];
+      if (exports.includes("docx")) exports.push("clipboard");
     },
 
     async addFonts(fonts) {
@@ -265,7 +267,7 @@ export const engineWasm = (options: EngineWasmOptions = {}): EngineAdapter => {
           return withPending(result, r.missingFonts);
         },
         exportDocxModel(options) {
-          const r = engine.compile_docx_model(options?.subsetFonts ?? false);
+          const r = engine.compile_docx_model(options?.subsetFonts ?? false, options?.equationPictures ?? false);
           const result = {
             model: r.ok ? (r.model ?? null) : null,
             fonts: r.fonts ?? [],

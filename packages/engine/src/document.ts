@@ -5,6 +5,7 @@
 
 import {
   type Artifact,
+  type ClipboardContent,
   type CompiledEvent,
   type CompileMode,
   type CompileParams,
@@ -273,6 +274,13 @@ export interface EngineDocument {
    */
   exportDocx(options?: ExportOptions): Promise<Uint8Array>;
   /**
+   * Exports the document for the clipboard: HTML that keeps its formatting when pasted into Google Docs, Word or
+   * LibreOffice (fonts, sizes, colours, headings, lists, tables, pictures; equations as Word's math, a picture of
+   * Typst's for the others), and its text. `@typstream/dom`'s `copyDocument` writes it to the clipboard. Otherwise as
+   * {@link EngineDocument.exportPdf}. @beta
+   */
+  exportClipboard(options?: ExportOptions): Promise<ClipboardContent>;
+  /**
    * The source the exports compile: the healed input (lint fixes, and tail
    * repair until `finish()`), without the preamble or files.
    */
@@ -411,7 +419,7 @@ export interface ExportJob {
   inputs: Record<string, string> | undefined;
   anchors?: boolean;
   fonts?: DocxFonts;
-  resolve(data: Uint8Array | string): void;
+  resolve(data: Uint8Array | string | ClipboardContent): void;
   reject(error: ExportError): void;
 }
 
@@ -700,11 +708,15 @@ export class DocumentImpl implements EngineDocument {
     return this.export("docx", options) as Promise<Uint8Array>;
   }
 
+  exportClipboard(options?: ExportOptions): Promise<ClipboardContent> {
+    return this.export("clipboard", options) as Promise<ClipboardContent>;
+  }
+
   exportSource(): string {
     return this.healed.source;
   }
 
-  private export(format: ExportFormat, options: ExportOptions = {}): Promise<Uint8Array | string> {
+  private export(format: ExportFormat, options: ExportOptions = {}): Promise<Uint8Array | string | ClipboardContent> {
     return new Promise((resolve, reject) => {
       if (this.disposed) reject(new ExportError("engine", "The document was disposed."));
       else if (this.tooLong !== null) reject(new ExportError("too-large", this.tooLargeMessage()));
@@ -936,7 +948,7 @@ export class DocumentImpl implements EngineDocument {
   settleExport(
     job: ExportJob,
     synced: Synced,
-    outcome: { result: ExportResult<Uint8Array | string> } | { error: unknown },
+    outcome: { result: ExportResult<Uint8Array | string | ClipboardContent> } | { error: unknown },
   ): void {
     if ("result" in outcome) {
       const r = outcome.result;

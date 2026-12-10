@@ -4,6 +4,7 @@
 
 ```ts
 
+import { ClipboardContent } from '@typstream/core';
 import { CompileTarget } from '@typstream/core';
 import { Diagnostic } from '@typstream/core';
 import { DocumentOptions } from '@typstream/engine';
@@ -32,6 +33,9 @@ export interface AnimateOptions {
     sep?: "word" | "char";
     stagger?: number;
 }
+
+// @beta
+export const copyDocument: (content: ClipboardContent | Promise<ClipboardContent>) => Promise<void>;
 
 // @public
 export const createHtmlRenderer: (root: HTMLElement, options?: HtmlRendererOptions) => HtmlRenderer;
@@ -122,9 +126,13 @@ export interface MountedPaged {
 
 // @public
 export interface MountedTypstream {
+    // @beta
+    copyToClipboard(options?: TypstreamExportOptions): Promise<void>;
     destroy(): void;
     readonly document: EngineDocument | null;
     readonly element: HTMLElement;
+    // @beta
+    exportClipboard(options?: TypstreamExportOptions): Promise<ClipboardContent>;
     // @beta
     exportDocx(options?: TypstreamDocxExportOptions): Promise<Uint8Array>;
     exportHtml(options?: TypstreamHtmlExportOptions): Promise<string>;
