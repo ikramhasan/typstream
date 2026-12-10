@@ -47,7 +47,7 @@ fn main() {
         }
     };
     fs::create_dir_all(&out).unwrap();
-    let model = docx::model(&doc, subset_fonts);
+    let model = docx::model(&doc, subset_fonts, std::env::args().any(|a| a == "--equation-pictures"));
     fs::write(out.join("model.json"), &model.json).unwrap();
     for (i, p) in model.pictures.iter().enumerate() {
         fs::write(out.join(format!("picture-{i}.svg")), &p.svg).unwrap();
