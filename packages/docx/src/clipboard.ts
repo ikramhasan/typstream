@@ -52,14 +52,18 @@ const base64 = (bytes: Uint8Array): string => {
   return s;
 };
 
+/** Sans-serif families by name: "Sans" in it, or a common one without (Google Fonts' most used). */
+const SANS =
+  /sans|grotesk|arial|helvetica|\binter\b|roboto(?! (serif|slab))|poppins|montserrat|\blato\b|raleway|nunito|oswald|ubuntu(?! mono)|rubik|figtree|manrope|outfit|lexend|barlow|karla|mulish|quicksand|josefin|archivo|heebo|cabin|dosis|exo\b|hind\b|kanit|mukta|prompt|questrial|varela|verdana|tahoma|segoe|calibri/i;
+
 /**
  * A family Google Docs knows, after the document's own: Docs keeps only the families in its font menu and makes any
  * other Arial, but takes the first one of a list it knows. Word and LibreOffice take the first installed.
  */
 const fallback = (name: string): string =>
-  /mono|code|courier|consol/i.test(name)
+  /\b(mono|code|courier|consol|inconsolata)/i.test(name)
     ? "'Courier New', monospace"
-    : /sans|grotesk|arial|helvetica|inter\b|roboto(?! (serif|slab))/i.test(name)
+    : SANS.test(name)
       ? "Arial, sans-serif"
       : "'Times New Roman', serif";
 
@@ -123,7 +127,7 @@ const textual = (nodes: DocxMath[]): boolean =>
   );
 
 /** Operators set apart by spaces, as Typst spaces relations and binary operators. */
-const SPACED = /^[=<>≤≥≠≈≡→⇒⇔+−×÷±∓·]$/u;
+const SPACED = /^[=<>≤≥≠≈≡→⇒⇔+\-−×÷±∓·]$/u;
 
 /** Textual math as HTML: letters in italic (as Typst sets variables), scripts raised or lowered. */
 const mathHtml = (nodes: DocxMath[]): string =>
@@ -135,13 +139,16 @@ const mathHtml = (nodes: DocxMath[]): string =>
       if (n.t !== "r") return "";
       if (n.nor) return esc(n.text);
       const upright = n.sty === "p" || n.sty === "b";
+      // What comes before: nothing, an operator or an opening delimiter make an operator a sign (`-3`, `= -3`, `(-x`).
+      const last = nodes[i - 1];
+      let before = !last ? "" : last.t === "r" ? last.text.trim().slice(-1) : "x";
       return [...n.text.matchAll(/\p{L}|\s+|./gu)]
-        .map(([c], k) => {
+        .map(([c]) => {
           if (/^\s+$/.test(c)) return "";
+          const sign = before === "" || SPACED.test(before) || /[([{,]/.test(before);
+          before = c;
           if (/\p{L}/u.test(c)) return upright ? esc(c) : `<i>${esc(c)}</i>`;
-          // A sign before its operand (`-3`, `(-x`) stays beside it.
-          const first = k === 0 && (i === 0 || nodes[i - 1]?.t === "d");
-          if (SPACED.test(c) && !first) return ` ${esc(c)} `;
+          if (SPACED.test(c) && !sign) return ` ${esc(c)} `;
           return c === "," ? ", " : esc(c);
         })
         .join("");
@@ -239,7 +246,8 @@ export const writeClipboard = (model: DocxModel, pictures: readonly DocxPictureD
     let html = `<span style="${runStyle(r)}">${esc(r.text)}</span>`;
     if (r.script === "superscript") html = `<sup>${html}</sup>`;
     if (r.script === "subscript") html = `<sub>${html}</sub>`;
-    if (r.link) html = `<a href="${esc(r.link)}">${html}</a>`;
+    // Only links that open a page or a mail: a program that trusts pasted HTML could run a `javascript:` one.
+    if (r.link && /^(https?:|mailto:|tel:)/i.test(r.link)) html = `<a href="${esc(r.link)}">${html}</a>`;
     return html;
   };
 
@@ -352,6 +360,12 @@ export const writeClipboard = (model: DocxModel, pictures: readonly DocxPictureD
     return `<table width="100%" style="border-collapse:collapse;width:100%;margin-top:${pt(c.before ?? 0)}${after}"><tbody><tr>${cells}</tr></tbody></table>`;
   };
 
+  /**
+   * Items written of each list so far: the model puts an item's nested list, table or drawing between its items, which
+   * ends an `<ol>`, so the next one starts at the item it begins with.
+   */
+  const written = new Map<number, number>();
+
   /** A list's items, and the paragraphs indented as their bodies between them, as an `<ol>` or `<ul>`. */
   const list = (all: (DocxBlock & Spaced)[], i: number): [string, number] => {
     const first = all[i] as DocxParagraph;
@@ -374,9 +388,11 @@ export const writeClipboard = (model: DocxModel, pictures: readonly DocxPictureD
       items += `<li style="${paragraphStyle(item, { left: 0, firstLine: 0 })}">${item.runs.map(run).join("")}${more}</li>`;
       k++;
     }
+    const before = written.get(id) ?? 0;
+    written.set(id, before + all.slice(i, k).filter((b) => b.type === "p" && b.list?.id === id).length);
     const [style, type] = LIST_STYLE[l.format] ?? ["disc", ""];
     const tag = l.format === "bullet" ? "ul" : "ol";
-    const attributes = tag === "ol" ? ` start="${l.start}" type="${type}"` : "";
+    const attributes = tag === "ol" ? ` start="${l.start + before}" type="${type}"` : "";
     const css = `list-style-type:${style};margin:0;margin-top:${pt(first.before ?? 0)};padding-left:${pt(l.bodyLeft)}`;
     return [`<${tag}${attributes} style="${css}">${items}</${tag}>`, k - 1];
   };

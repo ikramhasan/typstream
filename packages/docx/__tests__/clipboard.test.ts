@@ -147,6 +147,75 @@ describe("writeClipboard", () => {
     expect(text).toBe("c) one\nmore of one\nd) two\n• dot\n১. গাছ");
   });
 
+  it("numbers a list's items on after an item's nested list or table, which end its <ol>", () => {
+    const lists: DocxModel["lists"] = [
+      { format: "decimal", text: "%1.", start: 1, align: "start", labelLeft: 0, labelRight: 10, bodyLeft: 18 },
+      { format: "bullet", text: "•", start: 1, align: "start", labelLeft: 18, labelRight: 24, bodyLeft: 30 },
+    ];
+    const t: DocxTable = {
+      type: "table",
+      indent: 18,
+      columns: [50],
+      rows: [{ cantSplit: true, cells: [cell(0, [p("t")])] }],
+    };
+    const { html } = writeClipboard(
+      model(
+        [
+          p("First", { list: { id: 0, label: "1." } }),
+          p("nested", { list: { id: 1, label: "•" } }),
+          p("Second", { list: { id: 0, label: "2." } }),
+          t,
+          p("Third", { list: { id: 0, label: "3." } }),
+          p("Fourth", { list: { id: 0, label: "4." } }),
+        ],
+        { lists },
+      ),
+      [],
+    );
+    expect(html.match(/<ol start="(\d+)"/g)).toEqual(['<ol start="1"', '<ol start="2"', '<ol start="3"']);
+  });
+
+  it("keeps links that open a page or a mail, and drops other schemes", () => {
+    const { html } = writeClipboard(
+      model([
+        p("", {
+          runs: [
+            { text: "web", font: 0, size: 11, link: "https://example.com" },
+            { text: "mail", font: 0, size: 11, link: "mailto:a@example.com" },
+            { text: "script", font: 0, size: 11, link: "javascript:alert(1)" },
+          ],
+        }),
+      ]),
+      [],
+    );
+    expect(html.match(/<a href="([^"]*)"/g)).toEqual([
+      '<a href="https://example.com"',
+      '<a href="mailto:a@example.com"',
+    ]);
+    expect(html).toMatch(/<span [^>]*>script<\/span>/);
+  });
+
+  it("follows each family with one Google Docs knows, by its kind", () => {
+    const fonts = ["Encode Sans", "Source Code Pro", "Inconsolata", "Poppins", "Lora"].map((name) => ({
+      name,
+      bold: false,
+      italic: false,
+      nbsp: 0.25,
+    }));
+    const { html } = writeClipboard(
+      model([p("", { runs: fonts.map((_, i) => ({ text: String(i), font: i, size: 11 })) })], { fonts }),
+      [],
+    );
+    for (const stack of [
+      "'Encode Sans', Arial, sans-serif",
+      "'Source Code Pro', 'Courier New', monospace",
+      "'Inconsolata', 'Courier New', monospace",
+      "'Poppins', Arial, sans-serif",
+      "'Lora', 'Times New Roman', serif",
+    ])
+      expect(html).toContain(`font-family:${stack};`);
+  });
+
   it("gives a table one cell padding, its cells' margins above and below their content's spacing", () => {
     const t: DocxTable = {
       type: "table",
@@ -253,6 +322,11 @@ describe("writeClipboard", () => {
           ]),
           math([{ t: "d", open: "(", close: ")", e: [{ t: "r", text: "-mn,2" }] }]),
           math([{ t: "r", text: "sin", sty: "p" }]),
+          // A sign after a relation, as the model splits `x = −3`.
+          math([
+            { t: "r", text: "x" },
+            { t: "r", text: "=−3" },
+          ]),
         ],
         { pictures },
       ),
@@ -264,7 +338,8 @@ describe("writeClipboard", () => {
     );
     expect(html).toContain('">(-<i>m</i><i>n</i>, 2)</span>');
     expect(html).toContain('">sin</span>');
-    expect(text).toBe("a^2+x_1=-3\n(-mn,2)\nsin");
+    expect(html).toContain('"><i>x</i> = −3</span>');
+    expect(text).toBe("a^2+x_1=-3\n(-mn,2)\nsin\nx=−3");
   });
 
   it("writes drawings and pictures in a line as data: PNGs, and leaves out what isn't in the flow", () => {

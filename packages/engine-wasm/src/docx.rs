@@ -1275,6 +1275,8 @@ enum Run {
         /// A picture of it, for clipboard HTML (`equation_pictures`): its index and where its top is below the
         /// baseline (display: below the paragraph's top).
         picture: Option<Json>,
+        /// An inline one's index in `lines`' equations, to drop the picture of one Typst broke over lines.
+        equation: Option<usize>,
     },
 }
 
@@ -1286,6 +1288,8 @@ struct Equation {
     size: f64,
     /// Written in the line it starts in.
     written: bool,
+    /// Typst broke it over lines: a picture of the line it starts in would show only part of it.
+    broken: bool,
 }
 
 struct Line {
@@ -2698,6 +2702,7 @@ impl Builder {
                         font: None,
                         size: 11.0,
                         written: false,
+                        broken: false,
                     });
                     equation = Some((equations.len() - 1, elem.location()));
                 }
@@ -3052,12 +3057,17 @@ impl Builder {
                 (None, Some(r)) => {
                     match eq.map(|e| &mut equations[e]) {
                         // An equation broken over lines is Word's to break: all of it goes where it starts.
-                        Some(Equation { written: true, .. }) => {}
+                        Some(Equation {
+                            written: true,
+                            broken,
+                            ..
+                        }) => *broken = true,
                         Some(Equation {
                             math: Some(math),
                             font: Some((math_font, color)),
                             size: math_size,
                             written,
+                            ..
                         }) => {
                             *written = true;
                             let (math, font, size, color) = (math.clone(), *math_font, *math_size, color.clone());
@@ -3074,6 +3084,7 @@ impl Builder {
                                 color,
                                 display: false,
                                 picture,
+                                equation: eq,
                             });
                         }
                         _ => {
@@ -3217,6 +3228,21 @@ impl Builder {
                     line.runs.insert(0, run);
                 }
                 line.left = r.x;
+            }
+        }
+        // An equation Typst broke over lines has no picture: clipboard HTML writes its text instead.
+        for line in lines.iter_mut() {
+            for run in line.runs.iter_mut() {
+                if let Run::Math {
+                    picture,
+                    equation: Some(e),
+                    ..
+                } = run
+                {
+                    if equations[*e].broken {
+                        *picture = None;
+                    }
+                }
             }
         }
         lines.retain(|l| !l.runs.is_empty());
@@ -4022,6 +4048,7 @@ impl Builder {
                 color: first_color.clone(),
                 display: true,
                 picture: picture.clone(),
+                equation: None,
             };
             json!({
                 "type": "p",
@@ -5555,6 +5582,7 @@ fn run_json(run: &Run) -> Json {
             color,
             display,
             picture,
+            ..
         } => {
             let mut m = Map::new();
             m.insert("math".into(), math.clone());

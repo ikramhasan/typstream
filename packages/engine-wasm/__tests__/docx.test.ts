@@ -872,6 +872,11 @@ describe("compile_docx_model", () => {
     const numbered = equations(`#set math.equation(numbering: "(1)")\n${source}`, true);
     const width = (e: typeof plain) => e.pictures[(e.runs[1] as Run).picture?.index as number]?.width as number;
     expect(Math.abs(width(numbered) - width(plain))).toBeLessThan(1);
+    // An inline equation Typst breaks over lines has none: a picture of its first line would show only part of it.
+    const terms = Array.from({ length: 30 }, (_, i) => `${i + 1}/${i + 2}`).join(" + ");
+    const broken = equations(`Sum: $${terms}$.`, true);
+    expect(broken.runs).toHaveLength(1);
+    expect((broken.runs[0] as Run).picture).toBeUndefined();
   });
 
   it("subsets a list label Word has no numbering for with the face its paragraph starts in", () => {
