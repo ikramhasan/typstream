@@ -254,6 +254,11 @@ export interface DocxMathRun {
   /** Hex RGB, black when absent. */
   color?: string;
   display?: boolean;
+  /**
+   * A picture of Typst's drawing of it (`compile_docx_model`'s `equation_pictures`, for clipboard HTML): its index in
+   * `DocxModel.pictures`, and where its top is below the baseline (display: below the paragraph's top).
+   */
+  picture?: { index: number; y: number };
 }
 
 /** A piece of an equation, shaped after the OMML element it becomes. @internal */
