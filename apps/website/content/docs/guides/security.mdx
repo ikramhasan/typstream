@@ -164,13 +164,14 @@ Not needed: `'unsafe-eval'`, `'unsafe-inline'`, cross-origin isolation (COOP/COE
 
 ### Trusted Types
 
-With `require-trusted-types-for 'script'`, the browser refuses strings at script sinks unless a Trusted Types policy made them. typstream has three, and sends all of them through one policy named `typstream`, created the first time one is used:
+With `require-trusted-types-for 'script'`, the browser refuses strings at script sinks unless a Trusted Types policy made them. typstream has four, and sends all of them through one policy named `typstream`, created the first time one is used:
 
 - the HTML renderer's markup, parsed into an inert `<template>` (nothing runs or loads) and sanitized before it is moved into the page;
 - each SVG page, parsed the same way, its links and images filtered before the page is inserted (canvas pages parse no markup: their links are built as elements, with the same filter, and their images only load from `data:` URLs);
+- `<Typstream staticHtml>`'s HTML, which React sets as the element's own when the component mounts in the browser, and again when it changes while still shown (hydrating the server's HTML sets nothing);
 - the engine worker's URL (`engineWorker()`).
 
-The policy passes values through unchanged: what makes them safe is that markup is only ever parsed inert and cleaned, and that the worker URL is the one your bundler emitted.
+The policy passes values through unchanged: what makes them safe is that markup is only ever parsed inert and cleaned, that static HTML is written by typstream tag by tag ([Static HTML](#static-html)), and that the worker URL is the one your bundler emitted. Static HTML's inline `style` attributes are refused under `style-src 'self'`, as any parsed markup's are: the text still reads, and the browser reports each one as a violation.
 
 Allow the name in `trusted-types`, next to your own policies: `trusted-types my-app typstream`. A page can create a policy name only once. If something else has already created `typstream` (or the directive doesn't list it), typstream passes plain strings instead: that works without enforcement, or with a `default` policy, and fails with the browser's `TrustedHTML` error otherwise. Two copies of `@typstream/core` in one bundle each try to create it, so deduplicate them, or add `'allow-duplicates'` to the directive.
 

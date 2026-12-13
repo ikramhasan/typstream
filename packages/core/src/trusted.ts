@@ -37,7 +37,8 @@ const typstreamPolicy = (): Policy | null => {
 /**
  * `html` as TrustedHTML from the `typstream` policy, where the page supports
  * Trusted Types; `html` itself otherwise. Typed as a string for `innerHTML`.
- * Only for markup parsed into a `<template>` and sanitized before it is shown.
+ * Only for markup parsed into a `<template>` and sanitized before it is shown,
+ * and for static HTML typstream wrote (`renderStaticHtml`, `<Typstream staticHtml>`).
  * @internal
  */
 export const trustedHTML = (html: string): string => (typstreamPolicy()?.createHTML(html) ?? html) as string;

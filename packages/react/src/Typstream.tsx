@@ -4,7 +4,7 @@
 // StrictMode-safe: the second mount opens a fresh document), and every render
 // passes the latest props to `update()`, which acts only on what changed.
 
-import type { ClipboardContent } from "@typstream/core";
+import { type ClipboardContent, trustedHTML } from "@typstream/core";
 import {
   type MountedTypstream,
   mountTypstream,
@@ -157,9 +157,6 @@ export const createHandle = () => {
   return { handle, attach };
 };
 
-/** The server's HTML in the element {@link mountTypstream} removes once it shows the document. */
-const staticWrapper = (html: string) => `<div ${STATIC_HTML_ATTRIBUTE}="">${html}</div>`;
-
 /** Every MathML-capable document on the page shares one registration. */
 const registered = new Set<string>();
 const useMathFont = (url: string | URL | undefined) => {
@@ -204,15 +201,20 @@ export const Typstream = ({ ref, className, style, id, staticHtml, ...props }: T
 
   // The server's HTML of the document, in the element on the server and through hydration: as the element's own
   // HTML, which React sets once and never again (the renderers own the element's content after that), so the first
-  // value is kept. A later one replaces it in place while it is still shown.
-  const [initialStatic] = useState(() => (staticHtml ? { __html: staticWrapper(staticHtml) } : undefined));
+  // value is kept. A later one replaces it in place while it is still shown. Both through the `typstream` Trusted
+  // Types policy (a plain string on the server and where the page has none): under `require-trusted-types-for
+  // 'script'`, `innerHTML` refuses plain strings, and React assigns `__html` there when the component mounts in the
+  // browser. It is HTML typstream wrote (`renderStaticHtml`), which mountTypstream removes once it shows the document.
+  const [initialStatic] = useState(() =>
+    staticHtml ? { __html: trustedHTML(`<div ${STATIC_HTML_ATTRIBUTE}="">${staticHtml}</div>`) } : undefined,
+  );
   const appliedStatic = useRef(staticHtml);
   useEffect(() => {
     if (appliedStatic.current === staticHtml) return;
     appliedStatic.current = staticHtml;
     const shown = element.current?.querySelector(`:scope > [${STATIC_HTML_ATTRIBUTE}]`);
     if (!shown) return;
-    if (staticHtml) shown.innerHTML = staticHtml;
+    if (staticHtml) shown.innerHTML = trustedHTML(staticHtml);
     else shown.remove();
   }, [staticHtml]);
 
