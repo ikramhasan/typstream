@@ -152,7 +152,8 @@ const cacheStorage = (globalThis as { caches?: { open(name: string): Promise<Tar
 
 /**
  * Downloads, checks and unpacks packages; shared by every document of a server,
- * so each package is fetched once.
+ * so each package is fetched once. `@typstream/node` loads its plugins' packages with it.
+ * @internal
  */
 export class PackageStore {
   private client: readonly PackageSpec[] = [];
@@ -171,7 +172,7 @@ export class PackageStore {
     return this.options.trustClient === false ? own : [...own, ...this.client, ...(document ?? [])];
   }
 
-  /** Loads a package, once; a failure is retried after {@link RETRY_MS}. */
+  /** Loads a package, once; a failure is retried after `RETRY_MS`. */
   load(p: PackageSpec): Promise<Loaded> {
     const key = `${specString(p)} ${p.url ?? ""} ${p.integrity ?? ""}`;
     const known = this.loads.get(key);
@@ -252,7 +253,8 @@ const rewriteVersion = (manifest: string, version: string): string => {
 
 /**
  * One document's packages: what it may import, what it asked for, what is
- * mounted in its compiler.
+ * mounted in its compiler. `@typstream/node` mounts its plugins' packages with it.
+ * @internal
  */
 export class DocumentPackages {
   private readonly entries = new Map<string, Entry>();

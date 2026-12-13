@@ -371,7 +371,11 @@ importers:
         specifier: ^4.3.3
         version: 4.3.3
 
-  corpus: {}
+  corpus:
+    dependencies:
+      parse5:
+        specifier: ^8.0.1
+        version: 8.0.1
 
   examples/nextjs-ai-sdk:
     dependencies:
@@ -399,12 +403,18 @@ importers:
       '@typstream/google-fonts':
         specifier: workspace:*
         version: link:../../packages/google-fonts
+      '@typstream/html-compat':
+        specifier: workspace:*
+        version: link:../../packages/html-compat
       '@typstream/mermaid':
         specifier: workspace:*
         version: link:../../packages/mermaid
       '@typstream/mindmap':
         specifier: workspace:*
         version: link:../../packages/mindmap
+      '@typstream/node':
+        specifier: workspace:*
+        version: link:../../packages/node
       '@typstream/universe':
         specifier: workspace:*
         version: link:../../packages/universe
@@ -589,6 +599,10 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+    devDependencies:
+      '@typstream/corpus':
+        specifier: workspace:*
+        version: link:../../corpus
 
   packages/dom:
     dependencies:
@@ -728,12 +742,18 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@typstream/corpus':
+        specifier: workspace:*
+        version: link:../../corpus
       '@typstream/engine-wasm':
         specifier: workspace:*
         version: link:../engine-wasm
       '@typstream/html-compat':
         specifier: workspace:*
         version: link:../html-compat
+      '@typstream/node':
+        specifier: workspace:*
+        version: link:../node
 
   packages/engine:
     dependencies:
@@ -837,6 +857,9 @@ importers:
       '@typstream/html-compat':
         specifier: workspace:*
         version: link:../html-compat
+      '@typstream/node':
+        specifier: workspace:*
+        version: link:../node
       pele:
         specifier: 1.13.0
         version: 1.13.0
@@ -914,6 +937,9 @@ importers:
       '@typstream/corpus':
         specifier: workspace:*
         version: link:../../corpus
+      '@typstream/universe':
+        specifier: workspace:*
+        version: link:../universe
       fflate:
         specifier: 0.8.3
         version: 0.8.3

@@ -3,11 +3,12 @@
 // protocol server all compile through `compile` below.
 
 import { availableParallelism } from "node:os";
-import type { Diagnostic, FileContent } from "@typstream/core";
+import type { Diagnostic, FileContent, TypstreamPlugin } from "@typstream/core";
 import { fromMain } from "@typstream/engine/server";
 import { type Assembled, assemble, fileEntries } from "./document";
 import { type FontOptions, loadFonts } from "./fonts";
 import type { JobOp, JobResult } from "./jobs";
+import { describeFont, generateFiles, pluginSetup, preparePackages } from "./plugins";
 import { EnginePool, type FileEntry } from "./pool";
 
 /** How {@link createEngine} sizes its worker pool, budgets compiles, and which fonts it loads. @public */
@@ -75,9 +76,20 @@ export const defaultEngine = (): NodeEngine => {
 
 /** Options every compile takes. @public */
 export interface DocumentOptions {
+  /**
+   * Plugins to compile with, as the browser's engine applies them (`@typstream/edu`, `@typstream/universe`,
+   * `@typstream/mermaid`, …): their preambles before `preamble`, their files under `files`, the Typst packages they
+   * allow (fetched once, checked against their integrity, mounted when the document imports them), the files their
+   * generators make, and for `validate`'s lint their heal rules. Font catalogues aren't loaded: add their families'
+   * files with `createEngine({ fontPaths })`. Plugins are your code: their generator modules are imported here.
+   */
+  plugins?: readonly TypstreamPlugin[];
   /** Typst evaluated before the document (theme, imports). Diagnostics inside it carry `file: { path: "<preamble>" }`. */
   preamble?: string;
-  /** Files the document reads (images, data, other `.typ` files), by path relative to the document. */
+  /**
+   * Files the document reads (images, data, other `.typ` files), by path relative to the document. They replace
+   * plugins' files at the same path.
+   */
   files?: Record<string, FileContent>;
   /** `sys.inputs`. */
   inputs?: Record<string, string>;
@@ -181,20 +193,40 @@ export const compile = async (engine: NodeEngine, req: CompileRequest): Promise<
   }
 };
 
-/** {@link compile} for one-shot callers (`validate`, `render`): files from {@link DocumentOptions}. */
-export const compileOnce = (
+/**
+ * {@link compile} for one-shot callers (`validate`, `render`): files from {@link DocumentOptions}, its plugins applied
+ * (plugins.ts): packages the document imports and generated files mounted, package and font diagnostics described.
+ */
+export const compileOnce = async (
   text: string,
   op: JobOp,
   options: DocumentOptions,
   docx: { subsetFonts?: boolean; equationPictures?: boolean } = {},
-): Promise<Compiled> =>
-  compile(options.engine ?? defaultEngine(), {
+): Promise<Compiled> => {
+  const engine = options.engine ?? defaultEngine();
+  const setup = pluginSetup(options.plugins, options);
+  const timeoutMs = options.timeoutMs ?? states.get(engine)?.timeoutMs;
+  // What packages and generators read: the document as `/main.typ` holds it, after the layout profile.
+  const source = (setup.preamble ? `${setup.preamble}\n` : "") + text;
+  const t0 = performance.now();
+  const packages = setup.packages.length
+    ? await preparePackages(setup.packages, source, t0 + (timeoutMs ?? 10_000))
+    : null;
+  const generated = setup.generatorModules.length ? await generateFiles(setup.generatorModules, source) : null;
+  const compiled = await compile(engine, {
     ...(docx.subsetFonts ? { subsetFonts: true } : {}),
     ...(docx.equationPictures ? { equationPictures: true } : {}),
     text,
     op,
-    preamble: options.preamble,
-    files: fileEntries(options.files),
+    preamble: setup.preamble,
+    // Packages', then plugins', then generated files, then the call's own: the browser's order.
+    files: fileEntries({ ...packages?.files, ...setup.files, ...generated?.files, ...options.files }),
     inputs: options.inputs,
     timeoutMs: options.timeoutMs,
   });
+  if (!packages && !generated && !setup.fontCatalogues) return compiled;
+  const diagnostics = compiled.diagnostics
+    .map((d) => describeFont(packages ? packages.describe(d) : d, setup.fontCatalogues))
+    .concat(packages?.substitutions(text) ?? [], generated?.diagnostics ?? []);
+  return { ...compiled, diagnostics, ms: performance.now() - t0 };
+};

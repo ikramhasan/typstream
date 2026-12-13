@@ -446,6 +446,59 @@ describe(`mountTypstream in ${browser}`, () => {
     el.remove();
   });
 
+  describe("the server's static HTML", () => {
+    /** An element as a server rendered it: the document's static HTML, and something of the page's own. */
+    const served = () => {
+      const el = host();
+      el.innerHTML = '<div data-typstream-static=""><p>Server copy</p></div><span class="own">own</span>';
+      return el;
+    };
+    const staticShown = (el: HTMLElement) => el.querySelector(":scope > [data-typstream-static]") !== null;
+
+    for (const target of ["html", "paged"] as const) {
+      it(`stays through a remount until the document is shown (${target}), then goes`, async () => {
+        const el = served();
+        // StrictMode mounts, destroys and mounts again before anything renders.
+        mountTypstream(el, { engine, source: "= Live copy", target, lazy: false }).destroy();
+        expect(staticShown(el)).toBe(true);
+        const view = mountTypstream(el, { engine, source: "= Live copy", target, lazy: false });
+        expect(staticShown(el)).toBe(true);
+        await until(view, (s) => !!s.artifact && settled(s));
+        expect(staticShown(el)).toBe(false);
+        expect(el.querySelector(".own")).not.toBeNull();
+        if (target === "html") expect(el.textContent).toContain("Live copy");
+        else expect(el.querySelector(".typstream-page")).not.toBeNull();
+        view.destroy();
+        el.remove();
+      });
+    }
+
+    it("stays while a lazy document is out of view; a fallback replaces it like any artifact", async () => {
+      const far = served();
+      far.style.cssText = "position: absolute; top: 100000px";
+      const lazy = mountTypstream(far, { engine, source: "Far below." });
+      await sleep(500);
+      expect(lazy.document).toBeNull();
+      expect(staticShown(far)).toBe(true);
+      far.style.cssText = "";
+      await until(lazy, (s) => !!s.artifact && settled(s));
+      expect(staticShown(far)).toBe(false);
+      lazy.destroy();
+      far.remove();
+
+      // The page compiling what the server compiled cleanly into an error means they differ (plugins, inputs,
+      // fonts): the live document shows it, rather than a copy that hides it.
+      const el = served();
+      const broken = mountTypstream(el, { engine, source: "#let x = (", lazy: false });
+      const state = await until(broken, (s) => !!s.artifact && settled(s));
+      expect(state.diagnostics.some((d) => d.severity === "error")).toBe(true);
+      expect(staticShown(el)).toBe(false);
+      expect(el.textContent).toContain("couldn’t be displayed");
+      broken.destroy();
+      el.remove();
+    });
+  });
+
   it("shows what a failed stream delivered, finishes, and reports the error", async () => {
     const el = host();
     const reported: unknown[] = [];

@@ -10,6 +10,8 @@ import type { Diagnostic, FallbackEvent, RenderedEvent } from "@typstream/core";
 import type { DocumentStatus, Engine, EngineDocument } from "@typstream/engine";
 import { htmlCompat, htmlCompatCss } from "@typstream/html-compat";
 import { createRef, StrictMode, useEffect } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { commands, server } from "vitest/browser";
 import { defaultEngineForTests, RELEASE_DELAY } from "../../src/engine";
@@ -206,6 +208,54 @@ describe(`<Typstream> in ${browser}`, () => {
     unmount();
     expect(docs.every((d) => d.disposed)).toBe(true);
   }, 60_000);
+
+  it("hydrates the server's static HTML without a mismatch, and the document replaces it once shown", async () => {
+    const element = (staticHtml?: string) => (
+      <StrictMode>
+        <Typstream engine={engine} source={"= Live copy"} lazy={false} {...(staticHtml ? { staticHtml } : {})} />
+      </StrictMode>
+    );
+    const container = document.createElement("div");
+    document.body.append(container);
+    container.innerHTML = renderToString(element("<p>Server copy</p>"));
+    expect(container.querySelector("[data-typstream-static]")?.textContent).toBe("Server copy");
+    const logged: string[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => {
+      logged.push(args.map(String).join(" "));
+      original(...args);
+    };
+    try {
+      const root = hydrateRoot(container, element("<p>Server copy</p>"), {
+        onRecoverableError: (error) => logged.push(String(error)),
+      });
+      await waitFor(() => expect(container.querySelector("[data-typstream-static]")).toBeNull(), LONG);
+      expect(container.textContent).toContain("Live copy");
+      expect(container.textContent).not.toContain("Server copy");
+      // A new value after the document replaced it changes nothing.
+      root.render(element("<p>Newer copy</p>"));
+      await sleep(50);
+      expect(container.textContent).not.toContain("Newer copy");
+      root.unmount();
+    } finally {
+      console.error = original;
+      container.remove();
+    }
+    expect(logged.filter((m) => /hydrat|did not match|mismatch/i.test(m))).toEqual([]);
+  }, 60_000);
+
+  it("replaces static HTML still shown when it changes, and removes it when it goes", async () => {
+    const far = { position: "absolute", top: "100000px" } as const;
+    const { container, rerender } = render(
+      <Typstream engine={engine} source={"Far"} style={far} staticHtml="<p>One</p>" />,
+    );
+    const shown = () => container.querySelector("[data-typstream-static]");
+    expect(shown()?.textContent).toBe("One");
+    rerender(<Typstream engine={engine} source={"Far"} style={far} staticHtml="<p>Two</p>" />);
+    await waitFor(() => expect(shown()?.textContent).toBe("Two"));
+    rerender(<Typstream engine={engine} source={"Far"} style={far} />);
+    await waitFor(() => expect(shown()).toBeNull());
+  });
 
   it("is StrictMode-safe with a stream: the document ends with every chunk", async () => {
     const { chunks } = await commands.recordedStream();

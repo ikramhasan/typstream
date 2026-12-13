@@ -42,18 +42,25 @@ export const PACKAGES = {
   "engine-wasm": { name: "@typstream/engine-wasm", layer: 2, deps: [] },
   // The DOCX writer (#131): OOXML from engine-wasm's document model. The engine's server loads it on an export.
   docx: { name: "@typstream/docx", layer: 2, deps: [], fixed: true },
-  node: { name: "@typstream/node", layer: 2, deps: ["core", "heal", "engine", "engine-wasm", "docx"] },
+  // Its tests load the vendored Typst packages through a plugin, as an app's server would.
+  node: {
+    name: "@typstream/node",
+    layer: 2,
+    deps: ["core", "heal", "engine", "engine-wasm", "docx"],
+    testDeps: ["universe"],
+  },
   universe: { name: "@typstream/universe", layer: 2, deps: ["core"] },
-  edu: { name: "@typstream/edu", layer: 3, deps: ["core"], testDeps: ["engine-wasm", "html-compat"] },
+  // Its tests render its documents as static HTML with @typstream/node, as an app's server does.
+  edu: { name: "@typstream/edu", layer: 3, deps: ["core"], testDeps: ["engine-wasm", "html-compat", "node"] },
   "html-compat": { name: "@typstream/html-compat", layer: 3, deps: ["core"], testDeps: ["engine-wasm", "universe"] },
   "google-fonts": { name: "@typstream/google-fonts", layer: 3, deps: ["core"], testDeps: ["engine-wasm"] },
   // Content, like edu. Its tests run its generator (pele) in the engine's server as the worker does, with
-  // engine-wasm and html-compat.
+  // engine-wasm and html-compat, and on a server with @typstream/node.
   mermaid: {
     name: "@typstream/mermaid",
     layer: 3,
     deps: ["core"],
-    testDeps: ["engine-wasm", "engine", "heal", "html-compat"],
+    testDeps: ["engine-wasm", "engine", "heal", "html-compat", "node"],
   },
   dom: {
     name: "@typstream/dom",

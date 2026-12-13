@@ -88,6 +88,16 @@ export const DEFAULT_FIXERS: readonly DiagnosticFixer[];
 // @beta
 export const DEFAULT_FONT_FAMILY_BYTES = 5000000;
 
+// @internal
+export class DocumentPackages {
+    constructor(store: PackageStore, packages: readonly PackageSpec[] | undefined, mount: (files: Record<string, FileContent>) => void);
+    describe(d: Diagnostic): Diagnostic;
+    prepare(source: string, deadline: number): Promise<{
+        loading: Promise<void>;
+    } | null>;
+    substitutions(text: string): Diagnostic[];
+}
+
 // @public
 export const DOCX_MARGIN_PROBE: string;
 
@@ -179,6 +189,15 @@ export interface PackageOptions {
     fetch?: (url: string) => Promise<Response>;
     registry?: string;
     trustClient?: boolean;
+}
+
+// @internal
+export class PackageStore {
+    constructor(options?: PackageOptions);
+    allowlist(document: readonly PackageSpec[] | undefined): PackageSpec[];
+    // Warning: (ae-forgotten-export) The symbol "Loaded" needs to be exported by the entry point server.d.ts
+    load(p: PackageSpec): Promise<Loaded>;
+    setClientPackages(packages: readonly PackageSpec[] | undefined): void;
 }
 
 // @public

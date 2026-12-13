@@ -155,6 +155,7 @@ export interface TypstreamProps extends TypstreamDefaults, Pick<TypstreamOptions
     className?: string;
     id?: string;
     ref?: Ref<TypstreamHandle>;
+    staticHtml?: string;
     style?: CSSProperties;
 }
 

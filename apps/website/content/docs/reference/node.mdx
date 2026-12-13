@@ -13,7 +13,7 @@ the preview. A watchdog stops runaway documents without taking the process down.
 Use it on the server, where `@typstream/engine` (a Web Worker) doesn't run:
 
 - **validate** a document before you save it, with lint warnings for Markdown habits;
-- **render** it to PDF, HTML, SVG pages or DOCX (beta);
+- **render** it to PDF, HTML, SVG pages or DOCX (beta), or to **static HTML** for your page's server render (beta);
 - turn its diagnostics into a **repair prompt** and run the **fix loop** with your model;
 - **serve the engine protocol** over WebSocket to browsers that shouldn't download the 6 MB engine.
 
@@ -54,22 +54,38 @@ Every compile (`validate`, `render`, `fixLoop`) takes these options. Positions i
 <auto-type-table path="packages/node/src/engine.ts" name="DocumentOptions" />
 
 Documents can't read the server's filesystem or reach the network: they see only the `files` you pass. A file path is
-relative to the document (`img/a.png`); paths that escape it (`..`) are rejected. To compile documents written in a
-plugin's vocabulary, pass its preamble and files, for example `@typstream/edu`'s:
+relative to the document (`img/a.png`); paths that escape it (`..`) are rejected.
+
+**Plugins.** To compile documents written in a plugin's vocabulary, pass the plugins your page renders with, as the
+browser's engine applies them:
 
 ```ts
-import { eduFiles, eduPreamble } from "@typstream/edu";
+import { edu } from "@typstream/edu";
 import { validate } from "@typstream/node";
+import { universe } from "@typstream/universe";
 
 const result = await validate(source, {
-  preamble: eduPreamble,
-  files: eduFiles,
+  plugins: [edu, universe],
   inputs: { showAnswers: "true" }, // the teacher's copy
 });
 ```
 
-Typst Universe packages are not fetched. A document can import one only if you mount its files yourself, under its spec
-(`@preview/cetz:0.5.3/lib.typ` and so on).
+- **Preambles and files.** The plugins' preambles run before `preamble`, in dependency order; their files are mounted
+  under `files`, which replace them at the same path.
+- **Packages.** The packages plugins allow (`engine.packages`, such as universe's) are fetched when a document imports
+  them, once per process, and checked against their integrity: a `file:` URL is read from disk, anything else with
+  `fetch`. Importing another version of an allowed package gets the nearest allowed one with a warning, and a package
+  nothing allows is an error saying which are (`package @preview/x:1.0.0 is not allowed`). Without plugins, no package is
+  fetched: mount one's files yourself, under its spec (`@preview/cetz:0.5.3/lib.typ` and so on).
+- **Generators.** The plugins' file generators (`engine.generatorModules`, such as Mermaid's diagrams) run on the
+  document before each compile. One that fails is a warning, and the document compiles without its files.
+- **Lint.** `validate` lints with the plugins' heal rules and settings, then `lint`'s.
+- **Not applied:** fixer modules (a finished document compiles as written, as the browser's exports do) and font
+  catalogues (the workers' fonts are fixed when they start: add a family's files with `createEngine({ fontPaths })`;
+  Typst's "unknown font family" warning then gets a hint saying so).
+
+Plugins are your code: their modules are imported in your process. A plugin list missing a dependency throws, as in the
+browser.
 
 ## API
 
@@ -77,6 +93,7 @@ Typst Universe packages are not fetched. A document can import one only if you m
 | --- | --- |
 | [`validate(source, options?)`](#validate) | Compiles without exporting and adds lint warnings: `{ ok, diagnostics, pageCount?, ms }`. |
 | [`render(source, format, options?)`](#render) | Compiles and exports `"pdf"`, `"html"`, `"svg"` or `"docx"` (beta). |
+| [`renderStaticHtml(source, options?)`](#renderstatichtml) | The document as static HTML for your page's server render, with its text, title and description (beta). |
 | [`formatDiagnosticsForLLM(source, diagnostics, options?)`](#formatdiagnosticsforllm) | A compact repair prompt in the Typst CLI's layout. |
 | [`fixLoop(options)`](#fixloop) | Validate, ask the model for a fix, repeat, and keep the best attempt. |
 | [`createEngine(options?)`](#createengine) | A worker pool with its own fonts and budgets. |
@@ -123,7 +140,7 @@ as subsets of the glyphs the document uses (`"subset"`; see [Fonts in the file](
 <auto-type-table path="packages/node/src/validate.ts" name="RenderOptions" />
 
 ```ts
-const pdf = await render(source, "pdf", { preamble: eduPreamble, files: eduFiles });
+const pdf = await render(source, "pdf", { plugins: [edu] });
 if (pdf.ok) await writeFile("worksheet.pdf", pdf.data);
 else console.error(pdf.diagnostics);
 ```
@@ -138,9 +155,39 @@ heal's `layout-profile` fix doesn't square such a box's corners here: `validate`
 `layout-profile` warning, and `fixLoop` with `strict` repairs it. See [Exports](/docs/guides/exports#docx).
 
 ```ts
-const docx = await render(source, "docx", { preamble: eduPreamble, files: eduFiles });
+const docx = await render(source, "docx", { plugins: [edu] });
 if (docx.ok) await writeFile("worksheet.docx", docx.data);
 ```
+
+### renderStaticHtml
+
+```ts
+const renderStaticHtml: (source: string, options?: StaticHtmlRenderOptions) => Promise<StaticHtmlResult>;
+```
+
+Renders a finished document as static HTML for your page's server render: headings, paragraphs, lists, tables, MathML
+equations and pictures, as Typst laid the document out, styled inline. Search engines, link previews and readers without
+JavaScript get the document, and `<Typstream staticHtml>` shows it until the engine has drawn it. typstream writes it tag
+by tag from the laid-out pages, never from Typst's HTML export (which keeps a document's `html.elem`, scripts included),
+so whatever a document writes, it holds no script, event handler, stylesheet, class or comment, and links only to
+`http:`, `https:`, `mailto:` and `tel:` URLs. It heals the document in final mode first, as `<Typstream>` does, and
+compiles with `plugins` and `inputs` (a student's copy holds no answers). Render once, when the document is saved, and
+store the result. [Search engines and the first paint](/docs/guides/seo) walks through it.
+
+```ts
+const page = await renderStaticHtml(source, { plugins: [edu, universe] });
+if (page.ok) await save({ source, html: page.html, title: page.title, description: page.description });
+```
+
+<auto-type-table path="packages/node/src/static.ts" name="StaticHtmlRenderOptions" />
+
+`StaticHtmlResult` is `{ ok: true, html, text, title, description, source, diagnostics, ms }` or
+`{ ok: false, diagnostics, ms }`: `text` is the document's text (equations as linear text), `title` its first top-level
+heading or larger text before its first heading (`null` without either), `description` the start of its text after the
+title, about 160 characters, and `source` what it compiled (the document healed). A function given as `pictures` gets
+each picture shown, once, as a `StaticHtmlPicture`:
+
+<auto-type-table path="packages/docx/src/static.ts" name="StaticHtmlPicture" />
 
 ### formatDiagnosticsForLLM
 
@@ -185,7 +232,7 @@ Validates `source`; while it has errors, asks `generate` for a corrected documen
 makes things worse never replaces a better one. A Markdown code fence around the model's reply is removed. With
 `strict`, documents that only have warnings are repaired too.
 
-`FixLoopOptions` extends [`ValidateOptions`](#validate), so `preamble`, `files`, `inputs`, `target`, `lint` and `engine`
+`FixLoopOptions` extends [`ValidateOptions`](#validate), so `plugins`, `preamble`, `files`, `inputs`, `target`, `lint` and `engine`
 apply to every round.
 
 ```ts
@@ -322,6 +369,7 @@ so does anything with the same `on`, `send` and `close`. Cap message sizes on th
 
 - [Getting started on Node](/docs/getting-started/node): a first validate-and-render script.
 - [Server fix loop](/docs/guides/server-fix-loop): validate, repair with a model, render.
+- [Search engines and the first paint](/docs/guides/seo): static HTML in your page's server render.
 - [Remote engine](/docs/guides/remote-engine): browsers that render through your server.
 - [Security](/docs/guides/security): what documents can and can't reach.
 - [@typstream/engine-wasm](/docs/reference/engine-wasm): the compiler this package runs.

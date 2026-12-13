@@ -228,6 +228,9 @@ export interface StandalonePagesOptions extends StandaloneHtmlOptions {
 }
 
 // @public
+export const STATIC_HTML_ATTRIBUTE = "data-typstream-static";
+
+// @public
 export interface TypstFont {
     family: string;
     style?: "normal" | "italic";

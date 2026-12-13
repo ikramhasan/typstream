@@ -6,6 +6,7 @@ const alias = {
   "@typstream/core": new URL("../core/src/index.ts", import.meta.url).pathname,
   "@typstream/heal": new URL("../heal/src/index.ts", import.meta.url).pathname,
   "@typstream/html-compat": new URL("../html-compat/src/index.ts", import.meta.url).pathname,
+  "@typstream/corpus/safe-html": new URL("../../corpus/src/safe-html.ts", import.meta.url).pathname,
 };
 
 // `node` (pnpm test): edu through engine-wasm and native `typst`. The conformance suite (#135, pnpm test:paged and

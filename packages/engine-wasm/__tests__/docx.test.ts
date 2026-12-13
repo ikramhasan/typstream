@@ -500,6 +500,26 @@ describe("compile_docx_model", () => {
     expect(p.height).toBeCloseTo(28.35 + 0.5, 1);
   });
 
+  it("records the text a picture draws, in reading order, for static HTML's alternative text", () => {
+    const pictures = (source: string) => {
+      engine.set_source("/main.typ", source + Engine.docx_margin_probe());
+      const result = engine.compile_docx_model();
+      return (JSON.parse(result.model as string).pictures ?? []) as { alt?: string; text?: string }[];
+    };
+    // A group drawn whole (a rotated box): its lines top to bottom, each left to right.
+    expect(pictures("#rotate(10deg)[#box[Top line \\ second #h(1em) line]]")[0]?.text).toBe("Top line second line");
+    // Text taken apart in a box Typst drew with rounded corners.
+    expect(pictures("#rect(radius: 6pt)[Rounded *words*]")[0]?.text).toBe("Rounded words");
+    // Nothing to read: no `text`.
+    expect(pictures("#box(width: 2cm, height: 1cm, place(circle(radius: 0.4cm)))")[0]).not.toHaveProperty("text");
+    // A description and the text drawn are separate.
+    const [image] = pictures(
+      '#image(bytes("<svg xmlns=\\"http://www.w3.org/2000/svg\\" width=\\"10\\" height=\\"10\\"/>"), alt: "A square")',
+    );
+    expect(image).toMatchObject({ alt: "A square" });
+    expect(image).not.toHaveProperty("text");
+  });
+
   describe("a table going on to the next page", () => {
     type Row = {
       header?: boolean;

@@ -17,9 +17,12 @@ export default defineConfig({
       ["@typstream/engine/websocket", "../engine/src/websocket.ts"],
       ["@typstream/engine/images", "../engine/src/images.ts"],
       ["@typstream/docx/clipboard", "../docx/src/clipboard.ts"],
+      ["@typstream/docx/static", "../docx/src/static.ts"],
       ["@typstream/docx", "../docx/src/index.ts"],
       ["@typstream/heal", "../heal/src/index.ts"],
       ["@typstream/corpus", "../../corpus/src/index.ts"],
+      ["@typstream/corpus/safe-html", "../../corpus/src/safe-html.ts"],
+      ["@typstream/universe", "../universe/src/index.ts"],
     ].map(([name, path]) => ({ find: new RegExp(`^${name}$`), replacement: new URL(path, import.meta.url).pathname })),
   },
 });

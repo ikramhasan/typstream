@@ -27,6 +27,7 @@ It never throws for a broken document. A compile that runs past the watchdog com
 |---|---|---|
 | `target` | `"paged"` | `"html"` also catches problems specific to HTML export. |
 | `lint` | `true` | `false` to skip the lint rules, or per-rule settings such as `{ "currency-dollar": "off" }`. |
+| `plugins` | | Plugins to compile with, as in the browser: `[edu, universe]` brings edu's vocabulary and the Typst packages universe allows. |
 | `preamble` | | Typst evaluated before the document (a theme, imports). |
 | `files` | | Files the document reads (images, data, other `.typ` files), by path relative to the document. |
 | `inputs` | | `sys.inputs`, e.g. `{ showAnswers: "true" }`. |
@@ -156,5 +157,6 @@ A runaway document (a loop that never ends, a memory bomb) costs one worker, whi
 ## Next steps
 
 - [The server fix loop](/docs/guides/server-fix-loop): when to validate, what to send the model, and what to do when the loop gives up.
+- [Search engines and the first paint](/docs/guides/seo): a document as static HTML in your page's server render, with `renderStaticHtml`.
 - [Remote engine](/docs/guides/remote-engine): serve the engine protocol over WebSocket with `createProtocolServer` and `handleWebSocket`, for browsers that shouldn't download the 6 MB engine.
 - [`@typstream/node` reference](/docs/reference/node).

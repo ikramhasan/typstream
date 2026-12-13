@@ -29,7 +29,7 @@ export {
 } from "./server/engine-wasm";
 export { DEFAULT_FIXERS, hoistImport, missingImage, packageStub, pendingRef, tailCut } from "./server/fixers";
 export { DEFAULT_FONT_FAMILY_BYTES, type FontCatalogueOptions } from "./server/fonts";
-export type { PackageOptions } from "./server/packages";
+export { DocumentPackages, type PackageOptions, PackageStore } from "./server/packages";
 export { LAYOUT_PROFILE } from "./server/profile";
 export { RUNTIME_PATH } from "./server/runtime";
 export { inProcess, serve, type WorkerScope } from "./server/serve";

@@ -47,16 +47,17 @@ It also reports `@typstream/heal`'s lint findings as warnings. They catch Markdo
 
 **Target.** The default, `paged`, checks what gets printed. `target: "html"` compiles for the HTML target instead, which also catches problems specific to it.
 
-**Preamble, files and inputs.** If your app renders documents with a preamble (a template, your own imports), validate with the same one, or the model's text won't find the functions it uses. Diagnostics inside the preamble carry `file: { path: "<preamble>" }`. For `@typstream/edu` documents:
+**Plugins, preamble, files and inputs.** Validate with what your page renders with, or the model's text won't find the functions it uses: the same plugins (their preambles, files, the Typst packages they allow and their generators apply as in the browser), and the same preamble if you add one (a template, your own imports). Diagnostics inside the preamble carry `file: { path: "<preamble>" }`. For `@typstream/edu` documents that may draw with CeTZ:
 
 ```ts
-import { eduFiles, eduPreamble } from "@typstream/edu";
+import { edu } from "@typstream/edu";
 import { validate } from "@typstream/node";
+import { universe } from "@typstream/universe";
 
-const result = await validate(source, { preamble: eduPreamble, files: eduFiles });
+const result = await validate(source, { plugins: [edu, universe] });
 ```
 
-`files` maps paths relative to the document (`img/diagram.png`) to strings or bytes. Keys of the form `@ns/name:x.y.z/path`, as in `eduFiles`, are files of a local Typst package, so `#import "@typstream/edu:0.1.0"` works with nothing downloaded. Documents can't read the server's filesystem or the network, only the `files` you pass.
+`files` maps paths relative to the document (`img/diagram.png`) to strings or bytes, over the plugins' files. Keys of the form `@ns/name:x.y.z/path`, as in edu's files, are files of a local Typst package, so `#import "@typstream/edu:0.1.0"` works with nothing downloaded. Documents can't read the server's filesystem or the network, only the `files` you pass.
 
 ## Turn diagnostics into a repair prompt
 
@@ -158,7 +159,7 @@ Send the model `prompt` and the current `source`; the prompt already ends with t
 
 <auto-type-table path="packages/node/src/llm.ts" name="FixLoopResult" />
 
-`strict: true` also repairs documents that only have warnings, until none are left, and `ok` then means no warnings either. Use it when lint warnings (Markdown bold, a stray `@`) matter to you; they render, but not as the model meant. The other options are `validate`'s (`preamble`, `files`, `inputs`, `target`, `lint`, `engine`, `timeoutMs`), applied to every round, and `format`, passed to `formatDiagnosticsForLLM`.
+`strict: true` also repairs documents that only have warnings, until none are left, and `ok` then means no warnings either. Use it when lint warnings (Markdown bold, a stray `@`) matter to you; they render, but not as the model meant. The other options are `validate`'s (`plugins`, `preamble`, `files`, `inputs`, `target`, `lint`, `engine`, `timeoutMs`), applied to every round, and `format`, passed to `formatDiagnosticsForLLM`.
 
 <auto-type-table path="packages/node/src/llm.ts" name="FixLoopOptions" />
 
@@ -225,7 +226,7 @@ if (pdf.ok) await writeFile("worksheet.pdf", pdf.data);
 if (docx.ok) await writeFile("worksheet.docx", docx.data);
 ```
 
-`render` takes the same `preamble`, `files`, `inputs`, `engine` and `timeoutMs` options as `validate`. Its diagnostics are Typst's only (no lint). `ok: false` means the document didn't compile and there's no `data`. For a teacher's copy of an `@typstream/edu` document, render with `inputs: { showAnswers: "true" }`.
+`render` takes the same `plugins`, `preamble`, `files`, `inputs`, `engine` and `timeoutMs` options as `validate`. Its diagnostics are Typst's only (no lint). `ok: false` means the document didn't compile and there's no `data`. For a teacher's copy of an `@typstream/edu` document, render with `inputs: { showAnswers: "true" }`.
 
 ## The engine
 
@@ -268,5 +269,6 @@ Both are ordinary errors to `fixLoop`, so the model is told about them like any 
 
 ## Next steps
 
+- [Search engines and the first paint](/docs/guides/seo): store the document as static HTML too, for your page's server render.
 - [Running the engine on a server](/docs/guides/remote-engine): serve live previews from the same engine over WebSocket.
 - [`@typstream/node` reference](/docs/reference/node).
