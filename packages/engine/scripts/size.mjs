@@ -15,7 +15,9 @@
 //   loads with `import()` on the first DOCX export: a chunk of its own in an
 //   app's bundle, not in the worker's budget.
 // - the clipboard writer (`@typstream/docx/clipboard`), which the worker loads
-//   with `import()` on the first copy, the same way.
+//   with `import()` on the first copy, the same way. Sharing its flow with static
+//   HTML (`renderStaticHtml`), with escaped font names and hex-only colours, made
+//   it 5.84 KB, over 5.8.
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 
@@ -63,7 +65,7 @@ const ok = [
   await measure("@typstream/docx (loaded on a DOCX export)", "../docx/src/index.ts", 14.6 * 1024, []),
   // 5.5 KB until #186's review (lists numbered on after nested blocks, link schemes, signs, sans families by name)
   // made it 5.54 KB.
-  await measure("@typstream/docx/clipboard (loaded on a copy)", "../docx/src/clipboard.ts", 5.8 * 1024, []),
+  await measure("@typstream/docx/clipboard (loaded on a copy)", "../docx/src/clipboard.ts", 5.9 * 1024, []),
   await measure("@typstream/engine/websocket", "src/websocket.ts", 1.5 * 1024, []),
   await measure("@typstream/engine/images", "src/images.ts", 1.5 * 1024, []),
   await measure("@typstream/engine/prefetch", "src/prefetch.ts", 3 * 1024, []),
