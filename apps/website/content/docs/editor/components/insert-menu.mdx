@@ -1,0 +1,35 @@
+---
+title: Insert and slash menus
+description: "The toolbar's Insert menu and the slash menu at the caret: tables, equations, page breaks and the plugins' components, searchable."
+icon: SquarePlus
+---
+
+`InsertMenu` is the toolbar's Insert button and a searchable list of the plugins' insert items, grouped, the arrows
+moving the highlight and Enter inserting it (`useInsertSearch`); the caret stays drawn where the item will go.
+`SlashMenu` opens at the caret when `/` is typed where a word could start: what follows filters it, Up, Down and Enter
+are its while it shows, and a `/` that wasn't meant for it (`1/2`, `and/or`) stays as typed (`useSlashMenu`).
+
+<EditorPreview>
+```typst
+Type / on the empty line below, or use Insert.
+
+
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-insert-menu.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { InsertMenu, SlashMenu } from "@/components/typst-editor/insert-menu";
+
+<InsertMenu view={editor.view} />
+<SlashMenu editor={editor} />
+```

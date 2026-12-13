@@ -15,6 +15,8 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 // show the click was on one) and a rubric's rows got their keys: 1.6 KB.
 // 44 KB until Google Docs' toolbar (2026-11-30), 1.6 KB: text styles (Title, Heading 5 and 6), find and
 // replace, paint format and clear formatting, its palette, and the glyphs' sizes and fonts.
+// 46.3 KB with the rules for the pages the editor's chrome used to inject (#176): zoom, the paint brush, find's
+// highlights, the caret kept while a menu has the keys.
 const BUDGET = 46.5 * 1024;
 
 const result = await build({

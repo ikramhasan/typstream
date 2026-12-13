@@ -1,6 +1,6 @@
 // Bundle size budget (PLAN.md §11.6): @typstream/editor-react, minified + gzipped ESM, without
 // @typstream/editor-core (its own budget) and what <Typstream> already loads (React, the engine, dom,
-// @typstream/react). lucide-react's icons are inlined: only those the toolbar draws.
+// @typstream/react). The headless layer since #176: the UI is the app's, from the registry.
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 
@@ -15,7 +15,8 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 // keys back to the document in Firefox and WebKit (2026-11-11): 1.3 KB.
 // 30.0 KB until the fixed toolbar became Google Docs' (2026-11-30), 7.5 KB: find and replace, print, paint
 // format, zoom, the font size field, image upload, groups that go into a ⋮ menu and its keys, and ten icons.
-const BUDGET = 40.0 * 1024;
+// 22.8 KB headless (#176, 2026-12-14): the logic of all of the above as hooks, without markup, CSS or icons.
+const BUDGET = 24.0 * 1024;
 
 const result = await build({
   entryPoints: ["src/index.ts"],

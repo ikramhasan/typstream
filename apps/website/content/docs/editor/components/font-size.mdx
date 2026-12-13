@@ -1,0 +1,31 @@
+---
+title: Font size
+description: "The font size field: minus and plus around the size at the selection, the sizes listed under it, Enter applying what was typed."
+icon: ALargeSmall
+---
+
+The size the source sets at the selection, else the one the pages show (Typst's 11pt, a template's). − and + (and
+Ctrl+Shift+, and Ctrl+Shift+.) step it by a point; the sizes are listed under the field while it has the focus; Escape
+leaves it as it was. Built on `useFontSize`.
+
+<EditorPreview>
+```typst
+Some #text(size: 16pt)[bigger] words.
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-font-size.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { FontSize } from "@/components/typst-editor/font-size";
+
+<FontSize item={sizeItem} view={view} />;
+```

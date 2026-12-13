@@ -16,10 +16,11 @@
 // you stay at the bottom and lets you scroll away from it. As pages, an answer
 // is cut off below the text being written, so that bottom is the text.
 //
-// An answer can be edited on its pages (#36): Edit shows it in
-// @typstream/editor-react's <TypstEditor>, the same pages, with a toolbar, and
-// Done shows the edited document again (here, for exports; the chat itself is
-// never rewritten).
+// An answer can be edited on its pages (#36): Edit shows it in <TypstEditor>,
+// installed from typstream's shadcn registry into components/typst-editor/
+// (`pnpm registry:sync`, #176), the same pages, with a toolbar, and Done shows
+// the edited document again (here, for exports; the chat itself is never
+// rewritten).
 //
 // A follow-up ("make it harder") gets a new answer: the document again, with
 // the changes. The chat goes to the route as it is, and nothing in it is ever
@@ -32,7 +33,6 @@
 
 import { useChat } from "@ai-sdk/react";
 import { isStreaming, textOf } from "@typstream/ai";
-import { TypstEditor } from "@typstream/editor-react";
 import { edu, SHOW_ANSWERS_INPUT } from "@typstream/edu";
 import { googleFonts } from "@typstream/google-fonts";
 import { mermaid } from "@typstream/mermaid";
@@ -74,6 +74,7 @@ import {
   universe,
   useTypstream,
 } from "typstream";
+import { TypstEditor } from "@/components/typst-editor/typst-editor";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import {

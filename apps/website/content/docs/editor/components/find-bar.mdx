@@ -1,0 +1,31 @@
+---
+title: Find bar
+description: "Find and replace over the pages: every match highlighted, the one it is on selected, Replace and Replace all as one undo step."
+icon: Search
+---
+
+Ctrl+F (⌘+F) or the toolbar's search opens it; Ctrl+H (⌘+Shift+H on a Mac) with its replace row. It finds the
+text the pages show, through bold and other marks, counts the matches and goes through them with Enter and
+Shift+Enter; Match case and Whole words narrow it. Escape leaves it with the match selected. Built on `useFindBar`.
+
+<EditorPreview>
+```typst
+Cats and *cats*, then CATS. Press Ctrl+F (⌘+F) and look for cats.
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-find-bar.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { FindBar } from "@/components/typst-editor/find-bar";
+
+<FindBar editor={editor} />;
+```

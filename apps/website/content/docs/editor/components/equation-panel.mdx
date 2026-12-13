@@ -1,0 +1,33 @@
+---
+title: Equation panel
+description: "An equation's field under it on the page: its formula typed as a teacher says it, keys for what is hard to type, inline or on its own line."
+icon: Radical
+---
+
+Selecting an equation opens a field for its formula, and typing on the page goes into it. The page shows every
+formula it can: while one is half typed (an open bracket, a word on its way) it keeps the last one that compiled.
+Words math doesn't know are written as text (`speed`, the `km` of `3km`) and letters it multiplies are set apart
+(`2mx` is `2m x`). Keys insert fractions, roots and symbols; the field has its own undo. Built on
+`useEquationField`.
+
+<EditorPreview>
+```typst
+The area is $A = pi r^2$. Click the formula to change it.
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-equation-panel.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { EquationPanel } from "@/components/typst-editor/equation-panel";
+
+<EquationPanel view={editor.view} />;
+```

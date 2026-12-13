@@ -1,0 +1,114 @@
+---
+title: Install the editor
+description: Add typstream's visual editor to a shadcn/ui app with one command. Its editing logic comes from npm, its UI is copied into your app for you to change.
+icon: PenLine
+---
+
+<Callout type="warn" title="Beta">
+The visual editor (#36) may change before the first stable release.
+</Callout>
+
+typstream's editor edits a Typst document **on its pages**: the same pages the page view shows, painted by the engine,
+with a caret and a selection drawn over them. What the teacher sees while editing is what prints, exports to PDF and
+converts to Word. Nobody writes Typst: typing is escaped, the toolbars write the markup, tables get buttons for their
+rows and columns, and a plugin's components (edu's questions, a mind map) come from the insert menu with a form for
+their settings.
+
+It comes in two halves, as [Plate](https://platejs.org)'s editor does:
+
+- **The editing**, on npm: [`@typstream/editor-core`](/docs/reference/editor-core) (commands, the caret and selection
+  on the pages, history, plugins) and [`@typstream/editor-react`](/docs/reference/editor-react), its headless React
+  layer (`useTypstEditor` and a hook for each tool). Fixes to them reach your app as updates.
+- **The UI**, from typstream's [shadcn/ui](https://ui.shadcn.com) registry: the toolbars, menus, bars and forms, built
+  on shadcn's components and Tailwind. `shadcn add` copies them into your app, so they are your code: restyle them,
+  move things, take out what you don't need.
+
+<EditorPreview height={520}>
+```typst
+= Fractions
+
+Add the fractions below. *Show your working.*
+
+#question(points: 2)[What is $1/2 + 1/4$?]
+```
+</EditorPreview>
+
+## Requirements
+
+- A React 19 app with [shadcn/ui](https://ui.shadcn.com/docs/installation) set up: Tailwind CSS 4 and a
+  `components.json` (`npx shadcn init`). Next.js (App Router or Pages), Vite and React Router all work.
+- **A Base UI style** (`base-nova`, shadcn's default): the components use Base UI's `render` prop, so an app on a Radix
+  style (`new-york`, `asChild`) can't compile them. Use the [headless hooks](/docs/editor/headless) there.
+- typstream's renderer, as for `<Typstream>` ([Installation](/docs/getting-started/installation)): the editor compiles
+  in the same engine worker.
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/typst-editor.json
+```
+
+That adds `components/typst-editor/` (the editor and its pieces), the shadcn components they use (`button`, `toggle`,
+`tooltip`, `popover`, `dropdown-menu`, `separator`, `kbd`, `input`, `textarea`, `checkbox`, `native-select`, `label`)
+and their npm dependencies (`@typstream/editor-react`, `@base-ui/react`, `lucide-react`, `cn`). Every piece can also
+be added alone: see the [components](/docs/editor/components/typst-editor).
+
+## Use it
+
+```tsx title="EditDocument.tsx"
+"use client";
+import { edu } from "@typstream/edu";
+import { useState } from "react";
+import { htmlCompat, universe } from "typstream";
+import { TypstEditor } from "@/components/typst-editor/typst-editor";
+
+// The plugins typstream's <Typstream> shows the document with: edu needs html-compat.
+const PLUGINS = [htmlCompat, universe, edu];
+
+export function EditDocument({ initial }: { initial: string }) {
+  const [source, setSource] = useState(initial);
+  return <TypstEditor source={source} onChange={setSource} plugins={PLUGINS} layout="fit-width" autoFocus />;
+}
+```
+
+`TypstEditor` opens the document as `<Typstream>` does: the provider's engine and settings
+([`TypstreamProvider`](/docs/reference/react)), the plugins' files, packages and preambles, a `template`, `inputs`.
+Show the page view and the editor with the same props and they draw the same pages.
+
+<Callout type="warn" title="typstream's <Typstream> adds plugins">
+The `typstream` package's `<Typstream>` puts `htmlCompat` and `universe` before the plugins it's given. Pass them to
+the editor too, or a document that imports CeTZ (or any package universe allows) shows "package … is not allowed" in
+the editor.
+</Callout>
+
+## What it does
+
+- **Typing** goes into the source at the caret, escaped so it shows as typed. Enter starts a paragraph, Shift+Enter
+  breaks the line, Backspace joins paragraphs and, at a heading's start, makes it a paragraph. `- ` and `* ` at a
+  line's start make a bulleted list, `+ ` and `1. ` a numbered one, `# ` and `= ` a heading.
+- **Lists** work as in a word processor: Enter adds an item, and on an empty one moves it up a level or ends the list;
+  Tab and Shift+Tab nest an item and take it back.
+- **Out of a component**: Ctrl+Enter (⌘+Enter) starts a paragraph after the question, table, figure or list the caret
+  is in, Ctrl+Shift+Enter one before it.
+- **The fixed toolbar**, laid out as Google Docs': Insert, search, undo, redo, print and paint format; zoom; the
+  paragraph's style; the font and its size; bold, italic, underline; text and highlight colour; link and image;
+  alignment, lists, indentation, clear formatting, strikethrough, sub- and superscript. What doesn't fit goes into a ⋮
+  menu, the least used first ([the toolbar](/docs/editor/components/toolbar)).
+- **Find and replace** (Ctrl+F, Ctrl+H; ⌘+Shift+H on a Mac), **paint format** (Ctrl+Alt+C, Ctrl+Alt+V),
+  **print** (Ctrl+P: the document's PDF), **zoom** (Fit, or 50–200%).
+- **Images** picked, pasted or dropped, uploaded to your storage ([Images in your storage](/docs/editor/uploads)).
+- **The font picker**: Typst's own families and each plugin's; with
+  [`@typstream/google-fonts`](/docs/reference/google-fonts), any Google Fonts family.
+- **The floating toolbar** over a selection, **links** (Ctrl+K), the **insert menu** and the **slash menu** (`/`).
+- **Components**: a bar over the one at the caret, with its choices on it and a form for the rest of its settings; a
+  table's rows and columns; an equation's formula in a field, typed as a teacher says it.
+- **The keyboard** reaches everything: Alt+F10 goes to the fixed toolbar (one Tab stop, the arrows between its
+  controls, Escape back to the document), menus take the arrows, Home, End and letters, and every popup gives the keys
+  back to the document when it closes.
+
+## Next
+
+- [Customising](/docs/editor/customizing): what's yours to change, the toolbar's controls, colours, and how to take
+  typstream's fixes to the UI.
+- [The headless hooks](/docs/editor/headless): an editor UI of your own, without shadcn.
+- [`@typstream/editor-react`](/docs/reference/editor-react): the hooks' reference.

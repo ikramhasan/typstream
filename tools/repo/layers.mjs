@@ -93,8 +93,8 @@ export const PACKAGES = {
   ai: { name: "@typstream/ai", layer: 5, deps: ["core", "heal"] },
   codemirror: { name: "@typstream/codemirror", layer: 5, deps: ["syntax", "engine"] },
   // The visual editor (#36): on the pages themselves (the engine's positions), framework-free in
-  // editor-core, with React's toolbars in editor-react. Their tests compile with engine-wasm, edu and
-  // mindmap.
+  // editor-core, its headless React layer in editor-react (#176: the UI is the website's shadcn registry).
+  // Their tests compile with engine-wasm, edu and mindmap.
   "editor-core": {
     name: "@typstream/editor-core",
     layer: 5,

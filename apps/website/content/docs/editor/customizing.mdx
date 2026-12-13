@@ -1,0 +1,123 @@
+---
+title: Customising
+description: The editor's UI is your code. What to change where, the toolbar's controls, colours and dark mode, your own buttons, and taking typstream's fixes to the UI.
+icon: Paintbrush
+---
+
+`shadcn add` copied the editor's UI into `components/typst-editor/`. Those files are yours: change their markup, their
+Tailwind classes, the icons, the order of things. What they do (the editing, the keys, where bars and menus go, what a
+form writes) comes from `@typstream/editor-react`'s hooks, which stay on npm.
+
+| File | What it is |
+| --- | --- |
+| `typst-editor.tsx` | `<TypstEditor>`: the pieces put together around `<EditorPages>` |
+| `fixed-toolbar.tsx` | The toolbar above the pages, its ⋮ menu, the plugins' switches |
+| `floating-toolbar.tsx` | The toolbar over a selection |
+| `toolbar-item.tsx` | A plugin's toolbar item: a toggle, a button, a menu, a picker, a link's field |
+| `insert-menu.tsx` | The Insert menu and the slash menu |
+| `component-bar.tsx` | The bar over a component, its settings form, a table's ➕ |
+| `equation-panel.tsx` | An equation's field |
+| `find-bar.tsx`, `image-menu.tsx`, `zoom-menu.tsx` | Find and replace; images and their upload veil; zoom |
+| `color-picker.tsx`, `font-picker.tsx`, `font-size.tsx` | The pickers |
+| `editor-ui.tsx` | The building blocks: buttons that keep the caret, tooltips, menus and popovers in the pane |
+| `icons.tsx` | The icons, by the names plugins give them |
+
+## The toolbar's controls
+
+`toolbarItems` says which controls the fixed toolbar shows, in which groups and order: a layout (groups of keys), or a
+function from the default layout to yours, so that controls added later (or by a plugin) still come in.
+
+```tsx
+// Without print and paint format.
+<TypstEditor
+  source={source}
+  onChange={setSource}
+  toolbarItems={(groups) => groups.map((g) => g.filter((k) => k !== "print" && k !== "paint"))}
+/>
+
+// Only these, in this order.
+<TypstEditor
+  source={source}
+  onChange={setSource}
+  toolbarItems={[["undo", "redo"], ["styles"], ["strong", "emph", "underline"], ["list", "enum"], ["link", "image"]]}
+/>
+```
+
+The default layout, Google Docs':
+
+```ts
+[
+  ["add"],
+  ["search", "undo", "redo", "print", "paint"],
+  ["zoom"],
+  ["styles"],
+  ["font"],
+  ["size"],
+  ["strong", "emph", "underline"],
+  ["color", "highlight"],
+  ["link", "image"],
+  ["align"],
+  ["list", "enum"],
+  ["outdent", "indent"],
+  ["clear-formatting"],
+  ["strike", "sub", "super"],
+]
+```
+
+| Key | Control |
+| --- | --- |
+| `add` | The Insert menu (shown when there is something to insert) |
+| `search`, `undo`, `redo`, `print`, `paint` | Find and replace, undo, redo, print, the paint format brush |
+| `zoom` | The zoom menu |
+| `styles`, `font`, `size` | Normal text, Title and headings; the font; the font size and its − and + |
+| `strong`, `emph`, `underline`, `strike`, `sub`, `super` | Bold, italic, underline, strikethrough, sub- and superscript |
+| `color`, `highlight` | Text colour and highlight colour |
+| `link`, `image` | Link, and the image menu (shown with `uploadImage`, `onFilesChange` or `resolveImage`) |
+| `align`, `list`, `enum`, `outdent`, `indent` | Alignment, bulleted and numbered lists, indentation |
+| `clear-formatting` | Clear formatting |
+
+Keys a layout doesn't name are left out. Where the toolbar is too narrow, the least used groups go into the ⋮ menu
+first, whatever the layout. A control left out keeps its shortcut: Ctrl+B still makes text bold.
+
+## Your own controls
+
+- `toolbarEnd` puts your buttons at the fixed toolbar's end (Done, Save), `floatingStart` at the floating toolbar's
+  start (an "Ask AI").
+- `editorPlugins` adds toolbar items, insert items and shortcuts (`createEditorPlugin`,
+  [editor-core's plugins](/docs/reference/editor-core)).
+- `toolbar={false}` and `floatingToolbar={false}` hide the toolbars. The `EditorView` from `onReady` or the ref runs the
+  same commands (`view.run(toggleMark({ name: "strong" }))`).
+- Or change `fixed-toolbar.tsx` itself: its `Control` function draws the editor's own tools by key.
+
+## Colours and dark mode
+
+The UI is shadcn's components on your theme's variables (`--background`, `--popover`, `--muted`, `--primary`,
+`--border`, `--ring`, `--radius`, …), so it follows your theme and its `.dark` class. The fixed toolbar is
+`bg-muted`, pressed toggles `bg-primary/12 text-primary`: change the classes in `fixed-toolbar.tsx` and
+`editor-ui.tsx`. The pages are paper: they stay white in any theme, as they print.
+
+What the editor draws on the pages has variables of its own, on any element around the editor:
+
+| Variable | What it colours |
+| --- | --- |
+| `--typstream-caret`, `--typstream-selection`, `--typstream-selection-inactive` | The caret and the selection |
+| `--typstream-component`, `--typstream-component-selected` | The outline of a component, and of the selected one |
+| `--typstream-find-match`, `--typstream-find-current` | Find's matches, and the one it is on |
+| `--typstream-link`, `--typstream-placeholder` | A link's dotted line; the empty document's placeholder |
+
+## Taking typstream's fixes
+
+Fixes to the editing come with `@typstream/editor-react` and `@typstream/editor-core` updates. Fixes to the UI come
+from the registry: add the item again and compare.
+
+```bash
+# What changed, without writing anything.
+npx shadcn@latest add https://typstream.vercel.app/r/typst-editor.json --dry-run
+npx shadcn@latest add https://typstream.vercel.app/r/typst-editor.json --diff components/typst-editor/fixed-toolbar.tsx
+
+# Take it all (commit your changes first, then review the diff).
+npx shadcn@latest add https://typstream.vercel.app/r/typst-editor.json --overwrite
+```
+
+`--overwrite` also writes the shadcn components they use as shadcn serves them today; keep your own with
+`git checkout -- components/ui` afterwards if you changed them.

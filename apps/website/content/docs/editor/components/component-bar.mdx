@@ -1,0 +1,35 @@
+---
+title: Component bar
+description: "The bar over the component at the caret: its name, its choices, Settings for the rest of its arguments, a table's rows and columns, Delete."
+icon: SlidersHorizontal
+---
+
+The component's name as a teacher says it, its choices, yes/no and numbers as controls on the bar (a callout's
+kind, a question's points, a multiple choice's correct option as its letters), **Settings** for its texts, sizes and
+lists in a form that checks what it is given, and Delete. A table's bar adds and removes rows and columns, with ➕ at
+its edges; a component that draws a string (a chemical formula) opens its field on a click or Enter. Built on
+`useComponentBar`, `componentFields`, `useFieldDraft`, `useFormKeys` and `useTableEdges`.
+
+<EditorPreview>
+```typst
+#mcq(answer: 2)[Which is a prime number?][4][7][9]
+
+#table(columns: 2, [Word], [Meaning], [big], [large])
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-component-bar.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { ComponentBar } from "@/components/typst-editor/component-bar";
+
+<ComponentBar view={editor.view} />;
+```

@@ -1,0 +1,120 @@
+---
+title: Images in your storage
+description: Upload the images a teacher picks, pastes or drops to your own storage (S3, R2, a CDN), with a veil while they upload, and the document naming their URLs.
+icon: ImageUp
+---
+
+<EditorPreview uploads height={420}>
+```typst
+= A picture
+
+Paste or drop an image here, or use the toolbar's image menu: it shows at once, under a veil, until the
+(made-up) upload is done.
+```
+</EditorPreview>
+
+Give `uploadImage` a function that uploads a file to your storage (S3, R2, a CDN, your own server) and resolves with
+the URL the document should name it by. The editor then calls it for every image picked from the toolbar, pasted or
+dropped:
+
+1. The image goes into the document **at once**, read from the file, so the teacher sees it and keeps typing. Until
+   the upload is done, the source names it by a temporary path (`#image("images/photo.png")`), and a veil with a
+   spinner and "Uploading…" covers it on the page.
+2. When your promise **resolves**, the source names the URL instead (`#image("https://…")`) and `onChange` reports
+   it. The undo history is rewritten too, so no undo or redo brings the temporary path back. The document keeps the
+   file's bytes under the URL, so the editor doesn't download the image it just sent.
+3. When your promise **rejects**, the image comes out again and the editor shows "Couldn't upload photo.png: …" with
+   your error's message, until the teacher dismisses it. Screen readers hear both outcomes.
+
+`onUploadingChange` tells you how many uploads are still running. While it isn't 0 the source still names temporary
+paths, so if you save on your own (autosave, a Save button), wait for 0 first.
+
+Return a URL that lasts: a public object, a CDN's, or your own route that serves the image. A presigned GET URL
+expires, and the document would then show a broken image. Wherever the document is shown later (the page view, the
+editor opened again, an export), `resolveImage` fetches the URL, so allow its host there.
+
+## Example: S3 with presigned uploads
+
+The server signs a PUT for one object; the browser uploads the file straight to S3 and hands the editor its public
+URL. A Next.js route:
+
+```ts title="app/api/uploads/route.ts"
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+const s3 = new S3Client({ region: process.env.AWS_REGION });
+const BUCKET = process.env.UPLOADS_BUCKET as string;
+const PUBLIC = `https://${BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com`;
+const TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/svg+xml", "image/webp"]);
+
+export async function POST(request: Request) {
+  // Check who is asking here, as for any upload.
+  const { type, size } = await request.json();
+  if (!TYPES.has(type) || size > 10_000_000) {
+    return Response.json({ error: "only images up to 10 MB" }, { status: 400 });
+  }
+  const key = `images/${crypto.randomUUID()}`;
+  const command = new PutObjectCommand({ Bucket: BUCKET, Key: key, ContentType: type });
+  const upload = await getSignedUrl(s3, command, { expiresIn: 60 });
+  return Response.json({ upload, url: `${PUBLIC}/${key}` });
+}
+```
+
+And the page:
+
+```tsx title="EditDocument.tsx"
+"use client";
+import { TypstEditor } from "@/components/typst-editor/typst-editor";
+import { fetchImages } from "@typstream/engine/images";
+import { useState } from "react";
+
+// The bucket's host: the editor and the page view fetch images from it.
+const IMAGES = fetchImages({ hosts: ["my-bucket.s3.eu-west-1.amazonaws.com"] });
+
+async function uploadImage(file: File): Promise<string> {
+  const signed = await fetch("/api/uploads", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: file.type, size: file.size }),
+  });
+  const { upload, url, error } = await signed.json();
+  if (!signed.ok) throw new Error(error ?? `HTTP ${signed.status}`);
+  const put = await fetch(upload, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+  if (!put.ok) throw new Error(`the storage answered ${put.status}`);
+  return url;
+}
+
+export function EditDocument({ initial, save }: { initial: string; save: (source: string) => void }) {
+  const [source, setSource] = useState(initial);
+  const [uploading, setUploading] = useState(0);
+  return (
+    <TypstEditor
+      source={source}
+      onChange={setSource}
+      uploadImage={uploadImage}
+      onUploadingChange={setUploading}
+      resolveImage={IMAGES}
+      toolbarEnd={
+        <button type="button" disabled={uploading > 0} onClick={() => save(source)}>
+          {uploading > 0 ? "Uploading…" : "Save"}
+        </button>
+      }
+    />
+  );
+}
+```
+
+The bucket's CORS rules must allow `PUT` from your site (the upload) and `GET` (`fetchImages` downloads the image
+in the browser). The error you throw is what the teacher reads after "Couldn't upload photo.png:", so make it
+readable.
+
+For a private bucket, return a URL of your own instead (`https://app.example.com/api/images/<key>`) whose route
+checks access and serves the object or redirects to a fresh presigned URL, and allow that host. Or keep S3's URL in
+the document and pass `fetchImages` a `proxy` that sends each download through such a route
+([Images](/docs/guides/images)).
+
+## Without your own storage
+
+Without `uploadImage`, give `onFilesChange`: an image becomes one of the document's files (`images/<name>`), and
+`onFilesChange` gets the files the editor added so far. Keep them with the source and pass them back as `files`
+(to the editor and the page view), or the image is gone outside this editor.

@@ -1,6 +1,6 @@
-// What the toolbars and forms are made of, without a browser: every icon the editor's own plugins
-// and edu's and mindmap's components name is one the toolbar draws, and form fields write Typst that
-// reads back as what was typed.
+// What the toolbars and forms are made of, without a browser: the plugins' items and components as
+// the menus and bars list them, and form fields that write Typst reading back as what was typed. (That
+// every icon they name is one the registry's UI draws is the website's check, scripts/check-registry.mjs.)
 import { readFileSync } from "node:fs";
 import type { EditorParamSpec } from "@typstream/core";
 import {
@@ -12,14 +12,11 @@ import {
   insertText,
   matchesShortcut,
   schemaOf,
-  type ToolbarItem,
 } from "@typstream/editor-core";
 import { edu } from "@typstream/edu";
 import { mindmap } from "@typstream/mindmap";
 import { loadSyntax } from "@typstream/syntax";
 import { beforeAll, describe, expect, it } from "vitest";
-import { hasIcon } from "../src/icons";
-import { moveHighlight, rank, slashQuery, slashSession } from "../src/insert";
 import {
   display,
   formulaProblem,
@@ -30,25 +27,11 @@ import {
   setValue,
   source,
   whileTyping,
-} from "../src/panels";
-import { shortcutLabel } from "../src/ui";
-
-const icons = (items: readonly ToolbarItem[]): string[] =>
-  items.flatMap((i) => [...(i.icon ? [i.icon] : []), ...icons(i.items ?? [])]);
+} from "../src/index";
+import { shortcutLabel } from "../src/keys";
+import { moveHighlight, rank, slashQuery, slashSession } from "../src/slash";
 
 describe("toolbar items", () => {
-  it("name icons the toolbar draws", () => {
-    const plugins = [...basicPlugins, fromTypstreamPlugin(edu), fromTypstreamPlugin(mindmap)].filter((p) => p !== null);
-    const names = plugins.flatMap((p) => [
-      ...icons(p.toolbar ?? []),
-      ...icons(p.floating ?? []),
-      ...(p.insert ?? []).flatMap((i) => (i.icon ? [i.icon] : [])),
-      ...(p.components ?? []).flatMap((c) => (c.icon ? [c.icon] : [])),
-    ]);
-    expect(names.length).toBeGreaterThan(30);
-    expect(names.filter((n) => !hasIcon(n))).toEqual([]);
-  });
-
   it("put edu's and mindmap's components in the insert menu, by group", () => {
     const items = [fromTypstreamPlugin(edu), fromTypstreamPlugin(mindmap)].flatMap((p) => p?.insert ?? []);
     expect(items.map((i) => i.label)).toContain("Question");

@@ -1,0 +1,32 @@
+---
+title: Floating toolbar
+description: "The toolbar over a text selection: the block's type, the marks, colours and links, kept clear of the selection and of a component's bar."
+icon: PanelTopDashed
+---
+
+It shows once the pointer is released over a selection (not under a drag), above its first line or below its
+last where there is no room, never over the component's bar, and hides while the selection is scrolled away. It stays
+while one of its own popovers (the link's field) has the focus. Built on `useFloatingToolbar`; `start` puts your
+buttons at its start (an "Ask AI").
+
+<EditorPreview toolbar={false}>
+```typst
+Select some of these words: the toolbar comes over them.
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-floating-toolbar.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { FloatingToolbar } from "@/components/typst-editor/floating-toolbar";
+
+<FloatingToolbar view={editor.view} start={<AskAiButton />} />;
+```

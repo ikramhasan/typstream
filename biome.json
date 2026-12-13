@@ -36,7 +36,7 @@
   "overrides": [
     { "includes": ["**/api-extractor*.json"], "json": { "parser": { "allowComments": true } } },
     {
-      "includes": ["apps/website/**/*.css", "examples/nextjs-ai-sdk/**/*.css"],
+      "includes": ["apps/website/**/*.css", "apps/playground/**/*.css", "examples/nextjs-ai-sdk/**/*.css"],
       "css": { "parser": { "tailwindDirectives": true } }
     }
   ]

@@ -51,8 +51,9 @@ packages/editor-core  @typstream/editor-core: the visual editor without a framew
                   document on the page view's own pages (caret, selection, clicks and keys from the engine's
                   `positions`), commands that turn typing, marks, blocks, tables and components into minimal edits of
                   the source, the plugin contract (Plate-like) and the basic plugins.
-packages/editor-react @typstream/editor-react: <TypstEditor>: fixed and floating toolbars, insert and slash menus, bars
-                  over components (settings forms, table rows and columns, equations).
+packages/editor-react @typstream/editor-react: the editor's headless React layer (#176): `useTypstEditor`, `<EditorPages>`
+                  and a hook for each tool (toolbars and their ⋮ overflow, menus, find, forms, equations, uploads); no
+                  markup or CSS. Its UI is apps/website's shadcn registry (components/typst-editor/).
 packages/typstream  typstream: the convenience package (<Typstream> with html-compat, the math font and universe's packages; re-exports).
 packages/ai       @typstream/ai: typstream with AI SDKs. Generation: an assistant message as a document (`textOf`, `isStreaming`,
                   `textStream`), read structurally, so no `ai` dependency. Streaming edits: `<edit>`s that quote what they
@@ -86,6 +87,8 @@ spikes/docx       #118's DOCX research (Python): the same document as Typst and 
                   rendered by typst, LibreOffice and ONLYOFFICE, lines and pages compared; Microsoft's validator.
 apps/website      The website (#32, #33): landing page and docs (Next.js + Fumadocs). content/docs/ holds every page as MDX,
                   the user-facing guides included (security, writing a plugin); llms.txt and a Markdown twin of each page.
+                  And the editor's shadcn registry (#176): components/typst-editor/ (the UI on editor-react's hooks),
+                  registry.json, served at /r/<item>.json.
 PLAN.md           Design and roadmap.
 ```
 
@@ -206,20 +209,31 @@ In `packages/editor-core` and `packages/editor-react` (#36):
   commands read `@typstream/syntax`'s tree. Never show the teacher Typst: typed text is escaped (`escapeMarkup`), and
   a construct only partly selected keeps its delimiters.
 - `pnpm test`: the commands against Typst's parser (`__tests__/support.ts` marks a state with `‸` or `«…»` and checks
-  the result parses). `pnpm test:browser`: the view and `<TypstEditor>` on the real worker in Chromium, Firefox and
-  WebKit (Playwright clicks and keys); editor-react's tests write screenshots to `__tests__/browser/screenshots/`
-  (ignored) for a look. `pnpm size`: editor-core ≤ 46.5 KB, editor-react ≤ 40.0 KB gzipped.
+  the result parses). `pnpm test:browser`: the view, and editor-react's hooks under a bare UI, on the real worker in
+  Chromium, Firefox and WebKit (Playwright clicks and keys). `pnpm size`: editor-core ≤ 46.5 KB, editor-react ≤ 24.0 KB
+  gzipped.
+- The UI is the website's shadcn registry (#176, Base UI styles): `apps/website/components/typst-editor/*.tsx`, one
+  item each in `apps/website/registry.json` (`node scripts/registry.mjs` → `public/r/`, ignored; items name each other
+  by production's URL, rebased with `REGISTRY_URL`/`SITE_URL`), each with a page in
+  `apps/website/content/docs/editor/components/` (`<EditorPreview>` around a ```typst block is a live editor).
+  `examples/nextjs-ai-sdk` installs it (`pnpm registry:sync`: the registry built and served locally, `shadcn add`; its
+  existing `components/ui` kept) and commits the copies; `registry:check` (CI's lint job) fails when they differ from
+  the source, so change the source, then sync. #156's browser tests run against the copies there (`pnpm test:browser`
+  in the example; screenshots to `__tests__/browser/screenshots/`). The editor's logic belongs in editor-react's hooks,
+  not in the registry's markup. The chrome marks itself with `data-typst-editor-*` (`chromeProps` on every popup);
+  what the pages need (zoom, find's highlights) is editor-core's CSS on `data-typstream-*` attributes.
 - Where Typst lays out nothing beside the caret (a paragraph's last space, an empty paragraph, item or cell) the view
   compiles a non-breaking space there (`caretAnchor`), never written to the source: the engine's text then differs
   from `view.state.text` by it. Tests wait for `view.laidOut`, not for `artifactInput` to equal the text, and layout
   offsets after the caret are one on.
 - Keys are plugins' keymaps, by priority; the editor's own are `keysPlugin` (-100). Bind a key in a plugin and return
   `null` where it doesn't apply, so the key falls through; don't add keys to the view.
-- `pnpm --filter @typstream/playground dev`, then http://localhost:5173/editor.html: `<TypstEditor>` with edu on the
-  worker, the source beside it, and key-to-pages timings; `window.typstreamEditor` has the view and document.
+- `pnpm --filter @typstream/playground dev`, then http://localhost:5173/editor.html: the registry's `<TypstEditor>`
+  (`@/` aliases apps/website, Tailwind for it) with edu on the worker, the source beside it, and key-to-pages timings;
+  `window.typstreamEditor` has the view and document.
 - A plugin's components for the editor are plain data in its `editor` facet (`EditorComponentSpec`: a template with
   `{{cursor}}`, form fields); edu's are `eduComponents`. A new one's icon must be one
-  `packages/editor-react/src/icons.tsx` draws (a test checks).
+  `apps/website/components/typst-editor/icons.tsx` draws (the website's `scripts/check-registry.mjs` checks).
 
 In `packages/ai`: `pnpm test` runs the helpers through AI SDK 7 itself (a devDependency): recorded `corpus/llm` streams
 sent as UI message streams, read back by `readUIMessageStream`, `DefaultChatTransport` and a `Chat`, including `stop()`
@@ -234,7 +248,7 @@ Firefox and WebKit (`BROWSERS=` picks some). Build the packages first (`pnpm tur
 
 In `examples/strict-csp`: `pnpm test` builds the pages (a worksheet in both targets, and a mind map island in both), serves them with the policy in `csp.mjs` and fails on any CSP violation or console error in Chromium, Firefox and WebKit (`BROWSERS=` picks some). Build the packages first (`pnpm turbo run build --filter=@typstream/example-strict-csp^...`). CI runs it in each browser's `Engine (<browser>)` job. Hostile documents go in `corpus/adversarial/hostile-*.typ` (category `hostile-…`); the engine's and the browser suites' `security.test.ts` run them all.
 
-In `examples/nextjs-ai-sdk`: deployed at https://typstream-ai-sdk.vercel.app with no `ANTHROPIC_API_KEY`, so when the server has none (`GET /api/chat`), the page asks for the visitor's key in a dialog, keeps it in memory only and sends it in a header (`app/api/chat/key.ts`); the smoke test declines it ("Replay a sample"). `pnpm test` builds the app (Turbopack) and streams an answer into `<Typstream>` in Chromium (pages), then a follow-up's answer (HTML: the document again, changed), then the first answer's Edit button opening `<TypstEditor>` and typing into it (Done shows the edit in the page view), failing on any error frame. A follow-up gets a whole new document: the route sends the chat as `useChat` posted it, with the same instructions every request, and must never rewrite an earlier message (Anthropic rejects a request whose content before an answer's thinking changed: "Invalid `signature` in `thinking` block"). `/worksheet` is a page rendered on the server (`renderStaticHtml`: its title, description and text in the HTML a crawler gets, `<Typstream staticHtml>` replacing it with the live document); the smoke test checks both. The route prompts with edu's kit (with universe, google-fonts, mindmap and mermaid) and the page renders with their plugins (mind maps as islands; Mermaid diagrams drawn by the worker, which loads mermaid's generator module as a Turbopack asset); the UI is shadcn/ui (AI Elements, Base UI, Tailwind 4) in `components/ui/`, added with the shadcn CLI. Without `ANTHROPIC_API_KEY` the route replays a worksheet (or, for a follow-up, the worksheet revised) that compiles at every prefix (a kit recording doesn't, and the test fails on any error frame); a key in `.env.local` reaches `next start` too, so run the test with `ANTHROPIC_API_KEY=` to keep it offline. Build the packages first (`pnpm turbo run build --filter=@typstream/example-nextjs-ai-sdk^...`). CI runs it in the `Engine (chromium)` job.
+In `examples/nextjs-ai-sdk`: deployed at https://typstream-ai-sdk.vercel.app with no `ANTHROPIC_API_KEY`, so when the server has none (`GET /api/chat`), the page asks for the visitor's key in a dialog, keeps it in memory only and sends it in a header (`app/api/chat/key.ts`); the smoke test declines it ("Replay a sample"). `pnpm test` builds the app (Turbopack) and streams an answer into `<Typstream>` in Chromium (pages), then a follow-up's answer (HTML: the document again, changed), then the first answer's Edit button opening `<TypstEditor>` (the registry's, installed into `components/typst-editor/`) and typing into it (Done shows the edit in the page view), failing on any error frame. A follow-up gets a whole new document: the route sends the chat as `useChat` posted it, with the same instructions every request, and must never rewrite an earlier message (Anthropic rejects a request whose content before an answer's thinking changed: "Invalid `signature` in `thinking` block"). `/worksheet` is a page rendered on the server (`renderStaticHtml`: its title, description and text in the HTML a crawler gets, `<Typstream staticHtml>` replacing it with the live document); the smoke test checks both. The route prompts with edu's kit (with universe, google-fonts, mindmap and mermaid) and the page renders with their plugins (mind maps as islands; Mermaid diagrams drawn by the worker, which loads mermaid's generator module as a Turbopack asset); the UI is shadcn/ui (AI Elements, Base UI, Tailwind 4) in `components/ui/`, added with the shadcn CLI. Without `ANTHROPIC_API_KEY` the route replays a worksheet (or, for a follow-up, the worksheet revised) that compiles at every prefix (a kit recording doesn't, and the test fails on any error frame); a key in `.env.local` reaches `next start` too, so run the test with `ANTHROPIC_API_KEY=` to keep it offline. Build the packages first (`pnpm turbo run build --filter=@typstream/example-nextjs-ai-sdk^...`). CI runs it in the `Engine (chromium)` job. `pnpm test:browser` (vitest browser mode, its own `vitest.config.ts` aliasing the packages' sources) runs #156's editor tests against the registry's copies in Chromium, Firefox and WebKit, in each `Engine (<browser>)` job.
 
 In `packages/heal`:
 - `pnpm test:long`: 20,000-run property campaign (minutes).
@@ -314,9 +328,11 @@ In `tools/browser-suites` (PLAN.md §11.4, #19; details in its README):
   it, as does a `playwright` upgrade (new image).
 
 In `apps/website` (PLAN.md §10.5, #32, #33):
-- `pnpm --filter @typstream/website dev` (http://localhost:3000), `build`, `test` (scripts/check-docs.mjs: titles,
-  descriptions, `meta.json` navigation, and every `/docs/…` link and `#anchor`; scripts/check-compat.mjs: the
-  compatibility page against the repo's versions and size budgets), `check-types`. Needs the packages built
+- `pnpm --filter @typstream/website dev` (http://localhost:3000), `build` (with the editor's registry, `registry`
+  alone), `test` (scripts/check-docs.mjs: titles, descriptions, `meta.json` navigation, and every `/docs/…` link and
+  `#anchor`; scripts/check-compat.mjs: the compatibility page against the repo's versions and size budgets;
+  scripts/check-registry.mjs: every registry item has its files and a page, every icon a plugin names is drawn),
+  `check-types`. Needs the packages built
   (turbo's `^build`) and engine-wasm's `dist/` for the live examples.
 - Pages are `content/docs/**/*.mdx`, listed in each folder's `meta.json`. `title` and `description` are required: the
   description is the page's summary in llms.txt. Write Typst fences as ```typst (Shiki has no `typ` alias).

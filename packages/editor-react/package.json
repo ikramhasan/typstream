@@ -1,7 +1,7 @@
 {
   "name": "@typstream/editor-react",
   "version": "0.1.0",
-  "description": "The typstream editor for React: Typst documents edited on their own pages, with fixed and floating toolbars, menus and forms for components.",
+  "description": "The typstream editor for React, headless: Typst documents edited on their own pages, with the hooks a toolbar, menus and forms are built on. The UI itself comes from typstream's shadcn registry.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -14,7 +14,9 @@
     "typst",
     "editor",
     "wysiwyg",
-    "react"
+    "react",
+    "headless",
+    "shadcn"
   ],
   "type": "module",
   "sideEffects": false,
@@ -47,8 +49,7 @@
     "@typstream/editor-core": "workspace:*",
     "@typstream/engine": "workspace:*",
     "@typstream/react": "workspace:*",
-    "@typstream/syntax": "workspace:*",
-    "lucide-react": "^1.61.0"
+    "@typstream/syntax": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

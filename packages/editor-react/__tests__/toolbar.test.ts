@@ -1,8 +1,8 @@
 // The fixed toolbar's layout without a browser: which groups go into the ⋮ menu when the row has
 // no room, least used first, and the font size's steps.
 import { describe, expect, it } from "vitest";
+import { stepSize } from "../src/size";
 import { groupsToHide } from "../src/toolbar";
-import { stepSize } from "../src/tools";
 
 const KEYS = [
   "add",

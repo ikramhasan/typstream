@@ -1,0 +1,32 @@
+---
+title: Font picker
+description: "The font picker: Typst's own families and each plugin's, and a search over every family of a font catalogue (Google Fonts)."
+icon: Type
+---
+
+It lists the plugins' fonts (`editor.fonts`): Typst's own, and with `@typstream/google-fonts` three dozen families
+for teachers' documents; its search finds any family in their catalogues, also by the font one replaces ("Arial" finds
+Arimo). The button shows the family at the selection, the pages' where the source names none. Built on
+`useFontSearch`.
+
+<EditorPreview>
+```typst
+#text(font: "DejaVu Sans Mono")[Monospaced words], then the document's font.
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-font-picker.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { FontPicker } from "@/components/typst-editor/font-picker";
+
+<FontPicker view={view} label="Font" value={value} options={options} onSelect={setFont} />;
+```

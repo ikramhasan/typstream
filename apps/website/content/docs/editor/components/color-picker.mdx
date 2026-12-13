@@ -1,0 +1,30 @@
+---
+title: Colour picker
+description: "The text colour and highlight pickers: Google Docs' palette as swatches in a grid, moved through with the arrows, and a reset."
+icon: Palette
+---
+
+A colour `picker` item's swatches (`ToolbarItem.picker.options`), its reset first, the arrows moving through the
+grid and Enter picking. The button shows the colour at the selection under its icon.
+
+<EditorPreview>
+```typst
+#text(fill: rgb("#cc0000"))[Red words] and #highlight[highlighted ones].
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-color-picker.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { ColorPicker } from "@/components/typst-editor/color-picker";
+
+<ColorPicker label="Text colour" icon="baseline" value={value} options={PALETTE} onSelect={setColour} />;
+```

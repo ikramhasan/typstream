@@ -3,7 +3,6 @@
 // holds the view and the document, for driving it from a browser's console or a test.
 
 import type { EditorView } from "@typstream/editor-core";
-import { TypstEditor, type TypstEditorHandle } from "@typstream/editor-react";
 import { edu } from "@typstream/edu";
 import type { EngineDocument } from "@typstream/engine";
 import { googleFonts } from "@typstream/google-fonts";
@@ -13,6 +12,7 @@ import { TypstreamProvider } from "@typstream/react";
 import { universe } from "@typstream/universe";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { TypstEditor, type TypstEditorHandle } from "@/components/typst-editor/typst-editor";
 import { sharedEngine } from "../engine";
 import { SAMPLES } from "./samples";
 import "./editor.css";

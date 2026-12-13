@@ -153,6 +153,16 @@ const CSS = `
 .typstream-editor-placeholder { position: absolute; white-space: nowrap; color: var(--typstream-placeholder, rgb(100 116 139 / 0.75)); font-family: system-ui, sans-serif; line-height: 1; pointer-events: none; }
 .typstream-editor-input[data-menu] { pointer-events: auto; z-index: 3; width: 24px; height: 24px; }
 .typstream-editor-composition { position: absolute; white-space: pre; background: var(--typstream-composition, rgb(254 240 138 / 0.8)); border-bottom: 1px solid currentColor; font-family: serif; line-height: 1; }
+/* What an editor's chrome sets on the editor's element (@typstream/editor-react): the zoom (past the editor's width the
+   pages scroll sideways, centred while they fit), the paint format brush, the caret kept drawn (still) while a menu's
+   search has the keyboard, and the find bar's matches. */
+.typstream-editor[data-typstream-zoom] .typstream-paged { align-items: safe center; }
+.typstream-editor[data-typstream-zoom]:not([data-typstream-zoom="fit"]) .typstream-page { max-width: none; }
+.typstream-editor[data-typstream-zoom="fit"] .typstream-page { width: 100% !important; }
+.typstream-editor[data-typstream-painting] .typstream-page { cursor: copy; }
+.typstream-editor[data-typstream-inserting] .typstream-editor-caret { display: block; animation: none; }
+.typstream-editor-decoration.typstream-find-match { background: var(--typstream-find-match, rgb(251 188 4 / 0.38)); }
+.typstream-editor-decoration.typstream-find-current { background: var(--typstream-find-current, rgb(251 140 0 / 0.6)); }
 @keyframes typstream-blink { 50% { opacity: 0; } }
 @media print { .typstream-editor-overlay { display: none; } }
 `;

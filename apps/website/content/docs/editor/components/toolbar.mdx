@@ -1,0 +1,34 @@
+---
+title: Fixed toolbar
+description: The toolbar above the pages, laid out as Google Docs' is; what doesn't fit goes into a ⋮ menu, the least used first.
+icon: PanelTop
+---
+
+Insert, search, undo, redo, print and paint format, zoom, the text style, the font and its size, bold, italic,
+underline and the colours, link and image, alignment, lists, indentation and clear formatting, then the plugins' own
+items and switches (edu's Show answers). In one row whatever the editor's width: the groups that don't fit go into a ⋮
+menu at its end, superscript first, Insert and undo last. A WAI-ARIA toolbar: one Tab stop, the arrows between its
+controls, Escape back to the document; Alt+F10 in the document comes to it. Built on `useFixedToolbar` and
+`useOverflowMenu`.
+
+<EditorPreview height={300}>
+```typst
+A narrow editor puts what doesn't fit into the *⋮ menu*.
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-toolbar.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { FixedToolbar } from "@/components/typst-editor/fixed-toolbar";
+
+<FixedToolbar editor={editor} layout={(groups) => groups.filter((g) => !g.includes("print"))} end={<SaveButton />} />;
+```
