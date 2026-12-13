@@ -12,11 +12,22 @@ import { edu } from "@typstream/edu";
 import { createEngine, type Engine, fromWorker } from "@typstream/engine";
 import { htmlCompat } from "@typstream/html-compat";
 import { mindmap } from "@typstream/mindmap";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../../app/globals.css";
-import { TypstEditor, type TypstEditorProps } from "@/components/typst-editor/typst-editor";
+import { insertBlock } from "@typstream/editor-core";
+import { EditorPages, TypstEditorProvider, useTypstEditor } from "@typstream/editor-react";
+import { FixedToolbarButtons } from "@/components/typst-editor/fixed-toolbar-buttons";
+import { FixedToolbar, ToolbarEnd, ToolbarGroup } from "@/components/typst-editor/toolbar";
+import {
+  CommandButton,
+  ItemButton,
+  MarkButton,
+  RedoButton,
+  UndoButton,
+} from "@/components/typst-editor/toolbar-buttons";
+import { EditorOverlays, EditorRoot, TypstEditor, type TypstEditorProps } from "@/components/typst-editor/typst-editor";
 
 const spawn = () =>
   fromWorker(
@@ -39,31 +50,49 @@ const waitFor = async (check: () => boolean, ms = 10_000, what = "") => {
   }
 };
 
-/** Renders the editor and waits for its pages; returns its view and the last source it reported. */
+/** An editor an app composes from the registry's pieces, with a fixed toolbar of its own. */
+const Composed = ({ toolbar, className, ...options }: TypstEditorProps & { toolbar: ReactNode }) => {
+  const editor = useTypstEditor(options);
+  return (
+    <TypstEditorProvider editor={editor}>
+      <EditorRoot className={className}>
+        <FixedToolbar>{toolbar}</FixedToolbar>
+        <EditorPages />
+        <EditorOverlays />
+      </EditorRoot>
+    </TypstEditorProvider>
+  );
+};
+
+/**
+ * Renders the editor (`<TypstEditor>`, or one composed with `toolbar` as its fixed toolbar's content)
+ * and waits for its pages; returns its view and the last source it reported.
+ */
 const mount = async (
   source: string,
   plugins: TypstreamPlugin[] = [htmlCompat, edu],
   width = 820,
-  extra: Partial<TypstEditorProps> = {},
+  { toolbar, ...extra }: Partial<TypstEditorProps> & { toolbar?: ReactNode } = {},
 ) => {
   const engine = createEngine({ spawn: spawn() });
   engines.push(engine);
   window.scrollTo(0, 0);
   let view: EditorView | null = null;
   const changes: string[] = [];
+  const props: TypstEditorProps = {
+    source,
+    engine,
+    plugins,
+    layout: "fit-width",
+    onReady: (v) => {
+      view = v;
+    },
+    onChange: (s) => changes.push(s),
+    ...extra,
+  };
   render(
     <div style={{ width, padding: width < 400 ? 0 : 24 }}>
-      <TypstEditor
-        source={source}
-        engine={engine}
-        plugins={plugins}
-        layout="fit-width"
-        onReady={(v) => {
-          view = v;
-        }}
-        onChange={(s) => changes.push(s)}
-        {...extra}
-      />
+      {toolbar === undefined ? <TypstEditor {...props} /> : <Composed {...props} toolbar={toolbar} />}
     </div>,
   );
   await waitFor(() => !!(view as EditorView | null)?.layout, 30_000, "for the layout");
@@ -1198,7 +1227,12 @@ describe("<TypstEditor>: bars and names", () => {
     const pane = paneBox(view);
     // Two narrow columns: the table is far narrower than the page.
     expect(box.right - box.left).toBeLessThan((pane.right - pane.left) / 3);
-    expect(view.element.querySelectorAll(".typstream-editor-component")).toHaveLength(1);
+    // The outline is drawn with the overlay, a frame after the selection (WebKit can be later still).
+    await waitFor(
+      () => view.element.querySelectorAll(".typstream-editor-component").length === 1,
+      5000,
+      "for the outline",
+    );
     const outline = (view.element.querySelector(".typstream-editor-component") as HTMLElement).getBoundingClientRect();
     expect(Math.abs(outline.right - box.right)).toBeLessThan(6);
     const centre = (label: string) => {
@@ -1876,47 +1910,66 @@ describe("the look an app gives the toolbar", () => {
       ),
     ].map((b) => b.getAttribute("aria-label") as string);
 
-  it("shows the controls an app lays out, in its groups and order", async () => {
+  it("shows the controls an app composes, in its groups and order", async () => {
     const { view } = await mount("Some text.", [htmlCompat, edu], 1400, {
-      toolbarItems: [["strong", "emph", "underline"], ["undo", "redo"], ["link", "nothing-of-that-name"], ["strong"]],
+      toolbar: (
+        <>
+          <ToolbarGroup name="marks">
+            <MarkButton mark="strong" label="Bold" icon="bold" shortcut="Mod-b" />
+            <MarkButton mark="emph" label="Italic" icon="italic" shortcut="Mod-i" />
+            <MarkButton mark="underline" label="Underline" icon="underline" shortcut="Mod-u" />
+          </ToolbarGroup>
+          <ToolbarGroup name="tools">
+            <UndoButton />
+            <RedoButton />
+          </ToolbarGroup>
+          <ToolbarGroup name="insert">
+            <ItemButton item="link" />
+            {/* No plugin has it: nothing. */}
+            <ItemButton item="nothing-of-that-name" />
+          </ToolbarGroup>
+        </>
+      ),
     });
     await frames();
     expect(view.layout).not.toBeNull();
     expect(labels()).toEqual(["Bold", "Italic", "Underline", "Undo", "Redo", "Link"]);
     expect(fixedBar().querySelectorAll('[data-slot="toolbar-row"] > [data-toolbar-group]').length).toBe(3);
+    // The first group has no separator before it, the others one.
+    expect(fixedBar().querySelectorAll('[data-slot="toolbar-row"] [data-slot="separator"]').length).toBe(2);
   });
 
-  it("changes the default layout with a function: new controls keep coming in", async () => {
-    let defaults: readonly (readonly string[])[] = [];
-    await mount("Some text.", [htmlCompat, edu], 1400, {
-      toolbarItems: (groups) => {
-        defaults = groups;
-        return groups.map((g) => g.filter((k) => k !== "print" && k !== "paint"));
-      },
+  it("adds an app's own button in a group of its own, and its controls at the toolbar's end", async () => {
+    let saved = 0;
+    const { view } = await mount("Some text.", [htmlCompat, edu], 1400, {
+      toolbar: (
+        <>
+          <FixedToolbarButtons />
+          <ToolbarGroup name="acme" priority={20}>
+            <CommandButton command={insertBlock("Signed")} label="Signature" icon="pen-line" />
+          </ToolbarGroup>
+          <ToolbarEnd>
+            <button type="button" onClick={() => saved++}>
+              Save
+            </button>
+          </ToolbarEnd>
+        </>
+      ),
     });
     await frames();
-    // Google Docs' layout, as the reference documents it.
-    expect(defaults).toEqual([
-      ["add"],
-      ["search", "undo", "redo", "print", "paint"],
-      ["zoom"],
-      ["styles"],
-      ["font"],
-      ["size"],
-      ["strong", "emph", "underline"],
-      ["color", "highlight"],
-      ["link", "image"],
-      ["align"],
-      ["list", "enum"],
-      ["outdent", "indent"],
-      ["clear-formatting"],
-      ["strike", "sub", "super"],
-    ]);
-    const shown = labels();
-    expect(shown).not.toContain("Print");
-    expect(shown).not.toContain("Paint format");
-    expect(shown).toContain("Undo");
-    expect(shown).toContain("Bold");
+    // Google Docs' layout from the default buttons, the app's group after them.
+    expect(labels().slice(0, 3)).toEqual(["Search the document", "Undo", "Redo"]);
+    expect(labels()).toContain("Signature");
+    act(() => view.select({ anchor: 10, head: 10 }));
+    view.focus();
+    await userEvent.click(within(fixedBar()).getByRole("button", { name: "Signature" }));
+    expect(view.state.text).toContain("Signed");
+    // At the end, past the row: never in the ⋮ menu.
+    const save = within(fixedBar().querySelector('[data-slot="toolbar-end"]') as HTMLElement).getByRole("button", {
+      name: "Save",
+    });
+    await userEvent.click(save);
+    expect(saved).toBe(1);
   });
 
   it("takes the dark palette from the app's theme class, whatever the system's", async () => {

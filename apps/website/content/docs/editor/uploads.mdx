@@ -64,9 +64,12 @@ And the page:
 
 ```tsx title="EditDocument.tsx"
 "use client";
-import { TypstEditor } from "@/components/typst-editor/typst-editor";
+import { EditorPages, TypstEditorProvider, useTypstEditor } from "@typstream/editor-react";
 import { fetchImages } from "@typstream/engine/images";
 import { useState } from "react";
+import { FixedToolbarButtons } from "@/components/typst-editor/fixed-toolbar-buttons";
+import { FixedToolbar, ToolbarEnd } from "@/components/typst-editor/toolbar";
+import { EditorOverlays, EditorRoot } from "@/components/typst-editor/typst-editor";
 
 // The bucket's host: the editor and the page view fetch images from it.
 const IMAGES = fetchImages({ hosts: ["my-bucket.s3.eu-west-1.amazonaws.com"] });
@@ -87,19 +90,28 @@ async function uploadImage(file: File): Promise<string> {
 export function EditDocument({ initial, save }: { initial: string; save: (source: string) => void }) {
   const [source, setSource] = useState(initial);
   const [uploading, setUploading] = useState(0);
+  const editor = useTypstEditor({
+    source,
+    onChange: setSource,
+    uploadImage,
+    onUploadingChange: setUploading,
+    resolveImage: IMAGES,
+  });
   return (
-    <TypstEditor
-      source={source}
-      onChange={setSource}
-      uploadImage={uploadImage}
-      onUploadingChange={setUploading}
-      resolveImage={IMAGES}
-      toolbarEnd={
-        <button type="button" disabled={uploading > 0} onClick={() => save(source)}>
-          {uploading > 0 ? "Uploading…" : "Save"}
-        </button>
-      }
-    />
+    <TypstEditorProvider editor={editor}>
+      <EditorRoot>
+        <FixedToolbar>
+          <FixedToolbarButtons />
+          <ToolbarEnd>
+            <button type="button" disabled={uploading > 0} onClick={() => save(source)}>
+              {uploading > 0 ? "Uploading…" : "Save"}
+            </button>
+          </ToolbarEnd>
+        </FixedToolbar>
+        <EditorPages />
+        <EditorOverlays />
+      </EditorRoot>
+    </TypstEditorProvider>
   );
 }
 ```

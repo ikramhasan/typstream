@@ -33,6 +33,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { isStreaming, textOf } from "@typstream/ai";
+import { EditorPages, type TypstEditorOptions, TypstEditorProvider, useTypstEditor } from "@typstream/editor-react";
 import { edu, SHOW_ANSWERS_INPUT } from "@typstream/edu";
 import { googleFonts } from "@typstream/google-fonts";
 import { mermaid } from "@typstream/mermaid";
@@ -55,16 +56,7 @@ import {
   SquareIcon,
   SquarePenIcon,
 } from "lucide-react";
-import {
-  type FormEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type FormEvent, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   type DocumentState,
   fetchImages,
@@ -74,7 +66,11 @@ import {
   universe,
   useTypstream,
 } from "typstream";
-import { TypstEditor } from "@/components/typst-editor/typst-editor";
+import { FixedToolbarButtons } from "@/components/typst-editor/fixed-toolbar-buttons";
+import { FloatingToolbar } from "@/components/typst-editor/floating-toolbar";
+import { FloatingToolbarButtons } from "@/components/typst-editor/floating-toolbar-buttons";
+import { FixedToolbar, ToolbarEnd } from "@/components/typst-editor/toolbar";
+import { EditorOverlays, EditorRoot } from "@/components/typst-editor/typst-editor";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import {
@@ -554,6 +550,9 @@ const Answer = ({ text: answered, streaming, target, answers, busy, onRetry }: A
   const t = useTypstream();
   // Edited on its pages: the teacher's text, shown and exported in place of the answer's.
   const [editing, setEditing] = useState(false);
+  // The same function on every render: each key re-renders the answer, and the editor's toolbars render
+  // again only when what they show changes.
+  const done = useCallback(() => setEditing(false), []);
   const [edited, setEdited] = useState<string | null>(null);
   // Images uploaded in the editor: the edited text names them, so the page view and its exports need them too.
   const [files, setFiles] = useState<Record<string, Uint8Array | string | null>>({});
@@ -563,17 +562,6 @@ const Answer = ({ text: answered, streaming, target, answers, busy, onRetry }: A
   const [stale, setStale] = useState(0);
   const frame = t.openFrames[0]?.frame;
   const { host, clip, measure } = useStreamClip(t.state, streaming, target);
-  // The same element on every render: each key re-renders the answer, and the editor's toolbar
-  // renders again only when what it shows changes.
-  const done = useMemo(
-    () => (
-      <Button size="sm" onClick={() => setEditing(false)}>
-        <CheckIcon data-icon="inline-start" />
-        Done
-      </Button>
-    ),
-    [],
-  );
   return (
     <Message>
       <MessageContent>
@@ -581,18 +569,14 @@ const Answer = ({ text: answered, streaming, target, answers, busy, onRetry }: A
           // The editor shows the pages as the page view does (either target: HTML is laid out on the same
           // pages), and edits them there.
           <article className="answer editing px-4 pt-2 pb-8" data-target="paged">
-            <TypstEditor
+            <AnswerEditor
               source={text}
               onChange={setEdited}
               files={files}
               // What this editor added since it opened: merged, so a second session keeps the first one's uploads.
               onFilesChange={(added) => setFiles((before) => ({ ...before, ...added }))}
-              plugins={EDITOR_PLUGINS}
-              resolveImage={IMAGES}
               inputs={answers ? ANSWERS : undefined}
-              layout="fit-width"
-              autoFocus
-              toolbarEnd={done}
+              onDone={done}
             />
           </article>
         ) : (
@@ -991,3 +975,47 @@ export default function Page() {
     </Telemetry>
   );
 }
+
+/**
+ * An answer on its pages in the editor, composed from the registry's pieces (components/typst-editor/):
+ * the default toolbars, with Done at the fixed toolbar's end.
+ */
+function AnswerEditor({
+  onDone,
+  ...options
+}: Omit<TypstEditorOptions, "plugins" | "resolveImage"> & { onDone: () => void }) {
+  const editor = useTypstEditor({
+    ...options,
+    plugins: EDITOR_PLUGINS,
+    resolveImage: IMAGES,
+    layout: "fit-width",
+    autoFocus: true,
+  });
+  return (
+    <TypstEditorProvider editor={editor}>
+      <AnswerEditorLayout onDone={onDone} />
+    </TypstEditorProvider>
+  );
+}
+
+/** Rendered again only when the editor's state does: each key re-renders the answer, not its toolbars. */
+const AnswerEditorLayout = memo(function AnswerEditorLayout({ onDone }: { onDone: () => void }) {
+  return (
+    <EditorRoot>
+      <FixedToolbar>
+        <FixedToolbarButtons />
+        <ToolbarEnd>
+          <Button size="sm" onClick={onDone}>
+            <CheckIcon data-icon="inline-start" />
+            Done
+          </Button>
+        </ToolbarEnd>
+      </FixedToolbar>
+      <EditorPages />
+      <FloatingToolbar>
+        <FloatingToolbarButtons />
+      </FloatingToolbar>
+      <EditorOverlays />
+    </EditorRoot>
+  );
+});

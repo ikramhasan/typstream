@@ -3,7 +3,7 @@
 // The font picker: the family at the selection, and a search over the families the plugins bring
 // (Typst's own, a catalogue's short list, then every family of its index as you type).
 
-import { type EditorView, useFontSearch } from "@typstream/editor-react";
+import { useFontSearch } from "@typstream/editor-react";
 import {
   Caret,
   EditorPopoverContent,
@@ -16,7 +16,6 @@ import {
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 
 interface FontPickerProps {
-  view: EditorView;
   label: string;
   /** The family the source names at the selection, if any. */
   value: string | null;
@@ -28,8 +27,8 @@ interface FontPickerProps {
   disabled?: boolean;
 }
 
-function FontList({ view, value, options, onSelect, onClose }: FontPickerProps & { onClose: () => void }) {
-  const s = useFontSearch(view, { value, options, onSelect, onClose });
+function FontList({ value, options, onSelect, onClose }: FontPickerProps & { onClose: () => void }) {
+  const s = useFontSearch({ value, options, onSelect, onClose });
   return (
     <>
       <input

@@ -1,15 +1,18 @@
 ---
 title: Typst editor
-description: "The whole editor: a Typst document edited on its own pages, with the fixed and floating toolbars, menus, bars and forms around them."
+description: "The whole editor, composed from the pieces with the default toolbars, and EditorRoot and EditorOverlays to compose your own."
 icon: PenLine
 ---
 
-`<TypstEditor>` puts the other pieces together around [`<EditorPages>`](/docs/reference/editor-react#editorpages):
-the [fixed toolbar](/docs/editor/components/toolbar) above the pages, and over them the
-[floating toolbar](/docs/editor/components/floating-toolbar), the [component bar](/docs/editor/components/component-bar),
-the [equation panel](/docs/editor/components/equation-panel), the [slash menu](/docs/editor/components/insert-menu),
-the [find bar](/docs/editor/components/find-bar) and the [upload veils](/docs/editor/components/image-menu). It wraps
-them in a `TooltipProvider` and gives them the editor's pane to stay inside (`EditorPane`).
+`<TypstEditor>` is the pieces put together: `<TypstEditorProvider>` around [`<EditorRoot>`](#editorroot), the
+[fixed toolbar](/docs/editor/components/toolbar) with its [default buttons](/docs/editor/components/fixed-toolbar-buttons),
+[`<EditorPages>`](/docs/reference/editor-react#editorpages), the
+[floating toolbar](/docs/editor/components/floating-toolbar) with [its buttons](/docs/editor/components/floating-toolbar-buttons),
+and [`<EditorOverlays>`](#editoroverlays). It takes `useTypstEditor`'s options
+([`TypstEditorOptions`](/docs/reference/editor-react#usetypsteditor): `source`, `onChange`, `plugins`,
+`editorPlugins`, `preamble`, `template`, `inputs`, `files`, `uploadImage`, `onUploadingChange`, `onFilesChange`,
+`resolveImage`, `engine`, `layout`, `autoFocus`, `readOnly`, `placeholder`, `onReady`), with `className` and `style`
+for its root. For other toolbars or another layout, compose the same pieces ([Customising](/docs/editor/customizing)).
 
 <EditorPreview>
 ```typst
@@ -32,29 +35,35 @@ It installs into `components/typst-editor/`, with the pieces and shadcn componen
 ## Usage
 
 ```tsx
-import { TypstEditor, type TypstEditorHandle } from "@/components/typst-editor/typst-editor";
+import { TypstEditor } from "@/components/typst-editor/typst-editor";
 
-<TypstEditor
-  source={source}
-  onChange={setSource}
-  plugins={[htmlCompat, universe, edu]}
-  layout="fit-width"
-  toolbarEnd={<Button onClick={save}>Save</Button>}
-  ref={handle}
-/>;
+<TypstEditor source={source} onChange={setSource} plugins={[htmlCompat, universe, edu]} layout="fit-width" />;
 ```
 
-It takes `useTypstEditor`'s options ([`TypstEditorOptions`](/docs/reference/editor-react#usetypsteditor): `source`,
-`onChange`, `plugins`, `editorPlugins`, `preamble`, `template`, `inputs`, `files`, `uploadImage`,
-`onUploadingChange`, `onFilesChange`, `resolveImage`, `engine`, `layout`, `autoFocus`, `readOnly`, `placeholder`,
-`onReady`), and:
+### EditorRoot
 
-| Prop | |
-| --- | --- |
-| `toolbar` | Show the fixed toolbar (default `true`) |
-| `toolbarItems` | Its controls, in groups ([Customising](/docs/editor/customizing#the-toolbars-controls)) |
-| `floatingToolbar` | Show the floating toolbar over a selection (default `true`) |
-| `toolbarEnd` | Your buttons at the fixed toolbar's end |
-| `floatingStart` | Your buttons at the floating toolbar's start, given the view |
-| `className`, `style` | The root element's |
-| `ref` | A `TypstEditorHandle`: the `view`, the engine `document` (exports), `focus()` |
+The element around a composed editor's toolbars and pages, inside `<TypstEditorProvider>`: menus and bars stay inside
+it, a press on the room between its controls leaves the caret in the document, and it says why if the editor
+couldn't start. It holds a `TooltipProvider` for the buttons' tooltips.
+
+### EditorOverlays
+
+What floats over the pages besides the floating toolbar: the [component bar](/docs/editor/components/component-bar),
+the [equation panel](/docs/editor/components/equation-panel), the [slash menu](/docs/editor/components/insert-menu),
+the [find bar](/docs/editor/components/find-bar) and the [upload veils](/docs/editor/components/image-menu).
+
+```tsx
+const editor = useTypstEditor({ source, onChange });
+<TypstEditorProvider editor={editor}>
+  <EditorRoot>
+    <FixedToolbar>
+      <FixedToolbarButtons />
+    </FixedToolbar>
+    <EditorPages />
+    <FloatingToolbar>
+      <FloatingToolbarButtons />
+    </FloatingToolbar>
+    <EditorOverlays />
+  </EditorRoot>
+</TypstEditorProvider>;
+```

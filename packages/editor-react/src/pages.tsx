@@ -2,12 +2,10 @@
 // themselves are the page view's (canvases), and the caret, selection and outlines editor-core's.
 
 import { type CSSProperties, useLayoutEffect } from "react";
-import type { TypstEditorController } from "./editor";
+import { useEditorRef } from "./context";
 
 /** Props of {@link EditorPages}. @beta */
 export interface EditorPagesProps {
-  /** The editor whose pages these are. */
-  editor: TypstEditorController;
   /** Class of the pages' container. */
   className?: string;
   /** Style of the pages' container. */
@@ -15,12 +13,13 @@ export interface EditorPagesProps {
 }
 
 /**
- * The editor's pages: a container the editor mounts its page view in. The zoom scales them (past the
+ * The editor's pages (the `<TypstEditorProvider>`'s editor): a container the editor mounts its page view in. The zoom scales them (past the
  * container's width they scroll sideways), and the paint format brush is the pointer over them while
  * it is picked up.
  * @beta
  */
-export const EditorPages = ({ editor, className, style }: EditorPagesProps) => {
+export const EditorPages = ({ className, style }: EditorPagesProps) => {
+  const editor = useEditorRef();
   const { view, zoom, paint } = editor;
   // On the editor's element, which editor-core's stylesheet styles (`data-typstream-zoom`, `data-typstream-painting`).
   useLayoutEffect(() => {

@@ -51,9 +51,10 @@ packages/editor-core  @typstream/editor-core: the visual editor without a framew
                   document on the page view's own pages (caret, selection, clicks and keys from the engine's
                   `positions`), commands that turn typing, marks, blocks, tables and components into minimal edits of
                   the source, the plugin contract (Plate-like) and the basic plugins.
-packages/editor-react @typstream/editor-react: the editor's headless React layer (#176): `useTypstEditor`, `<EditorPages>`
-                  and a hook for each tool (toolbars and their ⋮ overflow, menus, find, forms, equations, uploads); no
-                  markup or CSS. Its UI is apps/website's shadcn registry (components/typst-editor/).
+packages/editor-react @typstream/editor-react: the editor's headless React layer (#176): `useTypstEditor`,
+                  `<TypstEditorProvider>` (the editor in context, Plate-style), `<EditorPages>` and hooks for each tool
+                  and button (toolbars composed in JSX with their ⋮ overflow, menus, find, forms, equations, uploads);
+                  no markup or CSS. Its UI is apps/website's shadcn registry (components/typst-editor/).
 packages/typstream  typstream: the convenience package (<Typstream> with html-compat, the math font and universe's packages; re-exports).
 packages/ai       @typstream/ai: typstream with AI SDKs. Generation: an assistant message as a document (`textOf`, `isStreaming`,
                   `textStream`), read structurally, so no `ai` dependency. Streaming edits: `<edit>`s that quote what they
@@ -220,7 +221,10 @@ In `packages/editor-core` and `packages/editor-react` (#36):
   existing `components/ui` kept) and commits the copies; `registry:check` (CI's lint job) fails when they differ from
   the source, so change the source, then sync. #156's browser tests run against the copies there (`pnpm test:browser`
   in the example; screenshots to `__tests__/browser/screenshots/`). The editor's logic belongs in editor-react's hooks,
-  not in the registry's markup. The chrome marks itself with `data-typst-editor-*` (`chromeProps` on every popup);
+  not in the registry's markup. The UI is composed in JSX, as Plate's: pieces read the editor from context
+  (`useEditorRef`, `useEditorSelector` so a key doesn't render the whole toolbar), toolbars are `<ToolbarGroup>`s of
+  button components, and `<TypstEditor>` takes only the document's options; add a feature as a piece or a button, not
+  as a prop. The chrome marks itself with `data-typst-editor-*` (`chromeProps` on every popup);
   what the pages need (zoom, find's highlights) is editor-core's CSS on `data-typstream-*` attributes.
 - Where Typst lays out nothing beside the caret (a paragraph's last space, an empty paragraph, item or cell) the view
   compiles a non-breaking space there (`caretAnchor`), never written to the source: the engine's text then differs

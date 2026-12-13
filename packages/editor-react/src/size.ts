@@ -2,7 +2,9 @@
 
 import type { EditorView, ToolbarItem } from "@typstream/editor-core";
 import { useState } from "react";
+import { useReadyView } from "./context";
 import type { Zoom } from "./editor";
+import { useEditorFrame } from "./hooks";
 
 /**
  * The size (points) and font family the pages have at the selection: of the glyph before the
@@ -91,7 +93,9 @@ export interface FontSize {
  * the size at the selection, the sizes listed under it while it has the focus.
  * @beta
  */
-export const useFontSize = (view: EditorView, item: ToolbarItem): FontSize => {
+export const useFontSize = (item: ToolbarItem): FontSize => {
+  const view = useReadyView();
+  useEditorFrame(view);
   const picker = item.picker as NonNullable<ToolbarItem["picker"]>;
   const explicit = points(picker.value(view.state, view.schema));
   const shown = explicit ?? laidOutText(view)?.size ?? null;

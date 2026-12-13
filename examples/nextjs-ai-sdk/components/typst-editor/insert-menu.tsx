@@ -8,8 +8,9 @@ import {
   type EditorView,
   type InsertItem,
   insertItemsOf,
+  paneOf,
   placePopover,
-  type TypstEditorController,
+  useEditorView,
   useInsertSearch,
   useKeepCaret,
   usePlacement,
@@ -17,10 +18,9 @@ import {
 } from "@typstream/editor-react";
 import { cn } from "cn";
 import { Plus } from "lucide-react";
-import { useContext, useRef } from "react";
+import { useRef } from "react";
 import {
   EditorLayer,
-  EditorPane,
   EditorPopoverContent,
   Hint,
   type ListEntry,
@@ -43,8 +43,8 @@ const entriesOf = (items: readonly InsertItem[], insert: (item: InsertItem) => v
     select: () => insert(i),
   }));
 
-function InsertList({ view, onDone }: { view: EditorView; onDone: () => void }) {
-  const s = useInsertSearch(view, onDone);
+function InsertList({ onDone }: { onDone: () => void }) {
+  const s = useInsertSearch(onDone);
   return (
     <>
       <input
@@ -68,10 +68,11 @@ function InsertList({ view, onDone }: { view: EditorView; onDone: () => void }) 
 }
 
 /** The toolbar's Insert button and its searchable menu. */
-export function InsertMenu({ view }: { view: EditorView }) {
+export function InsertMenu() {
+  const view = useEditorView() as EditorView;
   const { open, setOpen, finalFocus } = usePopup();
   // The caret stays drawn where the item will go while the search has the keyboard.
-  useKeepCaret(view, open);
+  useKeepCaret(open);
   if (insertItemsOf(view).length === 0) return null;
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -86,7 +87,7 @@ export function InsertMenu({ view }: { view: EditorView }) {
         />
       </Hint>
       <EditorPopoverContent finalFocus={finalFocus} aria-label="Insert" className="flex max-h-[420px] w-72 flex-col">
-        <InsertList view={view} onDone={() => setOpen(false)} />
+        <InsertList onDone={() => setOpen(false)} />
       </EditorPopoverContent>
     </Popover>
   );
@@ -96,15 +97,15 @@ export function InsertMenu({ view }: { view: EditorView }) {
  * The slash menu, at the caret while a `/` typed where a word could start has it open: what is typed
  * after the `/` filters it, Up, Down and Enter are its while it shows.
  */
-export function SlashMenu({ editor }: { editor: TypstEditorController }) {
-  const m = useSlashMenu(editor);
-  const pane = useContext(EditorPane);
+export function SlashMenu() {
+  const view = useEditorView() as EditorView;
+  const m = useSlashMenu();
   const panel = useRef<HTMLDivElement>(null);
   const placed = usePlacement(() => {
     const a = m.anchor();
     const el = panel.current;
     if (!m.open || !a || !el) return null;
-    const box = pane?.() ?? { left: 8, right: window.innerWidth - 8, top: 0, bottom: window.innerHeight };
+    const box = paneOf(view);
     return placePopover(a, { width: el.offsetWidth, height: el.offsetHeight }, box);
   });
   if (!m.open) return null;

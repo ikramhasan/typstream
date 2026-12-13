@@ -3,20 +3,15 @@
 // Find and replace (Ctrl+F; with its replace row, Ctrl+H): the matches highlighted on the pages, the
 // one it is on selected; Enter and Shift+Enter to the next and previous, Escape back to the document.
 
-import {
-  type FindSession,
-  keepFocus,
-  REPLACE_KEY,
-  type TypstEditorController,
-  useFindBar,
-} from "@typstream/editor-react";
+import { keepFocus, REPLACE_KEY, useEditorRef, useFindBar } from "@typstream/editor-react";
 import { cn } from "cn";
 import { EditorLayer, HintButton, PANEL } from "@/components/typst-editor/editor-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-function Bar({ editor, session }: { editor: TypstEditorController; session: FindSession }) {
-  const f = useFindBar(editor, session);
+function Bar() {
+  const editor = useEditorRef();
+  const f = useFindBar();
   return (
     <EditorLayer>
       {/* Escape anywhere in it closes it. */}
@@ -126,7 +121,8 @@ function Bar({ editor, session }: { editor: TypstEditorController; session: Find
 }
 
 /** The find bar while the editor's search is open (Ctrl+F, Ctrl+H, the toolbar's search). */
-export function FindBar({ editor }: { editor: TypstEditorController }) {
+export function FindBar() {
+  const editor = useEditorRef();
   // Opened again (Ctrl+F while open): its field takes the keys again.
-  return editor.find ? <Bar key={editor.find.opened} editor={editor} session={editor.find} /> : null;
+  return editor.find ? <Bar key={editor.find.opened} /> : null;
 }

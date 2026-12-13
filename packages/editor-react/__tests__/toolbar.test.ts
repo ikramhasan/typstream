@@ -42,11 +42,13 @@ describe("the fixed toolbar's ⋮ menu", () => {
     expect(groupsToHide(KEYS, sized, 1000)).toEqual(["script", "clear", "indent", "list", "zoom"]);
   });
 
-  it("ranks a group an app's layout made by the group its first control is from", () => {
-    // `marks+5`: bold, italic and underline in a group of their own, as the app laid them out.
-    const keys = ["marks+0", "add", "tools", "script", "clear"];
+  it("keeps a group with a higher priority longer, as an app's <ToolbarGroup priority> says", () => {
+    const keys = ["acme", "add", "tools", "script", "clear"];
     const sized = new Map(keys.map((k) => [k, 100]));
-    expect(groupsToHide(keys, sized, 300)).toEqual(["script", "clear", "tools"]);
+    // Without one, an app's group goes first.
+    expect(groupsToHide(keys, sized, 300)[0]).toBe("acme");
+    const ranked = (name: string) => (name === "acme" ? 20 : ["script", "clear", "tools", "add"].indexOf(name));
+    expect(groupsToHide(keys, sized, 300, ranked)).toEqual(["script", "clear", "tools"]);
   });
 
   it("moves a plugin's own group before the editor's", () => {

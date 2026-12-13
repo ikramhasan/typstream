@@ -28,6 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useReadyView } from "./context";
 
 /** A component's spec from the plugins, by its function's name. @beta */
 export const specOf = (view: EditorView, name: string): ComponentSpec | undefined => {
@@ -570,7 +571,8 @@ export interface FormKeys {
  * its ends close it (`onClose`), back to the document.
  * @beta
  */
-export const useFormKeys = (view: EditorView, onClose: () => void, select = true): FormKeys => {
+export const useFormKeys = (onClose: () => void, select = true): FormKeys => {
+  const view = useReadyView();
   const ref = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens
   useLayoutEffect(() => {

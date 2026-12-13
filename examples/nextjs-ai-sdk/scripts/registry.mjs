@@ -58,6 +58,17 @@ try {
         }
       }
     }
+    // And nothing more: a file the registry no longer serves is left over.
+    const served = new Set(
+      readdirSync(out)
+        .filter((f) => f.endsWith(".json") && f !== "registry.json")
+        .flatMap((f) => (JSON.parse(readFileSync(join(out, f), "utf8")).files ?? []).map((x) => x.path)),
+    );
+    for (const f of readdirSync(join(app, "components/typst-editor")))
+      if (!served.has(`components/typst-editor/${f}`)) {
+        failed = true;
+        console.error(`components/typst-editor/${f}: not one of the registry's files (run \`pnpm registry:sync\`)`);
+      }
     if (!failed) console.log("components/typst-editor/ is what the registry serves");
   } else {
     // Ours written afresh; shadcn's own components the example already has are left as they are (the

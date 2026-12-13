@@ -17,6 +17,7 @@ import {
   placePopover,
   tableCommands,
   useComponentBar,
+  useEditorView,
   useFieldDraft,
   useFormKeys,
   usePlacement,
@@ -278,7 +279,7 @@ function FormPanel({
   select?: boolean;
   children: ReactNode;
 }) {
-  const keys = useFormKeys(view, onClose, select);
+  const keys = useFormKeys(onClose, select);
   const panel = keys.ref;
   useDismiss(panel, onClose, {
     ignore,
@@ -309,8 +310,9 @@ function FormPanel({
   );
 }
 
-export function ComponentBar({ view }: { view: EditorView }) {
-  const b = useComponentBar(view);
+export function ComponentBar() {
+  const view = useEditorView() as EditorView;
+  const b = useComponentBar();
   const settingsButton = useRef<HTMLButtonElement>(null);
   const { component, spec, label, table } = b;
   if (!component) return null;
@@ -412,14 +414,14 @@ export function ComponentBar({ view }: { view: EditorView }) {
           <ComponentForm view={view} component={component} spec={spec} params={[b.field]} />
         </FormPanel>
       )}
-      {table && b.shown && <TableEdges view={view} />}
+      {table && b.shown && <TableEdges />}
     </EditorLayer>
   );
 }
 
 /** ➕ at a table's bottom and right edges: a row after the last, a column after the last. */
-function TableEdges({ view }: { view: EditorView }) {
-  const e = useTableEdges(view);
+function TableEdges() {
+  const e = useTableEdges();
   const edge = (label: string, at: typeof e.row) =>
     at && (
       <button

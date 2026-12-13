@@ -15,8 +15,10 @@ around them, as hooks. The UI (toolbars, menus, bars, forms) comes from typstrea
 
 <Callout title="Upgrading from 0.1">
 0.1's prebuilt `<TypstEditor>` and `EDITOR_CSS` are gone. `npx shadcn@latest add https://typstream.vercel.app/r/typst-editor.json`
-installs the same editor into your app (`@/components/typst-editor/typst-editor`), with the same props; restyle it
-with Tailwind instead of `.tse-*` classes and `--typstream-toolbar*` variables.
+installs the editor into your app (`@/components/typst-editor/typst-editor`) with the same document options. Its
+toolbars are composed in JSX now: `toolbar`, `toolbarItems`, `floatingToolbar`, `toolbarEnd` and `floatingStart`
+became your own composition ([Customising](/docs/editor/customizing)), and `.tse-*` classes and
+`--typstream-toolbar*` variables became Tailwind classes in your files.
 </Callout>
 
 ## Install
@@ -53,6 +55,37 @@ where they land.
 `FindSession`; `switches` the plugins' `EditorSwitch`es. `printPdf` prints a PDF's bytes from a frame of its own (what
 `print` does with the document's).
 
+### TypstEditorProvider
+
+```tsx
+function TypstEditorProvider(props: TypstEditorProviderProps): JSX.Element;
+```
+
+Gives the editor to the UI inside it (`TypstEditorProviderProps`: `editor`, `children`), as Plate's `<Plate editor>`
+does: every piece and hook below reads it from there.
+
+- `useEditorRef()`: the `TypstEditorController`; throws outside a provider.
+- `useEditorView()`: its view, `null` while the document opens.
+- `<EditorReady fallback>` (`EditorReadyProps`): its children once the view exists. Everything that reads the view
+  goes inside (the registry's pieces do it themselves).
+- `useEditorSelector(selector, equal?)`: what `selector` reads from the view (whether a mark is on, the history),
+  the component rendering again only when it changes, checked at most once a frame; `shallowEqual` compares objects.
+
+```tsx
+const editor = useTypstEditor({ source, onChange });
+<TypstEditorProvider editor={editor}>
+  <div {...editor.rootProps}>
+    <EditorReady><MyToolbar /></EditorReady>
+    <EditorPages />
+  </div>
+</TypstEditorProvider>;
+
+function MyBoldButton() {
+  const pressed = useEditorSelector((view) => isMarked(view.state, { name: "strong" }));
+  …
+}
+```
+
 ### EditorPages
 
 ```tsx
@@ -61,67 +94,75 @@ function EditorPages(props: EditorPagesProps): JSX.Element;
 
 <auto-type-table path="packages/editor-react/src/pages.tsx" name="EditorPagesProps" />
 
-The element the editor mounts its page view in. It sets the zoom (`--typstream-zoom`) and the paint brush's pointer
-through `data-typstream-*` attributes that editor-core's stylesheet reads.
+The element the editor mounts its page view in, inside a `TypstEditorProvider`. It sets the zoom
+(`--typstream-zoom`) and the paint brush's pointer through `data-typstream-*` attributes that editor-core's
+stylesheet reads.
 
 ## Toolbars
 
-- `useFixedToolbar(editor, options?: FixedToolbarOptions): FixedToolbar`: the toolbar above the pages. Its `groups`
-  (`ToolbarGroup`s of `ToolbarControl`s: a plugin's item, or the editor's own tools by key: `add`, `search`, `undo`,
-  `redo`, `print`, `paint`, `zoom`, `image`), which are `shown` and which `overflow` into the ⋮ menu, and
-  `toolbarProps`, `rowRef` and `groupProps` for its elements (one Tab stop, the arrows, Home, End, Escape).
-  `toolbarGroups(editor, layout)` is the grouping alone, `ToolbarLayout` an app's layout (groups of keys),
-  `TOOLBAR_ORDER` the groups' default order, `groupItems` items by group, `groupsToHide(keys, widths, room)` what goes
-  into the ⋮ menu first, `toolbarStamp` a string that changes when what a toolbar shows does, `canRun(view, item)`
-  whether an item does anything at the selection, `focusToolbar(view)` Alt+F10's move.
-- `useOverflowMenu(view): OverflowMenu`: the ⋮ menu's open state and its row's keys.
-- `useFloatingToolbar(view): FloatingToolbar`: the toolbar over a selection, placed clear of it and of the component's
-  bar. `FloatingHold` (a context, provided from its `hold`) and `useHoldFloating(open)` keep it while one of its
-  popovers has the focus.
-- `usePromptField(view, item): PromptField`: a prompt item's field (a link's address); `openPrompt(view, key)` opens
-  it from the toolbar that shows it.
+A toolbar is JSX: groups of buttons, each reading the editor from context.
+
+- **Buttons:** `useMarkToolbarButton(mark)` (a mark's toggle), `useCommandButton(command, active?)` (any edit),
+  `useHistoryButton("undo" | "redo")`, each a `ToolbarButtonState` (`pressed`, `disabled`, `onClick`).
+  `useToolbarItem(key)` is a plugin's item by key (`findToolbarItem(view, key)` finds it) as a `ToolbarItemState`: its
+  `pressed`, `disabled`, picker or prompt `value`, a menu's `current` and `entries` (`ToolbarItemEntry`), and `run`.
+  `usePluginToolbarItems(where)` lists the items of plugins other than the editor's own, grouped by `groupItems`
+  (`TOOLBAR_ORDER`). `canRun(view, item)` says whether an item does anything at the selection.
+- **Groups:** `useToolbarGroup(name, priority?)` (a `ToolbarGroupState`: whether its buttons `show` here, whether it is
+  `first`, its element's `props`) inside a `ToolbarScope` provider, whose value (`ToolbarScopeValue`) the toolbar's
+  hook gives. `useToolbarEnd()` is where controls at the fixed toolbar's end go.
+- **The fixed toolbar:** `useFixedToolbar(options?: FixedToolbarOptions): FixedToolbar`: `toolbarProps` (one Tab stop,
+  the arrows, Home, End, Escape), `rowRef` for the row the groups are in, `endRef` for its end, `overflow` (the groups
+  in the ⋮ menu), and the `rowScope` and `overflowScope` to render the same groups in the row and in the ⋮ menu.
+  `groupsToHide(keys, widths, room, priority?)` decides what goes into the ⋮ menu, `focusToolbar(view)` is Alt+F10's
+  move, `useOverflowMenu(): OverflowMenu` the ⋮ menu's open state and its row's keys.
+- **The floating toolbar:** `useFloatingToolbar(): FloatingToolbar`, placed clear of the selection and the component's
+  bar, with its `scope`. `FloatingHold` (a context, provided from its `hold`) and `useHoldFloating(open)` keep it while
+  one of its popovers has the focus.
+- `usePromptField(item): PromptField`: a prompt item's field (a link's address); `openPrompt(view, key)` opens it from
+  the toolbar that shows it.
 
 ## Menus and pickers
 
-- `useInsertSearch(view, onDone, items?): InsertSearch`: the Insert menu's search over the plugins' items
+- `useInsertSearch(onDone, items?): InsertSearch`: the Insert menu's search over the plugins' items
   (`insertItemsOf(view)`), ranked by `rank` (`searchInserts` sorts by it), the arrows by `moveHighlight`.
-  `useKeepCaret(view, open)` keeps the caret drawn while a menu has the keys; `revealHighlighted(list)` scrolls the
+  `useKeepCaret(open)` keeps the caret drawn while a menu has the keys; `revealHighlighted(list)` scrolls the
   highlighted entry into view.
-- `useSlashMenu(editor): SlashMenu`: the slash menu at the caret. `slashSession(state)` says whether a `/` typed there
+- `useSlashMenu(): SlashMenu`: the slash menu at the caret. `slashSession(state)` says whether a `/` typed there
   opens it (a `SlashSession`), `slashQuery(state, session)` what was typed after it.
-- `useFontSearch(view, options: FontSearchOptions): FontSearch`: the font picker's list of `FontEntry`s, the plugins'
+- `useFontSearch(options: FontSearchOptions): FontSearch`: the font picker's list of `FontEntry`s, the plugins'
   short lists or what the search finds in their catalogues, ranked by `rankFont`.
-- `useFontSize(view, item): FontSize`: the size field. `laidOutText(view)` is the size and font the pages show at the
+- `useFontSize(item): FontSize`: the size field. `laidOutText(view)` is the size and font the pages show at the
   selection, `stepSize` and `stepFontSize` a point up or down.
 - `ZOOMS` and `zoomLabel(zoom)`: the zoom menu's steps.
 
 ## Find and replace
 
-`useFindBar(editor, session): FindBar`: the find bar while `editor.find` is open: its query and `FindState`, the
+`useFindBar(): FindBar`: the find bar while `editor.find` is open (render it then, keyed on `editor.find.opened`): its query and `FindState`, the
 matches (`matchesIn(state, schema, find)`), the count, next and previous, replace and replace all.
 
 ## Components
 
-- `useComponentBar(view): ComponentBar`: the bar over the component at the selection: its label and icon, the
+- `useComponentBar(): ComponentBar`: the bar over the component at the selection: its label and icon, the
   parameters on the bar and in its form, its field, a table's commands (`tableCommands`), Delete, where it goes.
-- `useTableEdges(view): TableEdges`: the ➕ at a table's edges (`TableEdge`).
+- `useTableEdges(): TableEdges`: the ➕ at a table's edges (`TableEdge`).
 - `componentFields(view, component, spec, params?)`: the fields of a component's form (`ComponentField`), each
   writing its argument. `useFieldDraft(field): FieldDraft` is a field's text as typed, checked, with its error and
   help, and a bar's buttons (`BarChoice`); `wholeNumbers(param)` whether a number field takes whole numbers.
-  `useFormKeys(view, onClose, select?): FormKeys` gives a form its keys.
+  `useFormKeys(onClose, select?): FormKeys` gives a form its keys.
 - The functions under them: `specOf(view, name)`, `onBar(param)`, `display(param, source)` and
   `source(param, text)` (an argument as a field shows it, and back), `isRich` and `plainText` (a formula or formatting,
   read-only), `listItems(source)`, `setValue(component, param, value)` and `followingLabel` (the edits).
 
 ## Equations
 
-`useEquationField(view): EquationField`: the selected equation's formula field. `MATH_KEYS` are the keys for what is
+`useEquationField(): EquationField`: the selected equation's formula field. `MATH_KEYS` are the keys for what is
 hard to type; `quoteUnknown`, `whileTyping` and `formulaProblem` turn a teacher's formula into Typst's math (words as
 text, letters multiplied apart) and say what is wrong with one.
 
 ## Images
 
-`useUploads(editor): UploadsState`: the veils over images uploading (`UploadVeil`, one per `Upload`), the status for
+`useUploads(): UploadsState`: the veils over images uploading (`UploadVeil`, one per `Upload`), the status for
 a screen reader, and a failure's message. `imageFiles(data)` reads a paste's or drop's images, `imageCall(path)` is
 the call the editor writes, `fileKeyOf(url)`, `withUrl` and `withoutImage` are what an upload does to the source.
 
@@ -138,7 +179,7 @@ the call the editor writes, `fileKeyOf(url)`, `withUrl` and `withoutImage` are w
 
 `createEditorPlugin` type-checks an editor plugin: shortcuts, toolbar items (`ToolbarItem`), insert items
 (`InsertItem`), input rules (`InputRule`) and components (`ComponentSpec`, `Component`), each command an
-`EditorCommand`. These types are re-exported from [`@typstream/editor-core`](/docs/reference/editor-core), where they
+`EditorCommand` on an `EditorState`. These types are re-exported from [`@typstream/editor-core`](/docs/reference/editor-core), where they
 are described with the view (`EditorView`), as are `EditorParamSpec` (from `@typstream/core`) and `EngineDocument`
 (from `@typstream/engine`).
 
@@ -151,5 +192,5 @@ const signature = createEditorPlugin({
   insert: [{ key: "signature", label: "Signature line", group: "Acme", run: insertBlock("#line(length: 40%)\nSigned") }],
 });
 
-<TypstEditor source={source} onChange={setSource} editorPlugins={[signature]} />;
+useTypstEditor({ source, onChange: setSource, editorPlugins: [signature] });
 ```

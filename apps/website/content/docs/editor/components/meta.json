@@ -3,8 +3,10 @@
   "pages": [
     "typst-editor",
     "toolbar",
+    "toolbar-buttons",
+    "fixed-toolbar-buttons",
     "floating-toolbar",
-    "toolbar-item",
+    "floating-toolbar-buttons",
     "insert-menu",
     "component-bar",
     "equation-panel",

@@ -11,7 +11,8 @@ import {
   replaceMatch,
 } from "@typstream/editor-core";
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { FindSession, TypstEditorController } from "./editor";
+import { useEditorRef } from "./context";
+import type { FindSession } from "./editor";
 import { useEditorFrame } from "./hooks";
 import { paneOf } from "./place";
 
@@ -84,7 +85,9 @@ export interface FindBar {
  * opened again.
  * @beta
  */
-export const useFindBar = (editor: TypstEditorController, session: FindSession): FindBar => {
+export const useFindBar = (): FindBar => {
+  const editor = useEditorRef();
+  const session = editor.find as FindSession;
   const view = editor.view;
   useEditorFrame(view);
   const field = useRef<HTMLInputElement>(null);

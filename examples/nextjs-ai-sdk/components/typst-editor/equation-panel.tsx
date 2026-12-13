@@ -4,7 +4,7 @@
 // a/b, sqrt(x), pi), keys for what is hard to type, and whether it is on its own line. The page shows
 // each formula it can; an unfinished one waits in the field.
 
-import { type EditorView, MATH_KEYS, useEquationField } from "@typstream/editor-react";
+import { MATH_KEYS, useEquationField } from "@typstream/editor-react";
 import { cn } from "cn";
 import { EditorLayer, HintButton, PANEL } from "@/components/typst-editor/editor-ui";
 import { EditorIcon } from "@/components/typst-editor/icons";
@@ -12,8 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 
-export function EquationPanel({ view }: { view: EditorView }) {
-  const q = useEquationField(view);
+export function EquationPanel() {
+  const q = useEquationField();
   if (!q.open) return null;
   return (
     <EditorLayer>

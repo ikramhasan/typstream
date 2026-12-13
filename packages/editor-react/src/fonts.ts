@@ -3,8 +3,8 @@
 // picker first opens. Names only: a family's files are the engine's to load, when a document names it.
 
 import type { EditorFontsSpec, FontCatalogueFile, FontCatalogueIndex } from "@typstream/core";
-import type { EditorView } from "@typstream/editor-core";
 import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { useReadyView } from "./context";
 import { revealHighlighted } from "./slash";
 
 /** A catalogue's `maxBytes` when it sets none (the engine's default). */
@@ -129,10 +129,8 @@ export interface FontSearchOptions {
  * something is typed, what the search finds in every family of their catalogues (fetched now).
  * @beta
  */
-export const useFontSearch = (
-  view: EditorView,
-  { value, options, onSelect, onClose }: FontSearchOptions,
-): FontSearch => {
+export const useFontSearch = ({ value, options, onSelect, onClose }: FontSearchOptions): FontSearch => {
+  const view = useReadyView();
   const specs = useMemo(() => view.plugins.flatMap((p) => (p.fonts ? [p.fonts] : [])), [view]);
   const [query, setQueryState] = useState("");
   const [highlighted, setHighlightedState] = useState(0);

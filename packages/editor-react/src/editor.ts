@@ -29,6 +29,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -696,7 +697,8 @@ export const useTypstEditor = (options: TypstEditorOptions): TypstEditorControll
   // The app hears how many are on their way, so it can wait to save.
   const uploadCount = uploads.length;
   const reported = useRef(0);
-  useEffect(() => {
+  // As the veils go, not an effect later.
+  useLayoutEffect(() => {
     if (uploadCount === reported.current) return;
     reported.current = uploadCount;
     latest.current.onUploadingChange?.(uploadCount);
@@ -774,36 +776,70 @@ export const useTypstEditor = (options: TypstEditorOptions): TypstEditorControll
   const rootProps = useMemo<EditorRootProps>(() => ({ "data-typst-editor": "", onMouseDown: keepKeys }), []);
   const paintState = useMemo(() => (paint ? { sticky: paint.sticky } : null), [paint]);
 
-  return {
-    view,
-    document: doc,
-    error: failed,
-    readOnly,
-    pagesRef: host,
-    rootProps,
-    focus,
-    zoom,
-    setZoom,
-    paint: paintState,
-    togglePaint,
-    print,
-    printing,
-    find: finding,
-    openFind,
-    setFind,
-    closeFind,
-    slash,
-    closeSlash,
-    slashKeys,
-    uploads,
-    uploadStatus: uploadSaid,
-    uploadError: uploadFailed,
-    dismissUploadError,
-    uploadImage,
-    imageByUrl,
-    inputs: allInputs,
-    switches,
-  };
+  // One object while nothing in it changes: what reads it from context renders again only then.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: its fields are its dependencies
+  return useMemo<TypstEditorController>(
+    () => ({
+      view,
+      document: doc,
+      error: failed,
+      readOnly,
+      pagesRef: host,
+      rootProps,
+      focus,
+      zoom,
+      setZoom,
+      paint: paintState,
+      togglePaint,
+      print,
+      printing,
+      find: finding,
+      openFind,
+      setFind,
+      closeFind,
+      slash,
+      closeSlash,
+      slashKeys,
+      uploads,
+      uploadStatus: uploadSaid,
+      uploadError: uploadFailed,
+      dismissUploadError,
+      uploadImage,
+      imageByUrl,
+      inputs: allInputs,
+      switches,
+    }),
+    [
+      view,
+      doc,
+      failed,
+      readOnly,
+      host,
+      rootProps,
+      focus,
+      zoom,
+      setZoom,
+      paintState,
+      togglePaint,
+      print,
+      printing,
+      finding,
+      openFind,
+      setFind,
+      closeFind,
+      slash,
+      closeSlash,
+      slashKeys,
+      uploads,
+      uploadSaid,
+      uploadFailed,
+      dismissUploadError,
+      uploadImage,
+      imageByUrl,
+      allInputs,
+      switches,
+    ],
+  );
 };
 
 /**

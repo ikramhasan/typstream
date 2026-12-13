@@ -1,129 +1,131 @@
 "use client";
 
 // <TypstEditor>: a Typst document edited on its own pages, with the toolbars, menus, bars and forms
-// around them. The editing is @typstream/editor-react's (`useTypstEditor`); this file and the ones it
-// imports are yours, installed from typstream's registry: change anything. `npx shadcn add
+// around them, put together from the pieces. The editing is @typstream/editor-react's
+// (`useTypstEditor`); this file and the ones it imports are yours, installed from typstream's registry:
+// compose your own editor from the same pieces (below), or change these. `npx shadcn add
 // https://typstream.vercel.app/r/typst-editor.json` again brings typstream's changes (diff them first).
+//
+//   const editor = useTypstEditor({ source, onChange, plugins });
+//   <TypstEditorProvider editor={editor}>
+//     <EditorRoot>
+//       <FixedToolbar>
+//         <FixedToolbarButtons />
+//         <ToolbarEnd><Button onClick={save}>Save</Button></ToolbarEnd>
+//       </FixedToolbar>
+//       <EditorPages />
+//       <FloatingToolbar><FloatingToolbarButtons /></FloatingToolbar>
+//       <EditorOverlays />
+//     </EditorRoot>
+//   </TypstEditorProvider>
 
 import {
   EditorPages,
-  type EditorView,
-  type EngineDocument,
-  paneOf,
-  type ToolbarLayout,
-  type TypstEditorController,
+  EditorReady,
   type TypstEditorOptions,
-  useEditorFrame,
+  TypstEditorProvider,
+  useEditorRef,
   useTypstEditor,
 } from "@typstream/editor-react";
 import { cn } from "cn";
-import { type CSSProperties, memo, type ReactNode, type Ref, useCallback, useImperativeHandle } from "react";
+import { type CSSProperties, memo, type ReactNode } from "react";
 import { ComponentBar } from "@/components/typst-editor/component-bar";
-import { EditorPane } from "@/components/typst-editor/editor-ui";
 import { EquationPanel } from "@/components/typst-editor/equation-panel";
 import { FindBar } from "@/components/typst-editor/find-bar";
-import { FixedToolbar } from "@/components/typst-editor/fixed-toolbar";
+import { FixedToolbarButtons } from "@/components/typst-editor/fixed-toolbar-buttons";
 import { FloatingToolbar } from "@/components/typst-editor/floating-toolbar";
+import { FloatingToolbarButtons } from "@/components/typst-editor/floating-toolbar-buttons";
 import { UploadVeils } from "@/components/typst-editor/image-menu";
 import { SlashMenu } from "@/components/typst-editor/insert-menu";
+import { FixedToolbar } from "@/components/typst-editor/toolbar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-export interface TypstEditorProps extends TypstEditorOptions {
-  /** Show the fixed toolbar (default true). */
-  toolbar?: boolean;
-  /** Which controls the fixed toolbar shows, in which groups and order. Default: Google Docs' layout. */
-  toolbarItems?: ToolbarLayout | ((defaults: ToolbarLayout) => ToolbarLayout);
-  /** Show the floating toolbar over a selection (default true). */
-  floatingToolbar?: boolean;
-  /** At the fixed toolbar's end: the app's own buttons (Done, Save). */
-  toolbarEnd?: ReactNode;
-  /** At the floating toolbar's start (an "Ask AI" button), given the editor. */
-  floatingStart?: (view: EditorView) => ReactNode;
+export interface EditorRootProps {
+  children?: ReactNode;
   className?: string;
   style?: CSSProperties;
-  ref?: Ref<TypstEditorHandle>;
 }
 
-/** What a ref to {@link TypstEditor} holds. */
-export interface TypstEditorHandle {
-  /** The editor (commands, selection, history), once mounted. */
-  readonly view: EditorView | null;
-  /** The engine document the editor compiles. */
-  readonly document: EngineDocument | null;
-  /** Focuses the document. */
-  focus(): void;
-}
-
-/** What floats over the pages, following the view on its own (the root doesn't render again on every key). */
-const Chrome = memo(function Chrome({
-  editor,
-  view,
-  floatingToolbar,
-  floatingStart,
-}: {
-  editor: TypstEditorController;
-  view: EditorView;
-  floatingToolbar: boolean;
-  floatingStart?: (view: EditorView) => ReactNode;
-}) {
-  useEditorFrame(view);
+/**
+ * The element around the editor's toolbars and pages: its menus and bars stay inside it, a press on
+ * the room between its controls leaves the caret in the document. Says why if the editor couldn't start.
+ */
+export function EditorRoot({ children, className, style }: EditorRootProps) {
+  const editor = useEditorRef();
   return (
-    <>
-      <UploadVeils editor={editor} />
-      <FindBar editor={editor} />
+    <TooltipProvider>
+      <div
+        className={cn("relative flex min-w-0 flex-col text-sm text-foreground", className)}
+        style={style}
+        {...editor.rootProps}
+      >
+        {children}
+        {editor.error && (
+          <p className="mt-1.5 text-xs text-muted-foreground" role="alert">
+            The editor couldn't start: {editor.error}
+          </p>
+        )}
+      </div>
+    </TooltipProvider>
+  );
+}
+
+/**
+ * What floats over the pages besides the floating toolbar: the bar over a component and its forms,
+ * an equation's field, the slash menu, the find bar, and the veils over images uploading.
+ */
+export function EditorOverlays() {
+  const editor = useEditorRef();
+  return (
+    <EditorReady>
+      <UploadVeils />
+      <FindBar />
       {!editor.readOnly && (
         <>
-          {/* Before the floating toolbar, which keeps clear of it. */}
-          <ComponentBar view={view} />
-          {floatingToolbar && <FloatingToolbar view={view} start={floatingStart?.(view)} />}
-          <EquationPanel view={view} />
-          <SlashMenu editor={editor} />
+          <ComponentBar />
+          <EquationPanel />
+          <SlashMenu />
         </>
       )}
-    </>
+    </EditorReady>
+  );
+}
+
+/** The default editor's layout: rendered again only when its editor's state does, not on every key. */
+const Layout = memo(function Layout({ className, style }: EditorRootProps) {
+  const editor = useEditorRef();
+  return (
+    <EditorRoot className={className} style={style}>
+      {!editor.readOnly && (
+        <FixedToolbar>
+          <FixedToolbarButtons />
+        </FixedToolbar>
+      )}
+      <EditorPages />
+      {!editor.readOnly && (
+        <FloatingToolbar>
+          <FloatingToolbarButtons />
+        </FloatingToolbar>
+      )}
+      <EditorOverlays />
+    </EditorRoot>
   );
 });
 
-/** The typstream editor: `source` shown as its pages and edited on them. */
-export function TypstEditor({
-  toolbar = true,
-  toolbarItems,
-  floatingToolbar = true,
-  toolbarEnd,
-  floatingStart,
-  className,
-  style,
-  ref,
-  ...options
-}: TypstEditorProps) {
+export interface TypstEditorProps extends TypstEditorOptions {
+  className?: string;
+  style?: CSSProperties;
+}
+
+/**
+ * The typstream editor: `source` shown as its pages and edited on them, with the default toolbars.
+ * For other toolbars, compose your own from the same pieces (see this file's top).
+ */
+export function TypstEditor({ className, style, ...options }: TypstEditorProps) {
   const editor = useTypstEditor(options);
-  const { view } = editor;
-  useImperativeHandle(ref, () => ({ view, document: editor.document, focus: () => view?.focus() }), [
-    view,
-    editor.document,
-  ]);
-  // Menus, popovers and forms stay inside the editor's pane, however narrow it is.
-  const pane = useCallback(() => (view ? paneOf(view) : null), [view]);
   return (
-    <TooltipProvider>
-      <EditorPane.Provider value={pane}>
-        <div
-          className={cn("relative flex min-w-0 flex-col text-sm text-foreground", className)}
-          style={style}
-          {...editor.rootProps}
-        >
-          {toolbar && !editor.readOnly && <FixedToolbar editor={editor} layout={toolbarItems} end={toolbarEnd} />}
-          <EditorPages editor={editor} />
-          {editor.error && (
-            <p className="mt-1.5 text-xs text-muted-foreground" role="alert">
-              The editor couldn't start: {editor.error}
-            </p>
-          )}
-          {view && (
-            <Chrome editor={editor} view={view} floatingToolbar={floatingToolbar} floatingStart={floatingStart} />
-          )}
-        </div>
-      </EditorPane.Provider>
-    </TooltipProvider>
+    <TypstEditorProvider editor={editor}>
+      <Layout className={className} style={style} />
+    </TypstEditorProvider>
   );
 }

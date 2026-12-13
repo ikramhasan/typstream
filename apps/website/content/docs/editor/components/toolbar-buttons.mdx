@@ -1,0 +1,45 @@
+---
+title: Toolbar buttons
+description: "The toolbars' buttons as components: a mark's toggle, any command, a plugin's item by key, undo and redo, search, print, paint format, the plugins' switches."
+icon: SquareMousePointer
+---
+
+Each button reads the editor from context and renders again only when what it shows changes. Put them in any
+`<ToolbarGroup>` of the fixed or floating toolbar, in any order, with your own labels and icons (`EditorIcon`'s names).
+
+| Button | |
+| --- | --- |
+| `MarkButton` | A mark's toggle (`mark`: `strong`, `emph`, `underline`, `strike`, `sub`, `super`, or a function of yours); `useMarkToolbarButton` |
+| `CommandButton` | Any edit (`command`), a toggle with `active`; `useCommandButton` |
+| `ItemButton` | A plugin's toolbar item by key (`item`), drawn as its kind is: a toggle, a button, a menu, a [colour](/docs/editor/components/color-picker), [font](/docs/editor/components/font-picker) or [size](/docs/editor/components/font-size) picker, or a field (a link's address, Ctrl+K); `useToolbarItem`, `usePromptField` |
+| `UndoButton`, `RedoButton` | `useHistoryButton` |
+| `SearchButton`, `PrintButton`, `PaintFormatButton` | Find and replace, print, the paint format brush |
+| `SwitchButtons` | The plugins' switches (edu's Show answers) |
+| `PluginToolbarItems` | The items of plugins other than the editor's own (`where`: `toolbar` or `floating`), a group each |
+
+<EditorPreview>
+```typst
+A #link("https://typst.app")[link], *bold* and _italic_ words: put the caret in them.
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-toolbar-buttons.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { insertBlock } from "@typstream/editor-core";
+import { CommandButton, ItemButton, MarkButton } from "@/components/typst-editor/toolbar-buttons";
+
+<ToolbarGroup name="school" priority={20}>
+  <MarkButton mark="underline" label="Underline" icon="underline" shortcut="Mod-u" />
+  <ItemButton item="align" />
+  <CommandButton command={insertBlock("Name: #box(width: 6cm, repeat[.])")} label="Name line" icon="pen-line" />
+</ToolbarGroup>;
+```

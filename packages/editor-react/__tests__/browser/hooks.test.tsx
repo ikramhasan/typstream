@@ -8,19 +8,25 @@ import type { TypstreamPlugin } from "@typstream/core";
 import { edu } from "@typstream/edu";
 import { createEngine, type Engine, fromWorker } from "@typstream/engine";
 import { htmlCompat } from "@typstream/html-compat";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import {
-  canRun,
   EditorPages,
+  EditorReady,
   type EditorView,
+  ToolbarScope,
   type TypstEditorController,
   type TypstEditorOptions,
+  TypstEditorProvider,
   useComponentBar,
-  useEditorFrame,
+  useEditorRef,
   useFindBar,
   useFixedToolbar,
+  useHistoryButton,
+  useMarkToolbarButton,
+  useToolbarGroup,
+  useToolbarItem,
   useTypstEditor,
 } from "../../src/index";
 
@@ -41,46 +47,80 @@ const waitFor = async (check: () => boolean, ms = 10_000, what = "") => {
   }
 };
 
-/** A toolbar of plain buttons: the plugins' toggles and buttons by their labels, and Undo. */
-const Toolbar = ({ editor }: { editor: TypstEditorController }) => {
-  const t = useFixedToolbar(editor);
-  const view = editor.view as EditorView;
+/** A group of the toolbar: in the row while it fits, its element kept (hidden) when it doesn't. */
+const Group = ({ name, children }: { name: string; children: ReactNode }) => {
+  const g = useToolbarGroup(name);
+  if (!g.render) return null;
+  return (
+    <span {...g.props} style={g.props.hidden ? undefined : { display: "flex", flex: "none" }}>
+      {g.show && children}
+    </span>
+  );
+};
+
+const keep = (e: { preventDefault(): void }) => e.preventDefault();
+
+const Mark = ({ mark, label }: { mark: string; label: string }) => {
+  const b = useMarkToolbarButton(mark);
+  return (
+    <button type="button" aria-pressed={b.pressed} disabled={b.disabled} onMouseDown={keep} onClick={b.onClick}>
+      {label}
+    </button>
+  );
+};
+
+const Undo = () => {
+  const b = useHistoryButton("undo");
+  return (
+    <button type="button" disabled={b.disabled} onMouseDown={keep} onClick={b.onClick}>
+      Undo
+    </button>
+  );
+};
+
+/** A plugin's item by key, as a plain button (its menu's first entry for a menu). */
+const Item = ({ name }: { name: string }) => {
+  const i = useToolbarItem(name);
+  if (!i.item) return null;
+  return (
+    <button type="button" disabled={i.disabled} onMouseDown={keep} onClick={() => i.run()}>
+      {i.item.label}
+    </button>
+  );
+};
+
+/** A toolbar of plain buttons, composed: what doesn't fit is listed by name. */
+const Toolbar = () => {
+  const t = useFixedToolbar();
   return (
     <div {...t.toolbarProps} style={{ display: "flex" }}>
-      <div ref={t.rowRef} style={{ display: "flex", overflow: "hidden", flex: 1 }}>
-        {t.shown.map((g) => (
-          <span key={g.key} {...t.groupProps(g.key)} style={{ display: "flex", flex: "none" }}>
-            {g.controls.map((c) =>
-              c.item && !c.item.items && !c.item.picker && !c.item.prompt ? (
-                <button
-                  key={c.key}
-                  type="button"
-                  aria-label={c.item.label}
-                  aria-pressed={c.item.active?.(view.state, view.schema) ?? undefined}
-                  disabled={!canRun(view, c.item)}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    if (c.item?.run) view.run(c.item.run);
-                  }}
-                >
-                  {c.item.label}
-                </button>
-              ) : c.key === "undo" ? (
-                <button key="undo" type="button" disabled={!view.history.canUndo} onClick={() => view.undo()}>
-                  Undo
-                </button>
-              ) : null,
-            )}
-          </span>
-        ))}
-      </div>
-      {t.overflow.length > 0 && <span data-testid="overflow">{t.overflow.map((g) => g.key).join(" ")}</span>}
+      <ToolbarScope.Provider value={t.rowScope}>
+        <div ref={t.rowRef} style={{ display: "flex", overflow: "hidden", flex: 1 }}>
+          <Group name="tools">
+            <Undo />
+          </Group>
+          <Group name="marks">
+            <Mark mark="strong" label="Bold" />
+            <Mark mark="emph" label="Italic" />
+          </Group>
+          <Group name="indent">
+            <Item name="outdent" />
+            <Item name="indent" />
+          </Group>
+          <Group name="script">
+            <Mark mark="strike" label="Strikethrough" />
+            <Mark mark="sub" label="Subscript" />
+            <Mark mark="super" label="Superscript" />
+          </Group>
+        </div>
+      </ToolbarScope.Provider>
+      {t.overflow.length > 0 && <span data-testid="overflow">{t.overflow.join(" ")}</span>}
     </div>
   );
 };
 
-const Find = ({ editor }: { editor: TypstEditorController }) => {
-  const f = useFindBar(editor, editor.find as NonNullable<TypstEditorController["find"]>);
+const Find = () => {
+  const f = useFindBar();
   return (
     <search>
       <input ref={f.fieldRef} aria-label="Find" value={f.query} onChange={(e) => f.setQuery(e.target.value)} />
@@ -92,9 +132,8 @@ const Find = ({ editor }: { editor: TypstEditorController }) => {
   );
 };
 
-const Bar = ({ view }: { view: EditorView }) => {
-  useEditorFrame(view);
-  const b = useComponentBar(view);
+const Bar = () => {
+  const b = useComponentBar();
   if (!b.component) return null;
   return (
     <div ref={b.ref} role="toolbar" aria-label={b.label} style={b.style}>
@@ -106,18 +145,29 @@ const Bar = ({ view }: { view: EditorView }) => {
   );
 };
 
+const FindIfOpen = () => {
+  const editor = useEditorRef();
+  return editor.find ? <Find key={editor.find.opened} /> : null;
+};
+
 let latest: TypstEditorController | null = null;
 
 const Editor = (props: TypstEditorOptions & { width?: number }) => {
   const editor = useTypstEditor(props);
   latest = editor;
   return (
-    <div {...editor.rootProps} style={{ width: props.width ?? 820 }}>
-      {editor.view && <Toolbar editor={editor} />}
-      <EditorPages editor={editor} />
-      {editor.find && <Find key={editor.find.opened} editor={editor} />}
-      {editor.view && <Bar view={editor.view} />}
-    </div>
+    <TypstEditorProvider editor={editor}>
+      <div {...editor.rootProps} style={{ width: props.width ?? 820 }}>
+        <EditorReady>
+          <Toolbar />
+        </EditorReady>
+        <EditorPages />
+        <EditorReady>
+          <FindIfOpen />
+          <Bar />
+        </EditorReady>
+      </div>
+    </TypstEditorProvider>
   );
 };
 
@@ -162,12 +212,15 @@ describe("the headless editor under a bare UI", () => {
     expect(view.state.text).toBe("= Fractions\n\nAdd the fractions below.");
   });
 
-  it("puts what doesn't fit a narrow toolbar in its overflow, least used first", async () => {
-    await mount("Some text.", [htmlCompat, edu], { width: 360 });
+  it("puts the groups a narrow toolbar has no room for in its overflow, least used first", async () => {
+    await mount("Some text.", [htmlCompat, edu], { width: 300 });
     await waitFor(() => !!screen.queryByTestId("overflow"), 5000, "for the overflow");
     const hidden = (screen.getByTestId("overflow").textContent ?? "").split(" ");
     expect(hidden).toContain("script");
-    expect(hidden).not.toContain("add");
+    expect(hidden).not.toContain("marks");
+    // A hidden group's buttons are gone from the row, its element kept in its place.
+    expect(screen.queryByRole("button", { name: "Superscript" })).toBeNull();
+    expect(document.querySelector('[data-toolbar-group="script"]')?.hasAttribute("hidden")).toBe(true);
   });
 
   it("opens find on Ctrl+F and counts the matches the pages highlight", async () => {

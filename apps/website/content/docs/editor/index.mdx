@@ -71,7 +71,8 @@ export function EditDocument({ initial }: { initial: string }) {
 }
 ```
 
-`TypstEditor` opens the document as `<Typstream>` does: the provider's engine and settings
+`TypstEditor` is the pieces put together with the default toolbars; for your own toolbars, buttons or layout,
+compose the same pieces ([Customising](/docs/editor/customizing)). It opens the document as `<Typstream>` does: the provider's engine and settings
 ([`TypstreamProvider`](/docs/reference/react)), the plugins' files, packages and preambles, a `template`, `inputs`.
 Show the page view and the editor with the same props and they draw the same pages.
 
@@ -108,7 +109,7 @@ the editor.
 
 ## Next
 
-- [Customising](/docs/editor/customizing): what's yours to change, the toolbar's controls, colours, and how to take
+- [Customising](/docs/editor/customizing): composing your own editor and toolbars, colours, and how to take
   typstream's fixes to the UI.
 - [The headless hooks](/docs/editor/headless): an editor UI of your own, without shadcn.
 - [`@typstream/editor-react`](/docs/reference/editor-react): the hooks' reference.

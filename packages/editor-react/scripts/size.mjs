@@ -16,7 +16,9 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 // 30.0 KB until the fixed toolbar became Google Docs' (2026-11-30), 7.5 KB: find and replace, print, paint
 // format, zoom, the font size field, image upload, groups that go into a ⋮ menu and its keys, and ten icons.
 // 22.8 KB headless (#176, 2026-12-14): the logic of all of the above as hooks, without markup, CSS or icons.
-const BUDGET = 24.0 * 1024;
+// 24.0 KB with the editor in React's context and toolbars composed in JSX (#176): the provider, useEditorSelector,
+// the buttons' hooks (marks, commands, history, a plugin's item by key) and groups measured from the DOM.
+const BUDGET = 25.0 * 1024;
 
 const result = await build({
   entryPoints: ["src/index.ts"],

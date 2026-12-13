@@ -112,3 +112,18 @@ export const registerBar = (view: EditorView, measure: () => Box | null): (() =>
 
 /** The component bar's box now, for what must stay clear of it; `null` when none shows. */
 export const componentBarBox = (view: EditorView): Box | null => bars.get(view)?.() ?? null;
+
+const barMoves = new WeakMap<EditorView, Set<() => void>>();
+
+/** Calls `listener` when the view's component bar moves, comes or goes; what it returns stops it. */
+export const onBarMoved = (view: EditorView, listener: () => void): (() => void) => {
+  const set = barMoves.get(view) ?? new Set<() => void>();
+  barMoves.set(view, set);
+  set.add(listener);
+  return () => set.delete(listener);
+};
+
+/** Says the view's component bar moved: what keeps clear of it (the floating toolbar) is placed again. */
+export const barMoved = (view: EditorView): void => {
+  for (const listener of barMoves.get(view) ?? []) listener();
+};

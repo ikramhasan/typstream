@@ -7,7 +7,7 @@
       "name": "editor-icons",
       "type": "registry:component",
       "title": "Editor icons",
-      "description": "The icons the editor's toolbars and bars draw, by the names plugins give them (lucide's).",
+      "description": "The icons the editor's pieces draw, by the names plugins give them (lucide's).",
       "dependencies": ["lucide-react"],
       "registryDependencies": [],
       "files": [
@@ -34,6 +34,95 @@
       "files": [
         {
           "path": "components/typst-editor/editor-ui.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "editor-toolbar",
+      "type": "registry:component",
+      "title": "Toolbar",
+      "description": "The toolbar above the pages, composed: <FixedToolbar>, <ToolbarGroup> and <ToolbarEnd>, groups that don't fit in a ⋮ menu.",
+      "dependencies": ["@typstream/editor-react", "cn"],
+      "registryDependencies": ["popover", "https://typstream.vercel.app/r/editor-ui.json"],
+      "files": [
+        {
+          "path": "components/typst-editor/toolbar.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "editor-toolbar-buttons",
+      "type": "registry:component",
+      "title": "Toolbar buttons",
+      "description": "The toolbars' buttons as components: marks, commands, undo and redo, search, print, paint format, a plugin's item by key, the plugins' switches.",
+      "dependencies": ["@typstream/editor-react", "cn"],
+      "registryDependencies": [
+        "button",
+        "dropdown-menu",
+        "input",
+        "label",
+        "popover",
+        "https://typstream.vercel.app/r/editor-ui.json",
+        "https://typstream.vercel.app/r/editor-icons.json",
+        "https://typstream.vercel.app/r/editor-toolbar.json",
+        "https://typstream.vercel.app/r/editor-color-picker.json",
+        "https://typstream.vercel.app/r/editor-font-picker.json",
+        "https://typstream.vercel.app/r/editor-font-size.json"
+      ],
+      "files": [
+        {
+          "path": "components/typst-editor/toolbar-buttons.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "editor-fixed-toolbar-buttons",
+      "type": "registry:component",
+      "title": "Fixed toolbar buttons",
+      "description": "The fixed toolbar's default buttons, laid out as Google Docs' are: yours to rearrange.",
+      "registryDependencies": [
+        "https://typstream.vercel.app/r/editor-toolbar.json",
+        "https://typstream.vercel.app/r/editor-toolbar-buttons.json",
+        "https://typstream.vercel.app/r/editor-insert-menu.json",
+        "https://typstream.vercel.app/r/editor-image-menu.json",
+        "https://typstream.vercel.app/r/editor-zoom-menu.json"
+      ],
+      "files": [
+        {
+          "path": "components/typst-editor/fixed-toolbar-buttons.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "editor-floating-toolbar",
+      "type": "registry:component",
+      "title": "Floating toolbar",
+      "description": "The toolbar over a text selection, composed of <ToolbarGroup>s.",
+      "dependencies": ["@typstream/editor-react"],
+      "registryDependencies": ["https://typstream.vercel.app/r/editor-ui.json"],
+      "files": [
+        {
+          "path": "components/typst-editor/floating-toolbar.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "editor-floating-toolbar-buttons",
+      "type": "registry:component",
+      "title": "Floating toolbar buttons",
+      "description": "The floating toolbar's default buttons: the block's type, the marks, colours and a link.",
+      "registryDependencies": [
+        "https://typstream.vercel.app/r/editor-toolbar.json",
+        "https://typstream.vercel.app/r/editor-toolbar-buttons.json"
+      ],
+      "files": [
+        {
+          "path": "components/typst-editor/floating-toolbar-buttons.tsx",
           "type": "registry:component"
         }
       ]
@@ -134,69 +223,6 @@
       ]
     },
     {
-      "name": "editor-toolbar-item",
-      "type": "registry:component",
-      "title": "Toolbar item",
-      "description": "A plugin's toolbar item as a toggle, a button, a menu, a picker or a link's field.",
-      "dependencies": ["@typstream/editor-react", "cn"],
-      "registryDependencies": [
-        "button",
-        "dropdown-menu",
-        "input",
-        "label",
-        "popover",
-        "https://typstream.vercel.app/r/editor-ui.json",
-        "https://typstream.vercel.app/r/editor-icons.json",
-        "https://typstream.vercel.app/r/editor-color-picker.json",
-        "https://typstream.vercel.app/r/editor-font-picker.json",
-        "https://typstream.vercel.app/r/editor-font-size.json"
-      ],
-      "files": [
-        {
-          "path": "components/typst-editor/toolbar-item.tsx",
-          "type": "registry:component"
-        }
-      ]
-    },
-    {
-      "name": "editor-toolbar",
-      "type": "registry:component",
-      "title": "Fixed toolbar",
-      "description": "The toolbar above the pages, laid out as Google Docs' is, what doesn't fit in a ⋮ menu.",
-      "dependencies": ["@typstream/editor-react", "cn"],
-      "registryDependencies": [
-        "popover",
-        "https://typstream.vercel.app/r/editor-ui.json",
-        "https://typstream.vercel.app/r/editor-toolbar-item.json",
-        "https://typstream.vercel.app/r/editor-insert-menu.json",
-        "https://typstream.vercel.app/r/editor-image-menu.json",
-        "https://typstream.vercel.app/r/editor-zoom-menu.json"
-      ],
-      "files": [
-        {
-          "path": "components/typst-editor/fixed-toolbar.tsx",
-          "type": "registry:component"
-        }
-      ]
-    },
-    {
-      "name": "editor-floating-toolbar",
-      "type": "registry:component",
-      "title": "Floating toolbar",
-      "description": "The toolbar over a text selection.",
-      "dependencies": ["@typstream/editor-react"],
-      "registryDependencies": [
-        "https://typstream.vercel.app/r/editor-ui.json",
-        "https://typstream.vercel.app/r/editor-toolbar-item.json"
-      ],
-      "files": [
-        {
-          "path": "components/typst-editor/floating-toolbar.tsx",
-          "type": "registry:component"
-        }
-      ]
-    },
-    {
       "name": "editor-find-bar",
       "type": "registry:component",
       "title": "Find bar",
@@ -256,13 +282,15 @@
       "name": "typst-editor",
       "type": "registry:component",
       "title": "Typst editor",
-      "description": "The whole editor, composed from the pieces: a Typst document edited on its own pages.",
+      "description": "The whole editor composed from the pieces, and the pieces to compose your own: EditorRoot and EditorOverlays.",
       "dependencies": ["@typstream/editor-react", "cn"],
       "registryDependencies": [
         "tooltip",
         "https://typstream.vercel.app/r/editor-ui.json",
         "https://typstream.vercel.app/r/editor-toolbar.json",
+        "https://typstream.vercel.app/r/editor-fixed-toolbar-buttons.json",
         "https://typstream.vercel.app/r/editor-floating-toolbar.json",
+        "https://typstream.vercel.app/r/editor-floating-toolbar-buttons.json",
         "https://typstream.vercel.app/r/editor-find-bar.json",
         "https://typstream.vercel.app/r/editor-component-bar.json",
         "https://typstream.vercel.app/r/editor-equation-panel.json",

@@ -4,12 +4,12 @@
 // pages show), the sizes listed under it while it has the focus. Enter applies what was typed.
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-import { type EditorView, keepFocus, type ToolbarItem, useFontSize } from "@typstream/editor-react";
+import { keepFocus, type ToolbarItem, useFontSize } from "@typstream/editor-react";
 import { useRef } from "react";
 import { EditorPopoverContent, HintButton } from "@/components/typst-editor/editor-ui";
 
-export function FontSize({ item, view, disabled }: { item: ToolbarItem; view: EditorView; disabled?: boolean }) {
-  const s = useFontSize(view, item);
+export function FontSize({ item, disabled }: { item: ToolbarItem; disabled?: boolean }) {
+  const s = useFontSize(item);
   const field = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLSpanElement>(null);
   return (

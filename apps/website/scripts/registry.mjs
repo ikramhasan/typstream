@@ -6,7 +6,7 @@
 //   node scripts/registry.mjs [--out <dir>]
 
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +22,8 @@ const base = (process.env.REGISTRY_URL || (origin ? `${origin.replace(/\/$/, "")
 
 // The CLI's file: its package exports no package.json, but its main entry is in dist/.
 const cli = join(dirname(createRequire(join(site, "package.json")).resolve("shadcn")), "index.js");
+// Afresh: an item gone from registry.json goes from the built files too.
+rmSync(out, { recursive: true, force: true });
 execFileSync(process.execPath, [cli, "build", "registry.json", "--output", out], { cwd: site, stdio: "inherit" });
 
 // Only where items name each other: their files keep production's address (a comment saying where to update from).

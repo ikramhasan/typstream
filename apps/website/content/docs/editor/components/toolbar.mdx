@@ -1,15 +1,16 @@
 ---
-title: Fixed toolbar
-description: The toolbar above the pages, laid out as Google Docs' is; what doesn't fit goes into a ⋮ menu, the least used first.
+title: Toolbar
+description: "The toolbar above the pages, composed: FixedToolbar, ToolbarGroup and ToolbarEnd; groups that don't fit go into a ⋮ menu, the least used first."
 icon: PanelTop
 ---
 
-Insert, search, undo, redo, print and paint format, zoom, the text style, the font and its size, bold, italic,
-underline and the colours, link and image, alignment, lists, indentation and clear formatting, then the plugins' own
-items and switches (edu's Show answers). In one row whatever the editor's width: the groups that don't fit go into a ⋮
-menu at its end, superscript first, Insert and undo last. A WAI-ARIA toolbar: one Tab stop, the arrows between its
-controls, Escape back to the document; Alt+F10 in the document comes to it. Built on `useFixedToolbar` and
-`useOverflowMenu`.
+`<FixedToolbar>` holds `<ToolbarGroup>`s of [buttons](/docs/editor/components/toolbar-buttons) in one row whatever
+the editor's width: the groups that don't fit go into a ⋮ menu at its end, the least used first. The editor's own
+group names (`add`, `tools`, `zoom`, `styles`, `font`, `size`, `marks`, `color`, `insert`, `align`, `list`, `indent`,
+`clear`, `script`) go in Google Docs' order of use; another name goes first unless it has a `priority` (higher stays
+longer). `<ToolbarEnd>` puts controls at the toolbar's end, past the row, never in the ⋮ menu. A WAI-ARIA toolbar:
+one Tab stop, the arrows between its controls, Escape back to the document; Alt+F10 in the document comes to it.
+Built on `useFixedToolbar`, `useToolbarGroup`, `useToolbarEnd` and `useOverflowMenu`.
 
 <EditorPreview height={300}>
 ```typst
@@ -28,7 +29,19 @@ It installs into `components/typst-editor/`, with the pieces and shadcn componen
 ## Usage
 
 ```tsx
-import { FixedToolbar } from "@/components/typst-editor/fixed-toolbar";
+import { FixedToolbar, ToolbarEnd, ToolbarGroup } from "@/components/typst-editor/toolbar";
+import { MarkButton, RedoButton, UndoButton } from "@/components/typst-editor/toolbar-buttons";
 
-<FixedToolbar editor={editor} layout={(groups) => groups.filter((g) => !g.includes("print"))} end={<SaveButton />} />;
+<FixedToolbar>
+  <ToolbarGroup name="tools">
+    <UndoButton />
+    <RedoButton />
+  </ToolbarGroup>
+  <ToolbarGroup name="marks">
+    <MarkButton mark="strong" label="Bold" icon="bold" shortcut="Mod-b" />
+  </ToolbarGroup>
+  <ToolbarEnd>
+    <Button size="sm" onClick={save}>Save</Button>
+  </ToolbarEnd>
+</FixedToolbar>
 ```

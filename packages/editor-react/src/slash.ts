@@ -21,7 +21,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { TypstEditorController } from "./editor";
+import { useEditorRef, useReadyView } from "./context";
 import { useEditorFrame } from "./hooks";
 
 /**
@@ -104,7 +104,8 @@ export interface InsertSearch {
  * all of them); Enter inserts the highlighted one. `onDone` closes the menu.
  * @beta
  */
-export const useInsertSearch = (view: EditorView, onDone: () => void, items?: readonly InsertItem[]): InsertSearch => {
+export const useInsertSearch = (onDone: () => void, items?: readonly InsertItem[]): InsertSearch => {
+  const view = useReadyView();
   const all = useMemo(() => items ?? insertItemsOf(view), [items, view]);
   const [query, setQueryState] = useState("");
   const [highlighted, setHighlighted] = useState(0);
@@ -145,7 +146,8 @@ export const useInsertSearch = (view: EditorView, onDone: () => void, items?: re
  * keyboard, and the document would hide its caret.
  * @beta
  */
-export const useKeepCaret = (view: EditorView | null, open: boolean): void => {
+export const useKeepCaret = (open: boolean): void => {
+  const view = useEditorRef().view;
   useEffect(() => {
     if (!open || !view) return;
     view.element.setAttribute("data-typstream-inserting", "");
@@ -250,7 +252,8 @@ export interface SlashMenu {
  * Enter are the menu's while it shows.
  * @beta
  */
-export const useSlashMenu = (editor: TypstEditorController): SlashMenu => {
+export const useSlashMenu = (): SlashMenu => {
+  const editor = useEditorRef();
   const { view, slash: session, closeSlash: onClose, slashKeys: keys } = editor;
   useEditorFrame(view);
   const items = useMemo(() => (view ? insertItemsOf(view) : []), [view]);

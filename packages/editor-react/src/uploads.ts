@@ -6,7 +6,7 @@
 
 import { type EditorView, typstString } from "@typstream/editor-core";
 import { type CSSProperties, useEffect, useReducer } from "react";
-import type { TypstEditorController } from "./editor";
+import { useEditorRef } from "./context";
 import { useEditorFrame } from "./hooks";
 import { paneOf, unionOf } from "./place";
 
@@ -123,7 +123,8 @@ export interface UploadsState {
  * a failure's message where the teacher is looking (the foot of the pane) until dismissed.
  * @beta
  */
-export const useUploads = (editor: TypstEditorController): UploadsState => {
+export const useUploads = (): UploadsState => {
+  const editor = useEditorRef();
   const { view, uploads } = editor;
   useEditorFrame(view);
   const [, again] = useReducer((n: number) => n + 1, 0);

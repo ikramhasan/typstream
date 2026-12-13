@@ -19,9 +19,10 @@ import {
   tableAt,
 } from "@typstream/editor-core";
 import { type CSSProperties, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useReadyView } from "./context";
 import { onBar, specOf } from "./form";
-import { usePlacement } from "./hooks";
-import { type Box, paneOf, placeBar, registerBar, unionOf } from "./place";
+import { useEditorFrame, usePlacement } from "./hooks";
+import { type Box, barMoved, paneOf, placeBar, registerBar, unionOf } from "./place";
 
 /** What {@link useComponentBar} returns. @beta */
 export interface ComponentBar {
@@ -73,7 +74,9 @@ export interface ComponentBar {
  * selected with the keys, opens the field too.
  * @beta
  */
-export const useComponentBar = (view: EditorView): ComponentBar => {
+export const useComponentBar = (): ComponentBar => {
+  const view = useReadyView();
+  useEditorFrame(view);
   const component = view.components()[0] ?? null;
   const spec = component ? specOf(view, component.name) : undefined;
   const [settings, setSettings] = useState(false);
@@ -152,6 +155,10 @@ export const useComponentBar = (view: EditorView): ComponentBar => {
   /** The field is open, and the bar is in its panel (one popup, not two): nothing to keep clear of. */
   const merged = useRef(false);
   merged.current = fieldOpen && !!field;
+  // What keeps clear of the bar (the floating toolbar) is placed again when it moves, whichever renders first.
+  const where = placed ? `${placed.left},${placed.top},${placed.hidden},${merged.current},${!!component}` : "";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on the bar's place
+  useLayoutEffect(() => barMoved(view), [view, where]);
   // What must stay clear of the bar (the floating toolbar) asks where it is, whichever is placed first.
   useLayoutEffect(
     () =>
@@ -237,7 +244,8 @@ export interface TableEdges {
 }
 
 /** ➕ at a table's bottom and right edges, while the selection is in it: a row after the last, a column after the last. @beta */
-export const useTableEdges = (view: EditorView): TableEdges => {
+export const useTableEdges = (): TableEdges => {
+  const view = useReadyView();
   const table = tableAt(view.state, view.state.selection.head, view.schema);
   const at = usePlacement(() => {
     if (!table) return null;

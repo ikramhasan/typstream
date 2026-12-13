@@ -1,11 +1,19 @@
-// The fixed toolbar above the pages and the floating one over a text selection, from the plugins'
-// items, without their markup. The fixed one is laid out as Google Docs' is: the insert menu, search,
-// undo, redo, print and paint format, zoom, the text style, the font and its size, bold, italic,
-// underline and the colours, link and image, alignment, lists, indentation and clear formatting;
-// what doesn't fit goes, least used first, into a ⋮ menu. A WAI-ARIA toolbar: one Tab stop, the
-// arrows between its controls, Escape back to the document, Alt+F10 to it from the document.
+// Toolbars without their markup, composed as Plate's are: a toolbar is JSX, its groups
+// (`useToolbarGroup`) and its buttons (`useToolbarItem`, `useMarkToolbarButton`,
+// `useCommandButton`, `useHistoryButton`) read the editor from context and render again only when
+// what they show changes. The fixed toolbar (`useFixedToolbar`) keeps its groups on one row: those
+// that don't fit go, least used first, into a ⋮ menu (`useOverflowMenu`). A WAI-ARIA toolbar: one Tab
+// stop, the arrows between its controls, Escape back to the document, Alt+F10 to it from the document.
 
-import type { EditorState, EditorView, ToolbarItem } from "@typstream/editor-core";
+import {
+  basicPlugins,
+  type EditorCommand,
+  type EditorState,
+  type EditorView,
+  isMarked,
+  type ToolbarItem,
+  toggleMark,
+} from "@typstream/editor-core";
 import {
   type CSSProperties,
   createContext,
@@ -16,17 +24,17 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import type { TypstEditorController } from "./editor";
+import { useEditorSelector, useReadyView } from "./context";
 import { useEditorFrame } from "./hooks";
 import { SEL } from "./keys";
-import { type Box, componentBarBox, overlaps, paneOf } from "./place";
-import { laidOutText } from "./size";
+import { type Box, componentBarBox, onBarMoved, overlaps, paneOf } from "./place";
 
 // ---------------------------------------------------------------------------
-// What a toolbar shows
+// Items and buttons
 
 const runnable = new WeakMap<EditorState, Map<ToolbarItem, boolean>>();
 
@@ -87,146 +95,246 @@ export const groupItems = (
   return [...groups.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([, v]) => v);
 };
 
-/**
- * What a toolbar shows at the view's state, as a string: a toolbar renders again only when this
- * changes, not on every key.
- * @beta
- */
-export const toolbarStamp = (view: EditorView, items: readonly ToolbarItem[]): string => {
+/** A plugin's toolbar or floating item by its key (`"strong"`, `"align"`, `"link"`), `null` for none. @beta */
+export const findToolbarItem = (view: EditorView, key: string): ToolbarItem | null => {
+  for (const p of view.plugins)
+    for (const item of [...(p.toolbar ?? []), ...(p.floating ?? [])]) if (item.key === key) return item;
+  return null;
+};
+
+/** What an item shows at the selection, as a string: an item's button renders again only when it changes. */
+const signature = (view: EditorView, item: ToolbarItem | null): string => {
+  if (!item) return "";
   const { state, schema } = view;
-  const shown = laidOutText(view);
-  const parts: unknown[] = [
-    view.history.canUndo,
-    view.history.canRedo,
-    shown?.size,
-    shown?.font,
-    !!state.selection.node,
-  ];
-  const visit = (item: ToolbarItem) => {
-    if (item.prompt) parts.push(item.prompt.value(state, schema));
-    else if (item.picker) parts.push(item.picker.value(state, schema));
-    else if (item.items) {
-      parts.push(item.current?.(state, schema) ?? null);
-      for (const i of item.items) parts.push(i.active?.(state, schema) ?? null, canRun(view, i));
-    } else parts.push(item.active?.(state, schema) ?? null, canRun(view, item));
-  };
-  for (const item of items) visit(item);
+  const parts: unknown[] = [!!state.selection.node];
+  if (item.prompt) parts.push(item.prompt.value(state, schema));
+  else if (item.picker) parts.push(item.picker.value(state, schema));
+  else if (item.items) {
+    parts.push(item.current?.(state, schema) ?? null);
+    for (const i of item.items) parts.push(i.active?.(state, schema) ?? null, canRun(view, i));
+  } else parts.push(item.active?.(state, schema) ?? null, canRun(view, item));
   return JSON.stringify(parts);
 };
 
-/**
- * The layout of the fixed toolbar's controls: groups of keys, in order, with a separator between
- * groups. The editor's own: `add` (the Insert menu), `search`, `undo`, `redo`, `print`, `paint`,
- * `zoom` and `image`; the plugins' items by their `key` (`styles`, `font`, `size`, `strong`, `emph`,
- * `underline`, `color`, `highlight`, `link`, `align`, `list`, `enum`, `outdent`, `indent`,
- * `clear-formatting`, `strike`, `sub`, `super`, and a plugin's own).
- * @beta
- */
-export type ToolbarLayout = readonly (readonly string[])[];
-
-/**
- * A control of the fixed toolbar: a plugin's item, or one of the editor's own tools by its key
- * (`add`, `search`, `undo`, `redo`, `print`, `paint`, `zoom`, `image`).
- * @beta
- */
-export interface ToolbarControl {
-  /** The control's key, as a `ToolbarLayout` names it. */
-  key: string;
-  /** The group it is in by default. */
-  group: string;
-  /** The plugin's item; none for the editor's own tools. */
-  item?: ToolbarItem;
+/** An entry of a menu item (`ToolbarItem.items`) at the selection. @beta */
+export interface ToolbarItemEntry {
+  /** The entry, as the plugin gives it (its label, icon, keys). */
+  item: ToolbarItem;
+  /** Whether it is what the selection is (the paragraph's style). */
+  active: boolean;
+  /** Whether it can't be done here (what is already active stays enabled, to read). */
+  disabled: boolean;
+  /** Runs it, the keys back in the document. */
+  select(): void;
 }
 
-/** A group of the fixed toolbar's controls, by the key the ⋮ menu knows it by. @beta */
-export interface ToolbarGroup {
-  /** The group's key: its first control's default group (what the ⋮ menu hides it by). */
-  key: string;
-  /** Its controls, in order. */
-  controls: readonly ToolbarControl[];
+/** What {@link useToolbarItem} returns. @beta */
+export interface ToolbarItemState {
+  /** The item; `null` where no plugin has one of that key (render nothing). */
+  readonly item: ToolbarItem | null;
+  /** A toggle's state (`item.active`), `undefined` for an item without one. */
+  readonly pressed: boolean | undefined;
+  /** Whether it does nothing at the selection (text styling with a component selected whole). */
+  readonly disabled: boolean;
+  /** A picker's or prompt's value at the selection (the colour, the font, the link's address). */
+  readonly value: string | null;
+  /** A menu's current entry's name (the paragraph's style), or its label. */
+  readonly current: string | null;
+  /** A menu's entries. */
+  readonly entries: readonly ToolbarItemEntry[];
+  /** Runs `command` (default the item's own), the keys back in the document. */
+  run(command?: EditorCommand): void;
 }
 
-/** The fixed toolbar's controls in their default groups: the editor's tools, then the plugins' items by group. */
-const controlsOf = (view: EditorView): ToolbarControl[][] => {
-  const items = view.plugins.flatMap((p) => p.toolbar ?? []);
-  const byGroup = groupItems(items);
-  // The image sits with the link, as Google Docs' insert buttons do.
-  const images: ToolbarControl[] = [{ key: "image", group: "insert" }];
-  const groups: ToolbarControl[][] = [
-    // The insert menu first, where Google Docs' Insert menu is: a question, a table or an equation is
-    // what a teacher adds most, so it never goes into the ⋮ menu.
-    ...(view.plugins.some((p) => p.insert?.length) ? [[{ key: "add", group: "add" }]] : []),
-    ["search", "undo", "redo", "print", "paint"].map((key) => ({ key, group: "tools" })),
-    [{ key: "zoom", group: "zoom" }],
-  ];
-  let inserted = false;
-  for (const group of byGroup) {
-    const key = group[0]?.group ?? group[0]?.key ?? String(groups.length);
-    const isInsert = key === "insert";
-    // The insert buttons where the insert group would be, if no plugin item has it.
-    if (!inserted && !isInsert && TOOLBAR_ORDER.indexOf(key) > TOOLBAR_ORDER.indexOf("insert")) {
-      groups.push(images);
-      inserted = true;
-    }
-    groups.push([...group.map((item) => ({ key: item.key, group: key, item })), ...(isInsert ? images : [])]);
-    if (isInsert) inserted = true;
-  }
-  if (!inserted) groups.push(images);
-  return groups;
+/**
+ * A plugin's toolbar item (by its key, or the item) at the selection, for a button, menu or picker
+ * of your own: rendering again only when what it shows changes. Inside `<EditorReady>`.
+ * @beta
+ */
+export const useToolbarItem = (key: string | ToolbarItem): ToolbarItemState => {
+  const view = useReadyView();
+  const item = typeof key === "string" ? findToolbarItem(view, key) : key;
+  useEditorSelector((v) => signature(v, item));
+  const { state, schema } = view;
+  const run = (command?: EditorCommand) => {
+    const c = command ?? item?.run;
+    if (!c) return;
+    view.run(c);
+    view.focus();
+  };
+  if (!item) return { item, pressed: undefined, disabled: true, value: null, current: null, entries: [], run };
+  const node = !!state.selection.node;
+  const entries = (item.items ?? []).map((i) => {
+    const active = !!i.active?.(state, schema);
+    return { item: i, active, disabled: !active && !canRun(view, i), select: () => run(i.run) };
+  });
+  return {
+    item,
+    pressed: item.items || item.picker || item.prompt ? undefined : (item.active?.(state, schema) ?? undefined),
+    disabled:
+      item.picker || item.prompt ? node : item.items ? !item.items.some((i) => canRun(view, i)) : !canRun(view, item),
+    value: item.picker?.value(state, schema) ?? item.prompt?.value(state, schema) ?? null,
+    current: item.current?.(state, schema) ?? null,
+    entries,
+    run,
+  };
 };
 
-/** The controls in the groups `layout` names, in its order: unknown keys, repeats and empty groups left out. */
-const arrange = (defaults: ToolbarControl[][], layout: ToolbarLayout): ToolbarControl[][] => {
-  const byKey = new Map(defaults.flat().map((c) => [c.key, c]));
-  const used = new Set<string>();
-  const out: ToolbarControl[][] = [];
-  for (const keys of layout) {
-    const group = keys.flatMap((k) => {
-      const c = byKey.get(k);
-      if (!c || used.has(k)) return [];
-      used.add(k);
-      return [c];
-    });
-    if (group.length) out.push(group);
-  }
-  return out;
+/** What a button's hook returns: whether it is on, whether it can be pressed, and what a press does. @beta */
+export interface ToolbarButtonState {
+  /** Whether it shows pressed (`aria-pressed`); `undefined` for a plain button. */
+  readonly pressed: boolean | undefined;
+  /** Whether it does nothing at the selection (`disabled`). */
+  readonly disabled: boolean;
+  /** For its `onClick`: does it, the keys back in the document. */
+  onClick(): void;
+}
+
+/**
+ * A mark's toggle (`strong`, `emph`, `underline`, `strike`, `sub`, `super`, or a plugin's own
+ * function): pressed where the selection has it, a press puts it on or takes it off.
+ * @beta
+ */
+export const useMarkToolbarButton = (mark: string): ToolbarButtonState => {
+  const view = useReadyView();
+  const command = useMemo(() => toggleMark({ name: mark }), [mark]);
+  const state = (v: EditorView) => ({
+    pressed: isMarked(v.state, { name: mark }, v.state.from, v.state.to, v.schema),
+    disabled: command(v.state, v.schema) === null,
+  });
+  const { pressed, disabled } = useEditorSelector(
+    state,
+    (a, b) => a.pressed === b.pressed && a.disabled === b.disabled,
+  );
+  return {
+    pressed,
+    disabled,
+    onClick: () => {
+      view.run(command);
+      view.focus();
+    },
+  };
 };
 
 /**
- * The fixed toolbar's groups: its controls by default (Google Docs' layout), or laid out as `layout`
- * says (a layout, or a function from the default to one). The image control is in it whether or not
- * the editor can insert one: a UI shows it where `uploadImage` or `imageByUrl` is set.
+ * A button for any command (an edit of yours: `insertBlock(…)`): disabled where it changes nothing,
+ * pressed while `active` says so.
  * @beta
  */
-export const toolbarGroups = (
-  editor: TypstEditorController,
-  layout?: ToolbarLayout | ((defaults: ToolbarLayout) => ToolbarLayout),
-): ToolbarGroup[] => {
-  const view = editor.view;
-  if (!view) return [];
-  const defaults = controlsOf(view);
-  const groups = layout
-    ? arrange(defaults, typeof layout === "function" ? layout(defaults.map((g) => g.map((c) => c.key))) : layout)
-    : defaults;
-  return groups.map((g, i) => ({
-    // A group by the default group of its first control (which goes into the ⋮ menu when), once each.
-    key:
-      groups.findIndex((o) => o[0]?.group === g[0]?.group) === i
-        ? (g[0] as ToolbarControl).group
-        : `${(g[0] as ToolbarControl).group}+${i}`,
-    controls: g,
-  }));
+export const useCommandButton = (
+  command: EditorCommand,
+  active?: (state: EditorState, view: EditorView) => boolean,
+): ToolbarButtonState => {
+  const view = useReadyView();
+  const sig = useEditorSelector((v) => `${command(v.state, v.schema) === null}|${active ? active(v.state, v) : ""}`);
+  const [disabled, pressed] = sig.split("|");
+  return {
+    pressed: active ? pressed === "true" : undefined,
+    disabled: disabled === "true",
+    onClick: () => {
+      view.run(command);
+      view.focus();
+    },
+  };
+};
+
+/** Undo's or Redo's button: disabled with nothing to undo or redo. @beta */
+export const useHistoryButton = (which: "undo" | "redo"): ToolbarButtonState => {
+  const view = useReadyView();
+  const disabled = useEditorSelector((v) => (which === "undo" ? !v.history.canUndo : !v.history.canRedo));
+  return { pressed: undefined, disabled, onClick: () => (which === "undo" ? view.undo() : view.redo()) };
+};
+
+const BUILT_IN = new Set(basicPlugins.map((p) => p.key));
+
+/**
+ * The toolbar (or floating) items of the editor's plugins other than its own (`basicPlugins`, whose
+ * items a toolbar places itself), in their groups: a plugin's buttons, wherever you put them.
+ * @beta
+ */
+export const usePluginToolbarItems = (where: "toolbar" | "floating" = "toolbar"): ToolbarItem[][] => {
+  const view = useReadyView();
+  return useMemo(
+    () => groupItems(view.plugins.filter((p) => !BUILT_IN.has(p.key)).flatMap((p) => p[where] ?? [])),
+    [view, where],
+  );
 };
 
 // ---------------------------------------------------------------------------
-// The ⋮ menu
+// Groups and the ⋮ menu
+
+/** Where a group is: the fixed toolbar's row, its ⋮ menu, or the floating toolbar. @beta */
+export interface ToolbarScopeValue {
+  /** Which toolbar the groups are in, and where in it. */
+  readonly location: "row" | "overflow" | "floating";
+  /** The groups in the ⋮ menu, by name. */
+  readonly hidden: ReadonlySet<string>;
+  /** The first group shown here (it has no separator before it). */
+  readonly first: string | undefined;
+  /** Where `<ToolbarEnd>`'s content goes: the fixed toolbar's end, past the row (`null` elsewhere). */
+  readonly end: HTMLElement | null;
+}
+
+/** The toolbar a group is in: a provider from `useFixedToolbar`'s or `useFloatingToolbar`'s scopes. @beta */
+export const ToolbarScope = createContext<ToolbarScopeValue | null>(null);
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** What {@link useToolbarGroup} returns. @beta */
+export interface ToolbarGroupState {
+  /** Whether its buttons render here (in the row while they fit, in the ⋮ menu when they don't). */
+  readonly show: boolean;
+  /** Whether it is the first group shown here: no separator before it. */
+  readonly first: boolean;
+  /** For the group's element (in the row, also while hidden, so the toolbar knows the groups' order). */
+  readonly props: {
+    "data-toolbar-group": string;
+    "data-toolbar-priority"?: number;
+    hidden?: boolean;
+  };
+  /** Whether to render the group's element at all (not in the ⋮ menu while it is in the row). */
+  readonly render: boolean;
+}
+
+/**
+ * A group of a toolbar's buttons, by name: the ⋮ menu hides whole groups, the least used first (by
+ * `priority`, higher staying longer; Google Docs' order for the editor's own names, and a name it
+ * doesn't know goes first).
+ * @beta
+ */
+export const useToolbarGroup = (name: string, priority?: number): ToolbarGroupState => {
+  const scope = useContext(ToolbarScope);
+  const location = scope?.location ?? "floating";
+  const hidden = !!scope?.hidden.has(name);
+  const show = location === "overflow" ? hidden : !hidden;
+  return {
+    show,
+    first: scope?.first === name,
+    render: location !== "overflow" || hidden,
+    props: {
+      "data-toolbar-group": name,
+      ...(priority !== undefined ? { "data-toolbar-priority": priority } : {}),
+      ...(location === "row" && hidden ? { hidden: true } : {}),
+    },
+  };
+};
+
+/**
+ * Where `<ToolbarEnd>`'s content goes: the fixed toolbar's end, past the row of groups (it never goes
+ * into the ⋮ menu); `null` outside the fixed toolbar's row (render nothing).
+ * @beta
+ */
+export const useToolbarEnd = (): HTMLElement | null => {
+  const scope = useContext(ToolbarScope);
+  return scope?.location === "row" ? scope.end : null;
+};
 
 /** Room the ⋮ button takes, with its separator. */
 const MORE_WIDTH = 44;
 
 /**
  * Which groups go into the ⋮ menu first where the row has no room: the least used. Bold, italic
- * and underline, the insert menu, and undo stay longest. A plugin's own groups go before all of them.
+ * and underline, the insert menu, and undo stay longest. A group of another name goes before all of them.
  */
 const HIDE_ORDER = [
   "script",
@@ -245,17 +353,24 @@ const HIDE_ORDER = [
   "add",
 ];
 
-/** The groups to put in the ⋮ menu so the rest fit `room`, given each group's width by key. @beta */
-export const groupsToHide = (keys: readonly string[], widths: ReadonlyMap<string, number>, room: number): string[] => {
+/** A group's priority by name: Google Docs' order for the editor's own names, `-1` for another. */
+const priorityOf = (name: string): number => HIDE_ORDER.indexOf(name);
+
+/**
+ * The groups to put in the ⋮ menu so the rest fit `room`, given each group's width by name, least
+ * used first (`priority`, higher staying longer; default Google Docs' order).
+ * @beta
+ */
+export const groupsToHide = (
+  keys: readonly string[],
+  widths: ReadonlyMap<string, number>,
+  room: number,
+  priority: (name: string) => number = priorityOf,
+): string[] => {
   const width = (k: string) => widths.get(k) ?? 0;
   const total = keys.reduce((a, k) => a + width(k), 0);
   if (total <= room + 0.5) return [];
-  const rank = (k: string) => {
-    // A group an app's layout made again (`marks+3`) goes when the one it is part of would.
-    const i = HIDE_ORDER.indexOf(k.replace(/\+\d+$/, ""));
-    return i < 0 ? -1 : i;
-  };
-  const order = [...keys].sort((a, b) => rank(a) - rank(b) || keys.indexOf(b) - keys.indexOf(a));
+  const order = [...keys].sort((a, b) => priority(a) - priority(b) || keys.indexOf(b) - keys.indexOf(a));
   const hidden: string[] = [];
   let used = total + MORE_WIDTH;
   for (const k of order) {
@@ -270,6 +385,32 @@ export const groupsToHide = (keys: readonly string[], widths: ReadonlyMap<string
     used += width(k);
   }
   return hidden;
+};
+
+/** The names of the groups directly in `el`, in order. */
+const groupsIn = (el: Element | null): HTMLElement[] =>
+  [...(el?.children ?? [])].filter(
+    (c): c is HTMLElement => c instanceof HTMLElement && c.hasAttribute("data-toolbar-group"),
+  );
+
+/** The groups' names in a container, in order, kept as they come and go. */
+const useGroupOrder = (ref: RefObject<HTMLElement | null>, active = true): readonly string[] => {
+  const [order, setOrder] = useState<readonly string[]>([]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!active || !el) return;
+    const read = () => {
+      const next = groupsIn(el)
+        .filter((g) => !g.hidden)
+        .map((g) => g.dataset.toolbarGroup as string);
+      setOrder((o) => (o.join("\n") === next.join("\n") ? o : next));
+    };
+    read();
+    const changes = new MutationObserver(read);
+    changes.observe(el, { childList: true, attributes: true, attributeFilter: ["hidden"], subtree: true });
+    return () => changes.disconnect();
+  }, [ref, active]);
+  return order;
 };
 
 /**
@@ -353,22 +494,14 @@ const CONTROL = 'button, input:not([type="file"]):not([type="hidden"])';
 
 /** Options of {@link useFixedToolbar}. @beta */
 export interface FixedToolbarOptions {
-  /** The app's layout of the controls (see {@link ToolbarLayout}). */
-  layout?: ToolbarLayout | ((defaults: ToolbarLayout) => ToolbarLayout);
-  /** The room a group's separator takes (px, margins included): the first group shown has none. Default 11. */
+  /** Its accessible name (default `Formatting`). */
+  label?: string;
+  /** The room a group's separator takes (px, margins included): the first group shown has none. Default 9. */
   separatorWidth?: number;
 }
 
 /** What {@link useFixedToolbar} returns. @beta */
 export interface FixedToolbar {
-  /** Every group, in order. */
-  readonly groups: readonly ToolbarGroup[];
-  /** The groups the row has room for. */
-  readonly shown: readonly ToolbarGroup[];
-  /** The groups in the ⋮ menu (none: no ⋮ button). */
-  readonly overflow: readonly ToolbarGroup[];
-  /** Changes whenever what the toolbar shows does: a key for memoizing its controls. */
-  readonly stamp: string;
   /** For the toolbar's element: a WAI-ARIA toolbar, one Tab stop, the arrows, Escape back to the document. */
   readonly toolbarProps: {
     ref: RefObject<HTMLDivElement | null>;
@@ -379,37 +512,44 @@ export interface FixedToolbar {
     onFocus(event: ReactFocusEvent): void;
     onKeyDown(event: ReactKeyboardEvent): void;
   };
-  /** For the row the groups are in: measured to know how many fit (it shouldn't wrap; overflow hidden). */
+  /** For the row the groups are in (one line, overflow hidden): measured to know how many fit. */
   readonly rowRef: RefObject<HTMLDivElement | null>;
-  /** For each group's element in the row: measured by its key. */
-  groupProps(key: string): { "data-toolbar-group": string };
+  /** For the element at the toolbar's end, past the row, where `<ToolbarEnd>`'s content goes. */
+  endRef(el: HTMLElement | null): void;
+  /** The groups in the ⋮ menu, by name, in order (none: no ⋮ button). */
+  readonly overflow: readonly string[];
+  /** For a {@link ToolbarScope} provider around the groups in the row. */
+  readonly rowScope: ToolbarScopeValue;
+  /** For a {@link ToolbarScope} provider around the same groups in the ⋮ menu. */
+  readonly overflowScope: ToolbarScopeValue;
 }
 
 /**
- * The toolbar above the pages, in one row: groups that don't fit go, least used first, into a ⋮
- * menu at its end (`overflow`), so its height (and the pages under it) never moves. Its controls are
- * its buttons and fields (`button`, `input`): one is its Tab stop, the arrows, Home and End move
- * between them, Escape goes back to the document; Alt+F10 in the document comes to it.
+ * The toolbar above the pages, in one row whatever its width: the groups inside it
+ * (`useToolbarGroup`, in the row's `ToolbarScope`) that don't fit go into a ⋮ menu (render the same
+ * groups again in the menu's `ToolbarScope`), so its height, and the pages under it, never move.
+ * Its controls are its buttons and fields: one is its Tab stop, the arrows, Home and End move between
+ * them, Escape goes back to the document; Alt+F10 in the document comes to it.
  * @beta
  */
-export const useFixedToolbar = (editor: TypstEditorController, options: FixedToolbarOptions = {}): FixedToolbar => {
-  const view = editor.view;
-  useEditorFrame(view);
-  const separator = options.separatorWidth ?? 11;
-  const items = view ? view.plugins.flatMap((p) => p.toolbar ?? []) : [];
-  const groups = toolbarGroups(editor, options.layout);
-  const stamp = view
-    ? `${toolbarStamp(view, items)}|${editor.zoom}|${!!editor.paint}|${editor.printing}|${groups.map((g) => g.key).join(" ")}`
-    : "";
+export const useFixedToolbar = (options: FixedToolbarOptions = {}): FixedToolbar => {
+  const view = useReadyView();
+  const separator = options.separatorWidth ?? 9;
   const bar = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
-  /** The groups in the ⋮ menu, by key: what the row has no room for. */
+  const [end, setEnd] = useState<HTMLElement | null>(null);
+  /** The groups in the ⋮ menu, by name. */
   const [hidden, setHidden] = useState<readonly string[]>([]);
-  /** Each group's width by key, as last measured in the row. */
+  /** The groups' order in the row and the first shown. */
+  const [layout, setLayout] = useState<{ order: readonly string[]; first: string | undefined }>({
+    order: [],
+    first: undefined,
+  });
+  /** Each group's width by name, as last measured in the row (a hidden one keeps its last). */
   const widths = useRef(new Map<string, number>());
   /** The control that is the toolbar's Tab stop: the one last focused. */
   const stop = useRef<HTMLButtonElement | HTMLInputElement | null>(null);
-  // The toolbar's own controls: not those of a popup opened from it (another layer), nor a nested toolbar's.
+  // The toolbar's own controls: not those of a popup opened from it (another layer).
   const controls = useCallback(
     () =>
       [...(bar.current?.querySelectorAll<HTMLButtonElement | HTMLInputElement>(CONTROL) ?? [])].filter(
@@ -433,37 +573,58 @@ export const useFixedToolbar = (editor: TypstEditorController, options: FixedToo
     },
     [controls],
   );
-  // After every render: a selection enables and disables controls.
-  useLayoutEffect(() => rove());
-  // How many groups fit: measured after every render (a group's width changes with what it shows) and
-  // when the toolbar's width does.
+  /** How many groups fit: their widths (each shown one's now, a hidden one's last) against the row's. */
   const measure = useCallback(() => {
     const el = row.current;
     if (!el) return;
-    const shownGroups = [...el.querySelectorAll<HTMLElement>("[data-toolbar-group]")].filter(
-      (g) => g.parentElement === el,
-    );
+    const groups = groupsIn(el);
+    const shown = groups.filter((g) => !g.hidden);
     // Without its separator: the first shown has none, wherever it was.
-    for (const [i, g] of shownGroups.entries())
+    for (const [i, g] of shown.entries())
       widths.current.set(g.dataset.toolbarGroup as string, g.getBoundingClientRect().width + (i === 0 ? separator : 0));
-    const keys = (el.dataset.groups ?? "").split(" ").filter(Boolean);
-    const next = groupsToHide(keys, widths.current, el.clientWidth);
-    setHidden((h) => (h.join(" ") === next.join(" ") ? h : next));
+    const order = groups.map((g) => g.dataset.toolbarGroup as string);
+    const priorities = new Map(
+      groups.flatMap((g) =>
+        g.dataset.toolbarPriority === undefined
+          ? []
+          : [[g.dataset.toolbarGroup as string, Number(g.dataset.toolbarPriority)]],
+      ),
+    );
+    const next = groupsToHide(order, widths.current, el.clientWidth, (n) => priorities.get(n) ?? priorityOf(n));
+    setHidden((h) => (h.join("\n") === next.join("\n") ? h : next));
+    const first = order.find((n) => !next.includes(n));
+    setLayout((l) => (l.order.join("\n") === order.join("\n") && l.first === first ? l : { order, first }));
   }, [separator]);
+  // Measured when the row's width changes, a group's does (what it shows), or groups come and go; and
+  // the Tab stop kept on a control that can take it.
   useLayoutEffect(() => {
-    if (row.current) row.current.dataset.groups = groups.map((g) => g.key).join(" ");
-    measure();
-  });
-  useLayoutEffect(() => {
-    const el = bar.current;
-    if (!el) return;
+    const el = row.current;
+    const root = bar.current;
+    if (!el || !root) return;
     const sizes = new ResizeObserver(measure);
-    sizes.observe(el);
-    return () => sizes.disconnect();
-  }, [measure]);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(el);
+      for (const g of groupsIn(el)) sizes.observe(g);
+    };
+    watch();
+    measure();
+    rove();
+    const groups = new MutationObserver(() => {
+      watch();
+      measure();
+    });
+    groups.observe(el, { childList: true, attributes: true, attributeFilter: ["hidden"] });
+    const states = new MutationObserver(() => rove());
+    states.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+    return () => {
+      sizes.disconnect();
+      groups.disconnect();
+      states.disconnect();
+    };
+  }, [measure, rove]);
   // Alt+F10 in the document: to the toolbar's Tab stop.
   useEffect(() => {
-    if (!view) return;
     const focus = () => {
       const first =
         stop.current?.isConnected && !stop.current.disabled ? stop.current : controls().find((c) => !c.disabled);
@@ -475,17 +636,22 @@ export const useFixedToolbar = (editor: TypstEditorController, options: FixedToo
       if (toolbars.get(view) === focus) toolbars.delete(view);
     };
   }, [view, controls]);
+  const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
+  const rowScope = useMemo<ToolbarScopeValue>(
+    () => ({ location: "row", hidden: hiddenSet, first: layout.first, end }),
+    [hiddenSet, layout.first, end],
+  );
+  const overflowScope = useMemo<ToolbarScopeValue>(
+    () => ({ location: "overflow", hidden: hiddenSet, first: layout.order.find((n) => hiddenSet.has(n)), end: null }),
+    [hiddenSet, layout.order],
+  );
   // A popover's keys and focus come here too, through React's tree: only the toolbar's own controls count.
   const own = (target: EventTarget) => controls().includes(target as HTMLButtonElement);
   return {
-    groups,
-    shown: groups.filter((g) => !hidden.includes(g.key)),
-    overflow: groups.filter((g) => hidden.includes(g.key)),
-    stamp,
     toolbarProps: {
       ref: bar,
       role: "toolbar",
-      "aria-label": "Formatting",
+      "aria-label": options.label ?? "Formatting",
       "aria-orientation": "horizontal",
       "data-typst-editor-toolbar": "",
       onFocus: (e) => {
@@ -500,15 +666,21 @@ export const useFixedToolbar = (editor: TypstEditorController, options: FixedToo
         else if (e.key === "ArrowLeft") enabled[(at + n - 1) % n]?.focus();
         else if (e.key === "Home") enabled[0]?.focus();
         else if (e.key === "End") enabled[n - 1]?.focus();
-        else if (e.key === "Escape") view?.focus();
+        else if (e.key === "Escape") view.focus();
         else return;
         e.preventDefault();
       },
     },
     rowRef: row,
-    groupProps: (key) => ({ "data-toolbar-group": key }),
+    endRef: setEnd,
+    overflow: layout.order.filter((n) => hiddenSet.has(n)),
+    rowScope,
+    overflowScope,
   };
 };
+
+// ---------------------------------------------------------------------------
+// The ⋮ menu
 
 /** What {@link useOverflowMenu} returns. @beta */
 export interface OverflowMenu {
@@ -534,7 +706,8 @@ export interface OverflowMenu {
  * prompt's shortcut (Ctrl+K) opens it when its item is in there.
  * @beta
  */
-export const useOverflowMenu = (view: EditorView): OverflowMenu => {
+export const useOverflowMenu = (): OverflowMenu => {
+  const view = useReadyView();
   const [open, setOpen] = useState(false);
   const latest = useRef(open);
   latest.current = open;
@@ -632,7 +805,8 @@ export interface PromptField {
  * shortcut (Ctrl+K) from the toolbar that shows it; Enter applies it, Remove takes it off.
  * @beta
  */
-export const usePromptField = (view: EditorView, item: ToolbarItem): PromptField => {
+export const usePromptField = (item: ToolbarItem): PromptField => {
+  const view = useReadyView();
   const prompt = item.prompt as NonNullable<ToolbarItem["prompt"]>;
   const [open, setOpen] = useState(false);
   const [draft, setDraftState] = useState("");
@@ -723,10 +897,8 @@ const GAP = 10;
 export interface FloatingToolbar {
   /** Whether it shows: a text selection, the editor focused (or a popover of its own open), the pointer released. */
   readonly show: boolean;
-  /** The plugins' floating items, in their groups. */
-  readonly groups: readonly (readonly ToolbarItem[])[];
-  /** Changes whenever what the toolbar shows does: a key for memoizing its controls. */
-  readonly stamp: string;
+  /** For a {@link ToolbarScope} provider around its groups (`useToolbarGroup`). */
+  readonly scope: ToolbarScopeValue;
   /** For the toolbar's element (fixed): measured and placed. */
   readonly toolbarProps: {
     ref: RefObject<HTMLDivElement | null>;
@@ -747,7 +919,8 @@ export interface FloatingToolbar {
  * out of view, and stays inside the editor's box.
  * @beta
  */
-export const useFloatingToolbar = (view: EditorView): FloatingToolbar => {
+export const useFloatingToolbar = (): FloatingToolbar => {
+  const view = useReadyView();
   useEditorFrame(view);
   const ref = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<CSSProperties | null>(null);
@@ -774,13 +947,7 @@ export const useFloatingToolbar = (view: EditorView): FloatingToolbar => {
     };
   }, [view]);
   const { selection } = view.state;
-  const items = view.plugins.flatMap((p) => p.floating ?? []);
-  const show =
-    (view.focused || held > 0) &&
-    !pressed &&
-    selection.anchor !== selection.head &&
-    !selection.node &&
-    items.length > 0;
+  const show = (view.focused || held > 0) && !pressed && selection.anchor !== selection.head && !selection.node;
   // Placed again when the selection or the layout under it changes.
   useLayoutEffect(() => {
     if (!show) {
@@ -820,17 +987,25 @@ export const useFloatingToolbar = (view: EditorView): FloatingToolbar => {
       setStyle({ position: "fixed", left: x, top: y, maxWidth, ...(out ? { visibility: "hidden" } : {}) });
     };
     place();
+    // Again when the component's bar it keeps clear of moves: it may be placed after this (it renders
+    // after the floating toolbar in an app's layout).
+    const off = onBarMoved(view, place);
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
     return () => {
+      off();
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
   }, [show, view, view.state, view.layout]);
+  const order = useGroupOrder(ref, show);
+  const scope = useMemo<ToolbarScopeValue>(
+    () => ({ location: "floating", first: order[0], hidden: NONE, end: null }),
+    [order],
+  );
   return {
     show,
-    groups: groupItems(items),
-    stamp: show ? toolbarStamp(view, items) : "",
+    scope,
     toolbarProps: {
       ref,
       role: "toolbar",

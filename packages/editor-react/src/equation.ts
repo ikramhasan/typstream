@@ -14,7 +14,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { usePlacement } from "./hooks";
+import { useReadyView } from "./context";
+import { useEditorFrame, usePlacement } from "./hooks";
 import { SEL } from "./keys";
 import { paneOf, placePopover, unionOf } from "./place";
 
@@ -262,7 +263,9 @@ export interface EquationField {
  * Delete still delete the equation. A click elsewhere is done with the formula, as Escape is.
  * @beta
  */
-export const useEquationField = (view: EditorView): EquationField => {
+export const useEquationField = (): EquationField => {
+  const view = useReadyView();
+  useEditorFrame(view);
   const eq = equationAt(view);
   const [draft, setDraft] = useState(eq?.math ?? "");
   /** What is wrong, said when Done is asked for or the compiler refused the formula. */

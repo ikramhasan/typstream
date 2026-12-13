@@ -8,16 +8,22 @@
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-import { APPLE, type Box, chromeProps, keepFocus, shortcutLabel, useHoldFloating } from "@typstream/editor-react";
+import {
+  APPLE,
+  chromeProps,
+  keepFocus,
+  paneOf,
+  shortcutLabel,
+  useEditorView,
+  useHoldFloating,
+} from "@typstream/editor-react";
 import { cn } from "cn";
 import {
   type ComponentProps,
-  createContext,
   type ReactElement,
   type ReactNode,
   type RefObject,
   useCallback,
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -31,15 +37,12 @@ import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
- * The pane menus and popovers stay inside: the editor's (`<TypstEditor>` provides it, from
- * `paneOf`). Without one, the window.
+ * The editor's pane (`paneOf`: what shows its pages, under the fixed toolbar) as a collision boundary
+ * for Base UI's positioners: menus and popovers stay inside it, however narrow the editor is.
  */
-export const EditorPane = createContext<(() => Box | null) | null>(null);
-
-/** The pane as a collision boundary for Base UI's positioners. */
 export function usePaneBoundary() {
-  const pane = useContext(EditorPane);
-  const box = pane?.();
+  const view = useEditorView();
+  const box = view ? paneOf(view) : null;
   return box
     ? { x: box.left, y: box.top, width: Math.max(box.right - box.left, 0), height: Math.max(box.bottom - box.top, 0) }
     : ("clipping-ancestors" as const);

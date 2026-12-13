@@ -26,6 +26,7 @@ import { InsertItem } from '@typstream/editor-core';
 import { KeyboardEvent as KeyboardEvent_2 } from 'react';
 import { MouseEvent as MouseEvent_2 } from 'react';
 import * as react from 'react';
+import { ReactNode } from 'react';
 import { RefObject } from 'react';
 import { Selection as Selection_2 } from '@typstream/editor-core';
 import { TableModel } from '@typstream/editor-core';
@@ -112,7 +113,6 @@ export const EditorPages: (input: EditorPagesProps) => react.JSX.Element;
 // @beta
 export interface EditorPagesProps {
     className?: string;
-    editor: TypstEditorController;
     style?: CSSProperties;
 }
 
@@ -121,10 +121,21 @@ export { EditorParamSpec }
 export { EditorPlugin }
 
 // @beta
+export const EditorReady: (input: EditorReadyProps) => ReactNode;
+
+// @beta
+export interface EditorReadyProps {
+    children?: ReactNode;
+    fallback?: ReactNode;
+}
+
+// @beta
 export interface EditorRootProps {
     "data-typst-editor": "";
     onMouseDown: (event: MouseEvent_2<HTMLElement>) => void;
 }
+
+export { EditorState }
 
 // @beta
 export interface EditorSwitch {
@@ -212,15 +223,15 @@ export interface FindState {
 }
 
 // @beta
+export const findToolbarItem: (view: EditorView, key: string) => ToolbarItem | null;
+
+// @beta
 export interface FixedToolbar {
-    groupProps(key: string): {
-        "data-toolbar-group": string;
-    };
-    readonly groups: readonly ToolbarGroup[];
-    readonly overflow: readonly ToolbarGroup[];
+    endRef(el: HTMLElement | null): void;
+    readonly overflow: readonly string[];
+    readonly overflowScope: ToolbarScopeValue;
     readonly rowRef: RefObject<HTMLDivElement | null>;
-    readonly shown: readonly ToolbarGroup[];
-    readonly stamp: string;
+    readonly rowScope: ToolbarScopeValue;
     readonly toolbarProps: {
         ref: RefObject<HTMLDivElement | null>;
         role: "toolbar";
@@ -234,7 +245,7 @@ export interface FixedToolbar {
 
 // @beta
 export interface FixedToolbarOptions {
-    layout?: ToolbarLayout | ((defaults: ToolbarLayout) => ToolbarLayout);
+    label?: string;
     separatorWidth?: number;
 }
 
@@ -243,10 +254,9 @@ export const FloatingHold: react.Context<(() => () => void) | null>;
 
 // @beta
 export interface FloatingToolbar {
-    readonly groups: readonly (readonly ToolbarItem[])[];
     hold(): () => void;
+    readonly scope: ToolbarScopeValue;
     readonly show: boolean;
-    readonly stamp: string;
     readonly toolbarProps: {
         ref: RefObject<HTMLDivElement | null>;
         role: "toolbar";
@@ -325,7 +335,7 @@ export const formulaProblem: (math: string) => string | null;
 export const groupItems: (items: readonly ToolbarItem[], order?: readonly string[]) => ToolbarItem[][];
 
 // @beta
-export const groupsToHide: (keys: readonly string[], widths: ReadonlyMap<string, number>, room: number) => string[];
+export const groupsToHide: (keys: readonly string[], widths: ReadonlyMap<string, number>, room: number, priority?: (name: string) => number) => string[];
 
 // @beta
 export const imageCall: (path: string) => string;
@@ -472,6 +482,9 @@ export const searchInserts: (items: readonly InsertItem[], query: string) => Ins
 export const setValue: (component: Component, param: EditorParamSpec, value: string | null) => (state: EditorState) => Transaction | null;
 
 // @beta
+export const shallowEqual: (a: unknown, b: unknown) => boolean;
+
+// @beta
 export const shortcutLabel: (shortcut: string | undefined) => string | undefined;
 
 // @beta
@@ -545,28 +558,55 @@ export const titleOf: (label: string, shortcut?: string | readonly string[]) => 
 export const TOOLBAR_ORDER: readonly string[];
 
 // @beta
-export interface ToolbarControl {
-    group: string;
-    item?: ToolbarItem;
-    key: string;
+export interface ToolbarButtonState {
+    readonly disabled: boolean;
+    onClick(): void;
+    readonly pressed: boolean | undefined;
 }
 
 // @beta
-export interface ToolbarGroup {
-    controls: readonly ToolbarControl[];
-    key: string;
+export interface ToolbarGroupState {
+    readonly first: boolean;
+    readonly props: {
+        "data-toolbar-group": string;
+        "data-toolbar-priority"?: number;
+        hidden?: boolean;
+    };
+    readonly render: boolean;
+    readonly show: boolean;
 }
-
-// @beta
-export const toolbarGroups: (editor: TypstEditorController, layout?: ToolbarLayout | ((defaults: ToolbarLayout) => ToolbarLayout)) => ToolbarGroup[];
 
 export { ToolbarItem }
 
 // @beta
-export type ToolbarLayout = readonly (readonly string[])[];
+export interface ToolbarItemEntry {
+    active: boolean;
+    disabled: boolean;
+    item: ToolbarItem;
+    select(): void;
+}
 
 // @beta
-export const toolbarStamp: (view: EditorView, items: readonly ToolbarItem[]) => string;
+export interface ToolbarItemState {
+    readonly current: string | null;
+    readonly disabled: boolean;
+    readonly entries: readonly ToolbarItemEntry[];
+    readonly item: ToolbarItem | null;
+    readonly pressed: boolean | undefined;
+    run(command?: EditorCommand): void;
+    readonly value: string | null;
+}
+
+// @beta
+export const ToolbarScope: react.Context<ToolbarScopeValue | null>;
+
+// @beta
+export interface ToolbarScopeValue {
+    readonly end: HTMLElement | null;
+    readonly first: string | undefined;
+    readonly hidden: ReadonlySet<string>;
+    readonly location: "row" | "overflow" | "floating";
+}
 
 // @beta
 export interface TypstEditorController {
@@ -625,6 +665,15 @@ export interface TypstEditorOptions {
 }
 
 // @beta
+export const TypstEditorProvider: (input: TypstEditorProviderProps) => react.FunctionComponentElement<react.ProviderProps<TypstEditorController | null>>;
+
+// @beta
+export interface TypstEditorProviderProps {
+    children?: ReactNode;
+    editor: TypstEditorController;
+}
+
+// @beta
 export const unionOf: (rects: readonly Box[]) => Box | null;
 
 // @beta
@@ -651,64 +700,94 @@ export interface UploadVeil {
 }
 
 // @beta
-export const useComponentBar: (view: EditorView) => ComponentBar;
+export const useCommandButton: (command: EditorCommand, active?: (state: EditorState, view: EditorView) => boolean) => ToolbarButtonState;
+
+// @beta
+export const useComponentBar: () => ComponentBar;
 
 // @beta
 export const useEditorFrame: (view: EditorView | null) => number;
 
 // @beta
-export const useEquationField: (view: EditorView) => EquationField;
+export const useEditorRef: () => TypstEditorController;
+
+// @beta
+export const useEditorSelector: <T>(selector: (view: EditorView) => T, equal?: (a: T, b: T) => boolean) => T;
+
+// @beta
+export const useEditorView: () => EditorView | null;
+
+// @beta
+export const useEquationField: () => EquationField;
 
 // @beta
 export const useFieldDraft: (field: ComponentField) => FieldDraft;
 
 // @beta
-export const useFindBar: (editor: TypstEditorController, session: FindSession) => FindBar;
+export const useFindBar: () => FindBar;
 
 // @beta
-export const useFixedToolbar: (editor: TypstEditorController, options?: FixedToolbarOptions) => FixedToolbar;
+export const useFixedToolbar: (options?: FixedToolbarOptions) => FixedToolbar;
 
 // @beta
-export const useFloatingToolbar: (view: EditorView) => FloatingToolbar;
+export const useFloatingToolbar: () => FloatingToolbar;
 
 // @beta
-export const useFontSearch: (view: EditorView, input: FontSearchOptions) => FontSearch;
+export const useFontSearch: (input: FontSearchOptions) => FontSearch;
 
 // @beta
-export const useFontSize: (view: EditorView, item: ToolbarItem) => FontSize;
+export const useFontSize: (item: ToolbarItem) => FontSize;
 
 // @beta
-export const useFormKeys: (view: EditorView, onClose: () => void, select?: boolean) => FormKeys;
+export const useFormKeys: (onClose: () => void, select?: boolean) => FormKeys;
+
+// @beta
+export const useHistoryButton: (which: "undo" | "redo") => ToolbarButtonState;
 
 // @beta
 export const useHoldFloating: (open: boolean) => void;
 
 // @beta
-export const useInsertSearch: (view: EditorView, onDone: () => void, items?: readonly InsertItem[]) => InsertSearch;
+export const useInsertSearch: (onDone: () => void, items?: readonly InsertItem[]) => InsertSearch;
 
 // @beta
-export const useKeepCaret: (view: EditorView | null, open: boolean) => void;
+export const useKeepCaret: (open: boolean) => void;
 
 // @beta
-export const useOverflowMenu: (view: EditorView) => OverflowMenu;
+export const useMarkToolbarButton: (mark: string) => ToolbarButtonState;
+
+// @beta
+export const useOverflowMenu: () => OverflowMenu;
 
 // @beta
 export const usePlacement: <T>(measure: () => T | null | undefined) => T | null;
 
 // @beta
-export const usePromptField: (view: EditorView, item: ToolbarItem) => PromptField;
+export const usePluginToolbarItems: (where?: "toolbar" | "floating") => ToolbarItem[][];
 
 // @beta
-export const useSlashMenu: (editor: TypstEditorController) => SlashMenu;
+export const usePromptField: (item: ToolbarItem) => PromptField;
 
 // @beta
-export const useTableEdges: (view: EditorView) => TableEdges;
+export const useSlashMenu: () => SlashMenu;
+
+// @beta
+export const useTableEdges: () => TableEdges;
+
+// @beta
+export const useToolbarEnd: () => HTMLElement | null;
+
+// @beta
+export const useToolbarGroup: (name: string, priority?: number) => ToolbarGroupState;
+
+// @beta
+export const useToolbarItem: (key: string | ToolbarItem) => ToolbarItemState;
 
 // @beta
 export const useTypstEditor: (options: TypstEditorOptions) => TypstEditorController;
 
 // @beta
-export const useUploads: (editor: TypstEditorController) => UploadsState;
+export const useUploads: () => UploadsState;
 
 // @beta
 export const whileTyping: (math: string, caret: number) => string;

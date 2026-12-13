@@ -2,7 +2,7 @@
 
 // The zoom menu: Fit (the editor's width), or a percentage of the pages' size.
 
-import { type TypstEditorController, ZOOMS, zoomLabel } from "@typstream/editor-react";
+import { useEditorRef, ZOOMS, zoomLabel } from "@typstream/editor-react";
 import { Caret, EditorMenuContent, Hint, ToolButton, usePopup } from "@/components/typst-editor/editor-ui";
 import {
   DropdownMenu,
@@ -11,7 +11,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export function ZoomMenu({ editor }: { editor: TypstEditorController }) {
+export function ZoomMenu() {
+  const editor = useEditorRef();
   const { open, setOpen, close, actionsRef, finalFocus } = usePopup();
   const current = zoomLabel(editor.zoom);
   return (

@@ -4,7 +4,7 @@
 // while one uploads to the app's storage (`uploadImage`): a veil over it on the pages, a status a
 // screen reader reads, and a message where the teacher is looking if it fails.
 
-import { type TypstEditorController, useUploads } from "@typstream/editor-react";
+import { useEditorRef, useUploads } from "@typstream/editor-react";
 import { useRef, useState } from "react";
 import { EditorLayer, EditorPopoverContent, Hint, ToolButton, usePopup } from "@/components/typst-editor/editor-ui";
 import { EditorIcon } from "@/components/typst-editor/icons";
@@ -17,7 +17,8 @@ import { Popover, PopoverTrigger } from "@/components/ui/popover";
 const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/svg+xml,image/webp";
 
 /** The image menu: shown where the editor can insert an image (`uploadImage`, `onFilesChange` or `resolveImage`). */
-export function ImageMenu({ editor }: { editor: TypstEditorController }) {
+export function ImageMenu() {
+  const editor = useEditorRef();
   const { open, setOpen, finalFocus } = usePopup();
   const [asking, setAsking] = useState(false);
   const [url, setUrl] = useState("");
@@ -122,8 +123,8 @@ function MenuButton({ icon, onClick, children }: { icon: string; onClick: () => 
 }
 
 /** The images uploading: a veil over each on the pages, their status, and a failed upload's message. */
-export function UploadVeils({ editor }: { editor: TypstEditorController }) {
-  const u = useUploads(editor);
+export function UploadVeils() {
+  const u = useUploads();
   return (
     <EditorLayer>
       {u.veils.map((v) => (

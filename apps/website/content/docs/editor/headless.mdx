@@ -13,90 +13,142 @@ menus go, what a form writes).
 npm install @typstream/editor-react
 ```
 
-## The editor and its pages
+## The editor in context
 
-`useTypstEditor` opens the document on the engine and creates the editor; `<EditorPages>` is where its pages go, the
-only markup the package has. Put `rootProps` on the element around the pages and your chrome: menus and bars stay
-inside it, and a press on the room between controls leaves the caret in the document.
+`useTypstEditor` opens the document on the engine and creates the editor; `<TypstEditorProvider>` gives it to
+everything inside, as Plate's `<Plate editor>` does; `<EditorPages>` is where its pages go, the only markup the
+package has. Put `rootProps` on the element around the pages and your UI: menus and bars stay inside it, and a press
+on the room between controls leaves the caret in the document. What reads the view goes in `<EditorReady>`: the
+view exists once the document is open.
 
 ```tsx title="MyEditor.tsx"
 "use client";
-import { EditorPages, useTypstEditor } from "@typstream/editor-react";
+import { EditorPages, EditorReady, TypstEditorProvider, useEditorRef, useTypstEditor } from "@typstream/editor-react";
+import { memo } from "react";
 import { MyToolbar } from "./MyToolbar";
 
 export function MyEditor({ source, onChange }: { source: string; onChange: (s: string) => void }) {
   const editor = useTypstEditor({ source, onChange, layout: "fit-width" });
   return (
-    <div {...editor.rootProps} className="my-editor">
-      {editor.view && <MyToolbar editor={editor} />}
-      <EditorPages editor={editor} />
-    </div>
+    <TypstEditorProvider editor={editor}>
+      <Layout />
+    </TypstEditorProvider>
   );
 }
+
+// Not rendered again on every key: each piece reads what it shows from the editor.
+const Layout = memo(function Layout() {
+  const editor = useEditorRef();
+  return (
+    <div {...editor.rootProps} className="my-editor">
+      <EditorReady fallback={<div className="toolbar" />}>
+        <MyToolbar />
+      </EditorReady>
+      <EditorPages />
+    </div>
+  );
+});
 ```
 
-`editor` holds the view (commands, selection, history), the engine document, and the editor's tools: `zoom` and
-`setZoom`, `paint` and `togglePaint`, `print`, `find` and `openFind`, `slash`, `uploads`, `uploadImage`,
-`imageByUrl`, `switches`. The editor's own keys work without any UI: Ctrl+F opens `editor.find`, `/` opens
-`editor.slash`, Ctrl+P prints.
+`useEditorRef()` is the editor anywhere inside: its view (commands, selection, history), the engine document, and
+its tools: `zoom` and `setZoom`, `paint` and `togglePaint`, `print`, `find` and `openFind`, `slash`, `uploads`,
+`uploadImage`, `imageByUrl`, `switches`. The editor's own keys work without any UI: Ctrl+F opens `editor.find`, `/`
+opens `editor.slash`, Ctrl+P prints.
 
 ## A toolbar
 
-`useFixedToolbar` gives the toolbar's groups of controls (Google Docs' layout, or yours), which of them fit its row,
-and the WAI-ARIA keys (one Tab stop, the arrows, Escape back to the document, Alt+F10 to it):
+Buttons are components on hooks that render again only when what they show changes:
 
 ```tsx title="MyToolbar.tsx"
-import { canRun, type TypstEditorController, useFixedToolbar } from "@typstream/editor-react";
+import {
+  ToolbarScope,
+  useFixedToolbar,
+  useHistoryButton,
+  useMarkToolbarButton,
+  useToolbarGroup,
+} from "@typstream/editor-react";
 
-export function MyToolbar({ editor }: { editor: TypstEditorController }) {
-  const t = useFixedToolbar(editor);
-  const view = editor.view!;
+// Keep the caret in the document.
+const keep = (e: React.MouseEvent) => e.preventDefault();
+
+function Mark({ mark, label }: { mark: string; label: string }) {
+  const b = useMarkToolbarButton(mark);
+  return (
+    <button type="button" aria-pressed={b.pressed} disabled={b.disabled} onMouseDown={keep} onClick={b.onClick}>
+      {label}
+    </button>
+  );
+}
+
+function Undo() {
+  const b = useHistoryButton("undo");
+  return (
+    <button type="button" disabled={b.disabled} onMouseDown={keep} onClick={b.onClick}>
+      Undo
+    </button>
+  );
+}
+
+// A group: in the row while it fits, in the ⋮ menu when it doesn't.
+function Group({ name, children }: { name: string; children: React.ReactNode }) {
+  const g = useToolbarGroup(name);
+  if (!g.render) return null;
+  return (
+    <span {...g.props} className="group">
+      {g.show && children}
+    </span>
+  );
+}
+
+export function MyToolbar() {
+  const t = useFixedToolbar();
+  const groups = (
+    <>
+      <Group name="tools"><Undo /></Group>
+      <Group name="marks">
+        <Mark mark="strong" label="Bold" />
+        <Mark mark="emph" label="Italic" />
+      </Group>
+    </>
+  );
   return (
     <div {...t.toolbarProps} className="toolbar">
       <div ref={t.rowRef} className="row">
-        {t.shown.map((g) => (
-          <span key={g.key} {...t.groupProps(g.key)}>
-            {g.controls.map((c) =>
-              c.item?.run ? (
-                <button
-                  key={c.key}
-                  type="button"
-                  aria-pressed={c.item.active?.(view.state, view.schema)}
-                  disabled={!canRun(view, c.item)}
-                  // Keep the caret in the document.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => view.run(c.item!.run!)}
-                >
-                  {c.item.label}
-                </button>
-              ) : null,
-            )}
-          </span>
-        ))}
+        <ToolbarScope.Provider value={t.rowScope}>{groups}</ToolbarScope.Provider>
       </div>
-      {t.overflow.length > 0 && <MoreMenu groups={t.overflow} />}
+      {t.overflow.length > 0 && (
+        <MyMoreMenu>
+          <ToolbarScope.Provider value={t.overflowScope}>{groups}</ToolbarScope.Provider>
+        </MyMoreMenu>
+      )}
+      <div ref={t.endRef} className="end" />
     </div>
   );
 }
 ```
 
-A control is a plugin's `ToolbarItem` (a toggle, a menu of `items`, a `picker`, a `prompt` field) or one of the
-editor's own tools by its key: `add`, `search`, `undo`, `redo`, `print`, `paint`, `zoom`, `image`.
+The row renders the same groups as the ⋮ menu: a group in the menu keeps its (hidden) element in the row, so the
+toolbar knows the groups' order, and renders its buttons in the menu. `toolbarProps` gives the WAI-ARIA keys: one Tab
+stop, the arrows, Home and End, Escape back to the document, Alt+F10 to it.
+
+`useToolbarItem(key)` is a plugin's item (`styles`, `align`, `color`, `link`, a plugin's own): whether it is
+pressed or disabled, a picker's value, a menu's entries, and `run`. `useCommandButton(command)` is a button for any
+edit of yours.
 
 ## The rest
 
 | Hook | For |
 | --- | --- |
-| `useFloatingToolbar(view)` | The toolbar over a selection: whether it shows, its items, where it goes |
-| `usePromptField(view, item)` | A link's field: opened by its button or Ctrl+K |
-| `useOverflowMenu(view)` | The ⋮ menu's row and its keys |
-| `useInsertSearch(view, onDone)`, `useSlashMenu(editor)` | The Insert menu's search; the slash menu at the caret |
-| `useFontSearch(view, …)`, `useFontSize(view, item)` | The font picker's search; the size field |
-| `useFindBar(editor, session)` | Find and replace |
-| `useComponentBar(view)`, `componentFields`, `useFieldDraft`, `useTableEdges` | A component's bar, its form's fields, a table's ➕ |
-| `useEquationField(view)` | An equation's formula field |
-| `useUploads(editor)` | The veils over images uploading, their status and a failure's message |
-| `useEditorFrame(view)`, `usePlacement(measure)` | Following the view once a frame; placing something over the pages |
+| `useFloatingToolbar()` | The toolbar over a selection: whether it shows, where it goes, its groups' scope |
+| `usePromptField(item)` | A link's field: opened by its button or Ctrl+K |
+| `useOverflowMenu()` | The ⋮ menu's open state and its row's keys |
+| `useInsertSearch(onDone)`, `useSlashMenu()` | The Insert menu's search; the slash menu at the caret |
+| `useFontSearch(…)`, `useFontSize(item)` | The font picker's search; the size field |
+| `useFindBar()` | Find and replace, while `editor.find` is open |
+| `useComponentBar()`, `componentFields`, `useFieldDraft`, `useTableEdges()` | A component's bar, its form's fields, a table's ➕ |
+| `useEquationField()` | An equation's formula field |
+| `useUploads()` | The veils over images uploading, their status and a failure's message |
+| `useEditorSelector(selector)`, `useEditorFrame(view)`, `usePlacement(measure)` | Reading the view; following it once a frame; placing something over the pages |
 
 Mark every popup your UI opens with `chromeProps` (`data-typst-editor-chrome`): when one closes and leaves the focus
 nowhere, the keys go back to the document, and a press in one doesn't close an open equation's field. The registry's

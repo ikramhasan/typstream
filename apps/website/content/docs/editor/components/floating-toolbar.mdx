@@ -1,13 +1,14 @@
 ---
 title: Floating toolbar
-description: "The toolbar over a text selection: the block's type, the marks, colours and links, kept clear of the selection and of a component's bar."
+description: "The toolbar over a text selection, composed of ToolbarGroups, kept clear of the selection and of a component's bar."
 icon: PanelTopDashed
 ---
 
 It shows once the pointer is released over a selection (not under a drag), above its first line or below its
-last where there is no room, never over the component's bar, and hides while the selection is scrolled away. It stays
-while one of its own popovers (the link's field) has the focus. Built on `useFloatingToolbar`; `start` puts your
-buttons at its start (an "Ask AI").
+last where there is no room above, never over the component's bar, and hides while the selection is scrolled
+away. It stays while one of its own popovers (the link's field) has the focus. Put `<ToolbarGroup>`s of
+[buttons](/docs/editor/components/toolbar-buttons) in it, and your own (an "Ask AI") wherever you like. Built on
+`useFloatingToolbar`.
 
 <EditorPreview toolbar={false}>
 ```typst
@@ -27,6 +28,10 @@ It installs into `components/typst-editor/`, with the pieces and shadcn componen
 
 ```tsx
 import { FloatingToolbar } from "@/components/typst-editor/floating-toolbar";
+import { FloatingToolbarButtons } from "@/components/typst-editor/floating-toolbar-buttons";
 
-<FloatingToolbar view={editor.view} start={<AskAiButton />} />;
+<FloatingToolbar>
+  <AskAiButton />
+  <FloatingToolbarButtons />
+</FloatingToolbar>;
 ```
