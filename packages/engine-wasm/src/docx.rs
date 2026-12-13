@@ -2183,9 +2183,116 @@ impl Builder {
         if let Some(alt) = alt.filter(|a| !a.is_empty()) {
             json["alt"] = json!(alt);
         }
+        // The text drawn in it (a flash card's words in a rounded box): static HTML's alternative text when it has no
+        // description, so a crawler or a screen reader still reads what the picture shows.
+        let text = self.picture_text(ids, page);
+        if !text.is_empty() {
+            json["text"] = json!(text);
+        }
         self.picture_json.push(json);
         self.pictures.push(p);
         Some((self.pictures.len() - 1, rect))
+    }
+
+    /// The text drawn by the items among `ids` on `page`, in reading order: lines top to bottom (a baseline within half
+    /// the text's size of another's is on its line), each left to right (right to left when all of it is), a space
+    /// where Typst left a gap, whitespace collapsed. Text the linearizer took apart (in a box with rounded corners) and
+    /// text inside a group drawn whole (a CeTZ canvas's labels, a Mermaid diagram's) both count.
+    fn picture_text(&self, ids: &[usize], page: usize) -> String {
+        struct Piece {
+            x: f64,
+            y: f64,
+            width: f64,
+            size: f64,
+            text: String,
+            rtl: bool,
+        }
+        fn walk(items: &[(Point, FrameItem)], ts: Transform, out: &mut Vec<Piece>) {
+            for (i, (pos, item)) in items.iter().enumerate() {
+                let ts = ts.pre_concat(Transform::translate(pos.x, pos.y));
+                match item {
+                    FrameItem::Group(group) => walk(
+                        group.frame.items().as_slice(),
+                        ts.pre_concat(group.transform),
+                        out,
+                    ),
+                    // A mark's item (Arabic dots) repeats its base's text.
+                    FrameItem::Text(t)
+                        if !t.text.trim().is_empty() && !crate::text::mark(items, i, t) =>
+                    {
+                        let at = Point::zero().transform(ts);
+                        out.push(Piece {
+                            x: at.x.to_pt(),
+                            y: at.y.to_pt(),
+                            width: t.width().to_pt(),
+                            size: t.size.to_pt(),
+                            text: t.text.to_string(),
+                            rtl: crate::text::run_dir(t) == Some(Dir::RTL),
+                        });
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut pieces: Vec<Piece> = Vec::new();
+        for &id in ids.iter().filter(|&&id| self.items[id].page == page) {
+            match (&self.items[id].kind, &self.items[id].drawn) {
+                (Kind::Text(t), _) => pieces.push(Piece {
+                    x: t.x,
+                    y: t.y,
+                    width: t.width,
+                    size: t.size,
+                    text: t.text.clone(),
+                    rtl: t.rtl,
+                }),
+                (_, Some((at, item @ FrameItem::Group(_)))) => walk(
+                    &[(Point::zero(), item.clone())],
+                    Transform::translate(at.x, at.y),
+                    &mut pieces,
+                ),
+                _ => {}
+            }
+        }
+        pieces.sort_by(|a, b| a.y.total_cmp(&b.y));
+        let mut lines: Vec<Vec<Piece>> = Vec::new();
+        for p in pieces {
+            match lines.last_mut() {
+                Some(line) if (line[0].y - p.y).abs() < line[0].size.max(p.size) / 2.0 => {
+                    line.push(p)
+                }
+                _ => lines.push(vec![p]),
+            }
+        }
+        let mut out = String::new();
+        for mut line in lines {
+            line.sort_by(|a, b| a.x.total_cmp(&b.x));
+            // An RTL line's items are read from the right.
+            let rtl = line.iter().all(|p| p.rtl);
+            if rtl {
+                line.reverse();
+            }
+            let mut previous: Option<&Piece> = None;
+            for p in &line {
+                // The room between this item and the one read before it, whichever side that is on.
+                let gap = previous.map_or(true, |q| {
+                    let room = if rtl {
+                        q.x - (p.x + p.width)
+                    } else {
+                        p.x - (q.x + q.width)
+                    };
+                    room.abs() > p.size * 0.15
+                });
+                if !out.is_empty() && gap && !out.ends_with(' ') {
+                    out.push(' ');
+                }
+                out.push_str(&p.text);
+                previous = Some(p);
+            }
+            if !out.ends_with(' ') {
+                out.push(' ');
+            }
+        }
+        out.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
     /// The description a `<typstream-drawing>` marker (`metadata((alt: …))`, edu's drawings) carries for the drawing

@@ -28,6 +28,12 @@ export {
   type WebSocketLike,
 } from "./server";
 export {
+  renderStaticHtml,
+  type StaticHtmlPicture,
+  type StaticHtmlRenderOptions,
+  type StaticHtmlResult,
+} from "./static";
+export {
   type RenderData,
   type RenderFormat,
   type RenderOptions,

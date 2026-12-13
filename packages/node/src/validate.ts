@@ -1,10 +1,18 @@
 // validate() and render(): one-shot compiles of a finished document (PLAN §5.7).
 
-import { type CompileTarget, type Diagnostic, type DocxFonts, hasErrors, normalizeDiagnostics } from "@typstream/core";
+import {
+  type CompileTarget,
+  type Diagnostic,
+  type DocxFonts,
+  hasErrors,
+  normalizeDiagnostics,
+  type TypstreamPlugin,
+} from "@typstream/core";
 import { type DocxModel, type DocxPictureData, writeDocx } from "@typstream/docx";
 import { DOCX_MARGIN_PROBE } from "@typstream/engine/server";
 import { type HealOptions, heal, type LintFinding } from "@typstream/heal";
 import { compileOnce, type DocumentOptions } from "./engine";
+import { pluginSetup } from "./plugins";
 
 /** Options for {@link validate}: the document's, plus what to check it for. @public */
 export interface ValidateOptions extends DocumentOptions {
@@ -60,13 +68,20 @@ const suggestion = (source: string, finding: LintFinding): string[] => {
  */
 const reportMessage = (message: string): string => message.replace(/; escaped it.*$/, "");
 
-/** heal's lint findings on the finished document, as diagnostics. */
-export const lintDiagnostics = (source: string, lint: ValidateOptions["lint"]): Diagnostic[] => {
+/** heal's lint findings on the finished document, as diagnostics: the plugins' rules and settings, then the call's. */
+export const lintDiagnostics = (
+  source: string,
+  lint: ValidateOptions["lint"],
+  plugins?: readonly TypstreamPlugin[],
+): Diagnostic[] => {
   if (lint === false) return [];
+  const setup = pluginSetup(plugins, {});
+  const settings = { ...setup.lint, ...(typeof lint === "object" ? lint : {}) };
   const { findings } = heal(source, {
     final: true,
     unwrapFences: "never",
-    ...(typeof lint === "object" ? { lint } : {}),
+    ...(Object.keys(settings).length ? { lint: settings } : {}),
+    ...(setup.handlers.length ? { handlers: setup.handlers } : {}),
   });
   return findings.map((f) => ({
     severity: "warning",
@@ -95,7 +110,10 @@ export const lintDiagnostics = (source: string, lint: ValidateOptions["lint"]): 
 export const validate = async (source: string, options: ValidateOptions = {}): Promise<ValidateResult> => {
   const t0 = performance.now();
   const compiled = await compileOnce(source, options.target === "html" ? "html" : "check", options);
-  const diagnostics = normalizeDiagnostics([...compiled.diagnostics, ...lintDiagnostics(source, options.lint)]);
+  const diagnostics = normalizeDiagnostics([
+    ...compiled.diagnostics,
+    ...lintDiagnostics(source, options.lint, options.plugins),
+  ]);
   return {
     ok: !hasErrors(diagnostics),
     diagnostics,

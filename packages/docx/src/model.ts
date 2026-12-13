@@ -30,6 +30,8 @@ export interface DocxPicture {
   y: number;
   /** Its description: an image's `alt`, an edu drawing's. */
   alt?: string;
+  /** The text Typst drew in it, in reading order (a flash card's words in a rounded box): static HTML's alternative. */
+  text?: string;
 }
 
 /** A picture's SVG, which Word draws, and the PNG older Word and other apps draw instead. @internal */

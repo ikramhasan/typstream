@@ -117,6 +117,14 @@ Standalone HTML exports (`standaloneHtml` from `@typstream/dom`) aren't sanitize
 
 The engine's `doc.exportHtml()` (and `@typstream/node`'s `render(source, "html")`) return Typst's HTML as it is: unsanitized, and without that policy. Wrap it with `standaloneHtml` before you offer it as a file, and never insert it into your page.
 
+### Static HTML
+
+`renderStaticHtml` from `@typstream/node` is the HTML to put in your page's server render ([Search engines and the first paint](/docs/guides/seo)). It isn't Typst's HTML sanitized: typstream writes it tag by tag from the laid-out pages (the DOCX export's model), so nothing a document writes reaches it as markup. It holds only headings, paragraphs, spans, links, line breaks, images, lists, tables, rules, sub- and superscripts and MathML; text and every attribute value a document can reach are escaped, colours must be hex, a font name keeps only letters, digits and a few punctuation marks, links go only to `http:`, `https:`, `mailto:` and `tel:` URLs, and pictures are `data:` PNGs or the URLs your `pictures` function returns. It has no scripts, event handlers, stylesheets, classes or comments, and no style that loads anything.
+
+Its styles are inline `style` attributes: under a policy without `style-src 'unsafe-inline'` (or `style-src-attr`) browsers drop them, and the text, headings and lists still read. Inline pictures need `img-src data:`.
+
+**Plugins on the server.** `@typstream/node`'s `plugins` option imports the plugins' generator modules (`engine.generatorModules`) and fetches the packages they allow: they are your code and your allowlist, as in the browser. Never build that list from what a request sends.
+
 ## Privacy
 
 Nothing is fetched from third parties by default. The engine, its fonts and packages come from the app's origin and are cached in Cache Storage. `@typstream/google-fonts` is the exception when you add it: readers' browsers download the families documents use from `cdn.jsdelivr.net`, unless you [mirror them](/docs/guides/fonts-and-languages#limits). typstream sends no telemetry; the [events it reports](/docs/guides/telemetry) go only where your app sends them.
@@ -156,13 +164,14 @@ Not needed: `'unsafe-eval'`, `'unsafe-inline'`, cross-origin isolation (COOP/COE
 
 ### Trusted Types
 
-With `require-trusted-types-for 'script'`, the browser refuses strings at script sinks unless a Trusted Types policy made them. typstream has three, and sends all of them through one policy named `typstream`, created the first time one is used:
+With `require-trusted-types-for 'script'`, the browser refuses strings at script sinks unless a Trusted Types policy made them. typstream has four, and sends all of them through one policy named `typstream`, created the first time one is used:
 
 - the HTML renderer's markup, parsed into an inert `<template>` (nothing runs or loads) and sanitized before it is moved into the page;
 - each SVG page, parsed the same way, its links and images filtered before the page is inserted (canvas pages parse no markup: their links are built as elements, with the same filter, and their images only load from `data:` URLs);
+- `<Typstream staticHtml>`'s HTML, which React sets as the element's own when the component mounts in the browser, and again when it changes while still shown (hydrating the server's HTML sets nothing);
 - the engine worker's URL (`engineWorker()`).
 
-The policy passes values through unchanged: what makes them safe is that markup is only ever parsed inert and cleaned, and that the worker URL is the one your bundler emitted.
+The policy passes values through unchanged: what makes them safe is that markup is only ever parsed inert and cleaned, that static HTML is written by typstream tag by tag ([Static HTML](#static-html)), and that the worker URL is the one your bundler emitted. Static HTML's inline `style` attributes are refused under `style-src 'self'`, as any parsed markup's are: the text still reads, and the browser reports each one as a violation.
 
 Allow the name in `trusted-types`, next to your own policies: `trusted-types my-app typstream`. A page can create a policy name only once. If something else has already created `typstream` (or the directive doesn't list it), typstream passes plain strings instead: that works without enforcement, or with a `default` policy, and fails with the browser's `TrustedHTML` error otherwise. Two copies of `@typstream/core` in one bundle each try to create it, so deduplicate them, or add `'allow-duplicates'` to the directive.
 
@@ -238,4 +247,4 @@ For any other static host, use its header configuration.
 
 ## How this is tested
 
-A corpus of hostile documents (reads, images, imports, plugins and XML outside the sandbox; links to other schemes; `html.elem` scripts, handlers, frames, forms, CSS and overlays; runaway plugins; content nested too deep; huge dimensions) streams into the real renderers in CI, in Chromium, Firefox and WebKit, in both targets, along with the sanitizer's XSS and mutation-XSS cases and the strict-CSP page above.
+A corpus of hostile documents (reads, images, imports, plugins and XML outside the sandbox; links to other schemes; `html.elem` scripts, handlers, frames, forms, CSS and overlays; runaway plugins; content nested too deep; huge dimensions) streams into the real renderers in CI, in Chromium, Firefox and WebKit, in both targets, along with the sanitizer's XSS and mutation-XSS cases and the strict-CSP page above. Every corpus document, the hostile ones included, and every example of edu and mermaid also goes through `renderStaticHtml`, whose output is parsed as a browser parses it and held to the allowlist above, and must read the same after a round trip through the parser.

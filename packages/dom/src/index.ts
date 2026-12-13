@@ -10,6 +10,7 @@ export type { IslandInstance, IslandRenderer, IslandRenderers } from "./islands"
 export {
   type MountedTypstream,
   mountTypstream,
+  STATIC_HTML_ATTRIBUTE,
   type TypstreamDocxExportOptions,
   type TypstreamExportOptions,
   type TypstreamHtmlExportOptions,

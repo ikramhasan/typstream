@@ -15,8 +15,10 @@ const alias = {
   "@typstream/engine/server": new URL("../engine/src/server.ts", import.meta.url).pathname,
   "@typstream/engine": new URL("../engine/src/index.ts", import.meta.url).pathname,
   "@typstream/docx/clipboard": new URL("../docx/src/clipboard.ts", import.meta.url).pathname,
+  "@typstream/docx/static": new URL("../docx/src/static.ts", import.meta.url).pathname,
   "@typstream/docx": new URL("../docx/src/index.ts", import.meta.url).pathname,
   "@typstream/html-compat": new URL("../html-compat/src/index.ts", import.meta.url).pathname,
+  "@typstream/corpus/safe-html": new URL("../../corpus/src/safe-html.ts", import.meta.url).pathname,
 };
 
 export default defineConfig({

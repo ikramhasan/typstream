@@ -234,18 +234,20 @@ export function Quiz({ source, isStreaming }: { source: string; isStreaming: boo
 Set `showAnswers` on both exports. An export's `inputs` go over the component's `inputs` prop: if the preview is
 showing answers, a "student" PDF without `"false"` would too.
 
-On the server, `@typstream/node` renders the same document. Give it edu's files and preamble:
+On the server, `@typstream/node` renders the same document. Give it the edu plugin:
 
 ```ts
 import { writeFile } from "node:fs/promises";
-import { eduFiles, eduPreamble, SHOW_ANSWERS_INPUT } from "@typstream/edu";
+import { edu, SHOW_ANSWERS_INPUT } from "@typstream/edu";
 import { render } from "@typstream/node";
 
-const options = { files: eduFiles, preamble: eduPreamble };
+const options = { plugins: [edu] };
 const student = await render(source, "pdf", options);
 const teacher = await render(source, "pdf", { ...options, inputs: { [SHOW_ANSWERS_INPUT]: "true" } });
 if (student.ok) await writeFile("quiz.pdf", student.data);
 if (teacher.ok) await writeFile("quiz-teacher.pdf", teacher.data);
 ```
 
-[Exports](/docs/guides/exports) covers HTML exports, errors and timeouts.
+[Exports](/docs/guides/exports) covers HTML exports, errors and timeouts. For a page search engines can read, render the
+student's copy with `renderStaticHtml` too: its HTML, text and description hold no answers
+([Search engines and the first paint](/docs/guides/seo)).

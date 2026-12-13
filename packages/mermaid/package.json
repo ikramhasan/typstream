@@ -60,6 +60,7 @@
     "@typstream/engine-wasm": "workspace:*",
     "@typstream/heal": "workspace:*",
     "@typstream/html-compat": "workspace:*",
+    "@typstream/node": "workspace:*",
     "pele": "1.13.0"
   }
 }

@@ -54,7 +54,10 @@ export function Answer({ text, streaming }: { text: string; streaming: boolean }
   `lazy={false}` opens the document right away.
 - **StrictMode-safe.** The mount follows the component's lifetime: StrictMode's second mount opens a fresh document
   and the first is disposed. Unmounting disposes the document.
-- **Server rendering.** On the server the component renders an empty `<div>` and starts in the browser.
+- **Server rendering.** On the server the component renders an empty `<div>` and starts in the browser. With
+  `staticHtml` (`@typstream/node`'s `renderStaticHtml`), the document's static HTML is inside it, for search engines and
+  the first paint, and stays through hydration until the engine has drawn the document. See
+  [Search engines and the first paint](/docs/guides/seo).
 - **Props apply in place.** Every render passes the latest props to the mount, which acts only on what changed.
   Inline objects (`inputs={{ showAnswers: "true" }}`) are compared by value, so they don't reopen the document on
   every render. Changing the engine, `preamble`, `template`, `plugins`, `heal` or `schedule`, or switching to or from the

@@ -226,7 +226,7 @@ const school = definePlugin({
 
 This is how `@typstream/edu` ships: its files are mounted under `@typstream/edu:0.1.0/…`. The same keys work in the
 `files` of a document (`engine.open({ files })`, the `files` prop) and of `@typstream/node`'s `render` and `validate`.
-`@typstream/node` fetches no packages, so on the server you mount the packages a document imports this way.
+On the server, `@typstream/node` loads the packages its calls' `plugins` allow (`plugins: [universe]`), from the same allowlist and with the same checks; you can also mount a package's files yourself this way.
 
 ## Licenses
 

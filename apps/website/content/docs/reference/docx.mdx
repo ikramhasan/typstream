@@ -37,5 +37,13 @@ each line's text or where its ink starts and ends), and runs Microsoft's Open XM
 styles in points, headings, lists, tables, pictures as `data:` PNGs, equations as Word's OMML with a picture or text
 for the others. The engine's server loads it on the first copy, a chunk of its own.
 
-The package's exports (`writeDocx`, `writeClipboard`, `ClipboardDocument` and the model's types) are for other
-typstream packages: the engine's server calls them.
+**Static HTML.** `@typstream/docx/static` writes the same model as HTML for a web page's server render (beta), which
+`@typstream/node`'s [`renderStaticHtml`](/docs/reference/node#renderstatichtml) returns: `writeStaticHtml(model,
+pictures, options?)` returns a `StaticHtmlDocument`, `{ html, text, title, description }`, with `StaticHtmlOptions`'
+`picture` giving each `StaticHtmlPicture` a URL (default: a `data:` PNG). It shares the clipboard writer's flow, with
+equations as MathML, a picture's alternative text its description or else the text drawn in it, `lang` and `dir` on
+runs, and pictures and tables that shrink to a narrow screen. See [Search engines and the first paint](/docs/guides/seo).
+
+The package's exports (`writeDocx`, `writeClipboard`, `ClipboardDocument`, `writeStaticHtml`, `StaticHtmlOptions`,
+`StaticHtmlDocument`, `StaticHtmlPicture` and the model's types) are for other typstream packages: the engine's server
+and `@typstream/node` call them.

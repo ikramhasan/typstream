@@ -355,7 +355,17 @@ const filesDelta = (from: FileDelta, to: FileDelta): FileDelta | null => {
 // --- mount ----------------------------------------------------------------------------
 
 /**
- * Renders a streaming Typst document into `element` and keeps it up to date.
+ * The attribute that marks server-rendered HTML in a mount's element (`@typstream/node`'s `renderStaticHtml`, put in
+ * a `<div data-typstream-static>`): {@link mountTypstream} leaves it until the document's first artifact is shown,
+ * then removes it, so crawlers and the page's first paint have the document and visitors never see an empty element.
+ * @public
+ */
+export const STATIC_HTML_ATTRIBUTE = "data-typstream-static";
+
+/**
+ * Renders a streaming Typst document into `element` and keeps it up to date. Children of `element` marked
+ * {@link STATIC_HTML_ATTRIBUTE} (the document's server-rendered HTML) stay until its first artifact is shown, and are
+ * removed then.
  *
  * @example
  * ```ts
@@ -513,6 +523,16 @@ export const mountTypstream = (element: HTMLElement, initial: TypstreamOptions):
     return { ...report, type: "rendered", renderMs, ...(blocks !== undefined ? { blocks } : {}) };
   };
 
+  /**
+   * Removes the server's HTML of the document (children marked {@link STATIC_HTML_ATTRIBUTE}) once an artifact is shown,
+   * in the same task: no frame shows neither (the paged view draws visible pages in the next animation frame, before
+   * it paints). Until then it stays, through a remount (StrictMode), a document that hasn't opened (lazy, out of view)
+   * and compiles that fail.
+   */
+  const dropStatic = () => {
+    for (const child of [...element.children]) if (child.hasAttribute(STATIC_HTML_ATTRIBUTE)) child.remove();
+  };
+
   /** Shows the state's artifact if the renderer doesn't have it yet. Renderers follow the artifact's target. */
   const render = (state: DocumentState) => {
     const { artifact } = state;
@@ -529,6 +549,7 @@ export const mountTypstream = (element: HTMLElement, initial: TypstreamOptions):
         caret,
         stable: state.final ? null : state.heal.stableOffset,
       });
+      dropStatic();
       const event = opts.onRendered && rendered(state, result.ms, result.blocks);
       if (event) opts.onRendered?.(event);
     } else {
@@ -538,6 +559,7 @@ export const mountTypstream = (element: HTMLElement, initial: TypstreamOptions):
       shown = { artifact, caret: false, final: state.final };
       const start = performance.now();
       view.render(artifact, { stable: state.final ? null : state.heal.stableOffset });
+      dropStatic();
       const event = opts.onRendered && rendered(state, performance.now() - start);
       if (event) opts.onRendered?.({ ...event, pages: artifact.pageCount });
     }

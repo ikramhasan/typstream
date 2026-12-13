@@ -41,7 +41,7 @@ That is the fallback: a block that doesn't compile is shown as an error box with
 </Accordion>
 <Accordion title="On the server, the component renders an empty div">
 
-That is by design. `<Typstream>` compiles in a Web Worker, which only exists in the browser, so on the server it renders an empty `<div>` and starts after hydration. The `typstream` and `@typstream/react` bundles are marked `"use client"`, so Next.js's App Router treats them as client components. If you need the document in the server's HTML (for SEO, or a page without JavaScript), render it on the server with `@typstream/node`'s `render(source, "html")` ([Node.js](/docs/getting-started/node)).
+That is by design. `<Typstream>` compiles in a Web Worker, which only exists in the browser, so on the server it renders an empty `<div>` and starts after hydration. The `typstream` and `@typstream/react` bundles are marked `"use client"`, so Next.js's App Router treats them as client components. If you need the document in the server's HTML (for search engines, link previews, or a page without JavaScript), render it on the server with `@typstream/node`'s `renderStaticHtml` and pass the result as `staticHtml`: the component shows it until the engine has drawn the document. See [Search engines and the first paint](/docs/guides/seo). Don't put `render(source, "html")` in your page: that is Typst's own HTML, which keeps whatever `html.elem` a document writes, scripts included.
 
 </Accordion>
 </Accordions>

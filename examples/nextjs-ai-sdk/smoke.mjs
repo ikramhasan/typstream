@@ -9,7 +9,8 @@
 // editor shows the first answer's pages as the view does (its CeTZ drawing
 // compiles there too), and that telemetry reached the example's sink. Without
 // ANTHROPIC_API_KEY the server replays a recorded worksheet and a revision of it,
-// so this runs offline.
+// so this runs offline. Last, the worksheet page rendered on the server (app/worksheet): its
+// title, description and text in the HTML a crawler gets, then the live document over it.
 
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -120,6 +121,26 @@ try {
     await answers.first().locator(".typstream-host").elementHandle(),
     { timeout: 30_000 },
   );
+  // A worksheet as a page search engines read (app/worksheet): its title, description and text in the server's HTML,
+  // fetched without running anything, then the live document drawn over it in the browser.
+  const served = await (await fetch(`http://localhost:${PORT}/worksheet`)).text();
+  if (!served.includes("<title>The Pythagorean theorem</title>")) throw new Error("the worksheet page has no title");
+  if (!/<meta name="description" content="Grade 8 · Worksheet 4/.test(served))
+    throw new Error("the worksheet page has no description");
+  const copy = served.slice(served.indexOf("data-typstream-static"), served.indexOf("</main>"));
+  if (!copy.includes("hypotenuse") || !copy.includes("<math") || /<script|\son\w+=/i.test(copy))
+    throw new Error(`the worksheet's static HTML isn't the document: ${copy.slice(0, 500)}`);
+  const worksheet = await browser.newPage();
+  worksheet.on("pageerror", (e) => errors.push(e.message));
+  worksheet.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await worksheet.goto(`http://localhost:${PORT}/worksheet`);
+  await worksheet.locator(".worksheet .typstream-page").first().waitFor({ timeout: 60_000 });
+  await worksheet.locator("[data-typstream-static]").waitFor({ state: "detached", timeout: 30_000 });
+  await worksheet
+    .locator(".typstream-text-layer")
+    .filter({ hasText: "hypotenuse" })
+    .first()
+    .waitFor({ timeout: 30_000 });
   if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
   // The telemetry hooks (app/telemetry.tsx) reached the example's sink.
   const reached = () => /\[telemetry\] rendered \S+ rev \d+ \(final\)/.test(log);
@@ -128,7 +149,7 @@ try {
   if (!reached()) throw new Error(`no telemetry reached /api/telemetry:\n${log}`);
   if (process.argv.includes("--screenshot")) await page.screenshot({ path: "smoke.png", fullPage: true });
   console.log(
-    `ok: streamed an answer and a revision of it with no error frames (${text.length} and ${revised.length} characters), edited the first on its pages, and exported a ${docx.length}-byte DOCX`,
+    `ok: streamed an answer and a revision of it with no error frames (${text.length} and ${revised.length} characters), edited the first on its pages, exported a ${docx.length}-byte DOCX, and served a worksheet as static HTML (${served.length} bytes)`,
   );
 } finally {
   await browser.close();

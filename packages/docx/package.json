@@ -1,7 +1,7 @@
 {
   "name": "@typstream/docx",
   "version": "0.2.0",
-  "description": "DOCX export for typstream: a laid-out Typst document as editable Word, line and page breaks kept; and as clipboard HTML.",
+  "description": "DOCX export for typstream: a laid-out Typst document as editable Word, line and page breaks kept; as clipboard HTML; and as static HTML for web pages.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -26,6 +26,10 @@
     "./clipboard": {
       "types": "./dist/clipboard.d.ts",
       "default": "./dist/clipboard.js"
+    },
+    "./static": {
+      "types": "./dist/static.d.ts",
+      "default": "./dist/static.js"
     }
   },
   "files": [
@@ -39,11 +43,14 @@
     "build": "tsup",
     "test": "vitest run",
     "check-types": "tsc -p tsconfig.json",
-    "check:api": "api-extractor run && api-extractor run -c api-extractor.clipboard.json",
-    "api:update": "api-extractor run --local && api-extractor run --local -c api-extractor.clipboard.json",
+    "check:api": "api-extractor run && api-extractor run -c api-extractor.clipboard.json && api-extractor run -c api-extractor.static.json",
+    "api:update": "api-extractor run --local && api-extractor run --local -c api-extractor.clipboard.json && api-extractor run --local -c api-extractor.static.json",
     "check:package": "publint --strict --pack npm && attw --pack . --profile esm-only"
   },
   "dependencies": {
     "fflate": "0.8.3"
+  },
+  "devDependencies": {
+    "@typstream/corpus": "workspace:*"
   }
 }

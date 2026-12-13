@@ -1,0 +1,165 @@
+---
+title: Search engines and the first paint
+description: Put a document's text and formatting in your server-rendered HTML with @typstream/node's renderStaticHtml, so search engines, link previews and readers without JavaScript get it, and visitors see it before the engine has drawn.
+---
+
+`<Typstream>` draws a document in the browser: the engine is a Web Worker, so on the server the component renders an
+empty element, and a page shows nothing until the engine has loaded and compiled. A crawler that runs no JavaScript
+(most of them, and every link preview) finds no document at all, and the document's source is Typst, which isn't
+something to show either.
+
+`renderStaticHtml` from `@typstream/node` compiles a finished document on your server and writes it as plain HTML:
+headings, paragraphs, lists, tables, equations as MathML, pictures with alternative text, styled inline. Put it in the
+page's server-rendered HTML, and `<Typstream>` shows it until the engine has drawn the document, which then replaces
+it.
+
+```npm
+npm install @typstream/node
+```
+
+## Render once, when the document is saved
+
+A compile takes tens to hundreds of milliseconds, so render when the document is saved (after
+[validating it](/docs/guides/server-fix-loop)) and store the result with it:
+
+```ts title="save-document.ts"
+import { edu } from "@typstream/edu";
+import { htmlCompat } from "@typstream/html-compat";
+import { renderStaticHtml } from "@typstream/node";
+import { universe } from "@typstream/universe";
+
+// What the page's <Typstream> (from `typstream`, with `plugins={[edu]}`) compiles with.
+const plugins = [htmlCompat, universe, edu];
+
+export async function saveDocument(id: string, source: string) {
+  const page = await renderStaticHtml(source, { plugins });
+  await db.documents.update(id, {
+    source,
+    // A document that doesn't compile still renders on the page, without static HTML.
+    html: page.ok ? page.html : null,
+    title: page.ok ? page.title : null,
+    description: page.ok ? page.description : null,
+  });
+}
+```
+
+Besides `html`, the result has the document's `text` (paragraphs on lines, equations as linear text), a `title` (its
+first top-level heading, or larger text before its first heading) and a `description` (the text after the title, about
+160 characters, cut at a word) for the page's `<title>` and `<meta name="description">`.
+
+<auto-type-table path="packages/node/src/static.ts" name="StaticHtmlRenderOptions" />
+
+## Show it in the page
+
+Pass the stored HTML to `<Typstream>` as `staticHtml`. It is rendered inside the component's element on the server,
+and kept through hydration until the document's first artifact is shown:
+
+```tsx title="app/documents/[id]/page.tsx"
+import type { Metadata } from "next";
+import { DocumentView } from "./view";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const doc = await db.documents.find((await params).id);
+  return { title: doc.title ?? "Worksheet", description: doc.description ?? undefined };
+}
+
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const doc = await db.documents.find((await params).id);
+  return <DocumentView source={doc.source} staticHtml={doc.html ?? undefined} />;
+}
+```
+
+```tsx title="app/documents/[id]/view.tsx"
+"use client";
+import { edu } from "@typstream/edu";
+import { Typstream } from "typstream";
+
+export function DocumentView({ source, staticHtml }: { source: string; staticHtml?: string }) {
+  return <Typstream source={source} staticHtml={staticHtml} plugins={[edu]} target="paged" />;
+}
+```
+
+Plugins hold functions, which can't go from a server component to a client one: the client component imports them
+itself. Without a framework, put the HTML in the element you mount on, inside a `<div data-typstream-static>`
+(`STATIC_HTML_ATTRIBUTE` from `@typstream/dom`); `mountTypstream` removes it when it shows the document:
+
+```html
+<div id="worksheet"><div data-typstream-static>…the stored HTML…</div></div>
+```
+
+**When it's replaced.** On the document's first artifact, in the same task, so no frame is empty. Until then it stays:
+while the engine loads, while a lazy document is out of view, through StrictMode's second mount. A later `staticHtml`
+replaces it while it is still shown, and nothing once the document has replaced it. The live document takes the room
+it needs, so the page may shift a little when it does. The HTML is a white page, as the paged view draws one; with the
+HTML target in a dark theme, the page then turns dark.
+
+## Render what the page renders
+
+The static HTML should be the document a visitor then sees, so compile it the way the page does:
+
+- **The same plugins.** `typstream`'s `<Typstream>` adds `htmlCompat` and `universe` before yours: pass them too
+  (`[htmlCompat, universe, edu]`). Import plugins from their own packages on the server: `typstream` is a client
+  module, whose exports aren't values in a server component.
+- **The same inputs.** A student's copy hides edu's answers: render it without `showAnswers`, and the HTML, text and
+  description hold none. A teacher's copy is another render, with `inputs: { showAnswers: "true" }`.
+- **Healed, as the page heals it.** `renderStaticHtml` heals the document in final mode first (lint fixes, a Markdown
+  fence around it), as `<Typstream>` does. `heal: false` compiles it as written.
+- **The same images.** The server fetches nothing a document names. Images the page resolves (`resolveImage`,
+  `fetchImages`) must be passed as `files`, by the path the document uses, or the document doesn't compile there.
+
+If the page then compiles the document into an error (it was given other plugins, say), the live document shows the
+error, rather than a copy that hides it.
+
+## Pictures
+
+Images, CeTZ canvases, mind maps and Mermaid diagrams are pictures of Typst's drawing. Each has an alternative text,
+its description, else the text drawn in it (a diagram's labels), so a crawler reads what it says. By default they are
+`data:` PNGs in the HTML, which makes the page heavier; Next.js also sends a client component's props a second time,
+in its RSC payload. To keep them out of the page, store each picture and give its URL:
+
+```ts
+const page = await renderStaticHtml(source, {
+  plugins,
+  pictures: async ({ png, index }) => upload(`documents/${id}/picture-${index}.png`, png),
+});
+```
+
+`pictures: "omit"` leaves them out; their text stays in `text`.
+
+## What it holds, and what it can't
+
+The HTML is written by typstream, tag by tag, from the document as Typst laid it out (the model the DOCX export is
+written from), never from Typst's HTML export, which passes a document's `html.elem` through as written. Whatever a
+document's Typst writes, the HTML has:
+
+- only `div`, `p`, `h1`–`h6`, `span`, `a`, `br`, `img`, lists, tables, `hr`, `sub` and `sup`, and MathML's elements;
+- no scripts, event handlers, stylesheets, classes, frames, forms or comments;
+- links only to `http:`, `https:`, `mailto:` and `tel:` URLs, and pictures only as `data:` PNGs or the URLs you give;
+- text and attribute values escaped, colours as hex, styles that load nothing.
+
+typstream's tests parse the output of every corpus document, the hostile ones included, as a browser does and check
+it against that list. See [Security](/docs/guides/security#static-html).
+
+Headers, footers, page numbers and what `place` puts on a page aren't in it, as in a paste. Islands (an interactive
+mind map) are their Typst drawing, a picture, until the page mounts them.
+
+## On the server
+
+- **Next.js.** Keep `@typstream/node` out of the server bundle: it runs worker threads that load the engine from its
+  own files. `@typstream/universe` and `@typstream/mermaid` read their own files too (package tarballs, the diagram
+  generator):
+
+  ```ts title="next.config.ts"
+  const config: NextConfig = {
+    serverExternalPackages: ["@typstream/node", "@typstream/universe", "@typstream/mermaid"],
+  };
+  ```
+
+  Render in a Node runtime, not an edge runtime.
+- **Fonts.** The server loads Typst's fonts and the script fonts. Font catalogues (`@typstream/google-fonts`) aren't
+  loaded there: a family a document names comes back as Typst's warning, and the text is set in a fallback font. Add
+  the families you use with `createEngine({ fontPaths })`.
+- **Large documents.** A megabyte of Typst takes about ten seconds to lay out; pass a larger `timeoutMs` for those.
+
+`examples/nextjs-ai-sdk`'s `/worksheet` page does all of this: its title, description and text are in the HTML a
+crawler gets, and its smoke test checks them before it checks the live document replacing them.

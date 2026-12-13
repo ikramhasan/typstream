@@ -4,11 +4,12 @@
 // StrictMode-safe: the second mount opens a fresh document), and every render
 // passes the latest props to `update()`, which acts only on what changed.
 
-import type { ClipboardContent } from "@typstream/core";
+import { type ClipboardContent, trustedHTML } from "@typstream/core";
 import {
   type MountedTypstream,
   mountTypstream,
   registerMathFont,
+  STATIC_HTML_ATTRIBUTE,
   type TypstreamDocxExportOptions,
   type TypstreamExportOptions,
   type TypstreamHtmlExportOptions,
@@ -38,6 +39,12 @@ import { createIslandStore, islandPortals } from "./islands";
 export interface TypstreamProps
   extends TypstreamDefaults,
     Pick<TypstreamOptions, "source" | "stream" | "isStreaming" | "streamingRange" | "onStatusChange"> {
+  /**
+   * The document as static HTML, from `@typstream/node`'s `renderStaticHtml` (`html`): rendered on the server inside
+   * the element, so search engines, link previews and readers without JavaScript get the document, and shown until
+   * the engine has drawn it, which then replaces it. Only HTML typstream wrote: it goes into the page as it is.
+   */
+  staticHtml?: string;
   /** Receives the instance's {@link TypstreamHandle}, e.g. `useTypstream().ref`. */
   ref?: Ref<TypstreamHandle>;
   /** Of the element the document renders into. */
@@ -175,7 +182,7 @@ const useMathFont = (url: string | URL | undefined) => {
  * ```
  * @public
  */
-export const Typstream = ({ ref, className, style, id, ...props }: TypstreamProps) => {
+export const Typstream = ({ ref, className, style, id, staticHtml, ...props }: TypstreamProps) => {
   const { engine: explicit, mathFont, islands: components, ...rest } = mergeDefaults(useTypstreamDefaults(), props);
   // dom gets renderers that record islands in the store; they change only with the names, since
   // new renderers remount every island. The components are read at render.
@@ -191,6 +198,25 @@ export const Typstream = ({ ref, className, style, id, ...props }: TypstreamProp
   const [{ handle, attach }] = useState(createHandle);
   useImperativeHandle(ref, () => handle, [handle]);
   useMathFont(mathFont);
+
+  // The server's HTML of the document, in the element on the server and through hydration: as the element's own
+  // HTML, which React sets once and never again (the renderers own the element's content after that), so the first
+  // value is kept. A later one replaces it in place while it is still shown. Both through the `typstream` Trusted
+  // Types policy (a plain string on the server and where the page has none): under `require-trusted-types-for
+  // 'script'`, `innerHTML` refuses plain strings, and React assigns `__html` there when the component mounts in the
+  // browser. It is HTML typstream wrote (`renderStaticHtml`), which mountTypstream removes once it shows the document.
+  const [initialStatic] = useState(() =>
+    staticHtml ? { __html: trustedHTML(`<div ${STATIC_HTML_ATTRIBUTE}="">${staticHtml}</div>`) } : undefined,
+  );
+  const appliedStatic = useRef(staticHtml);
+  useEffect(() => {
+    if (appliedStatic.current === staticHtml) return;
+    appliedStatic.current = staticHtml;
+    const shown = element.current?.querySelector(`:scope > [${STATIC_HTML_ATTRIBUTE}]`);
+    if (!shown) return;
+    if (staticHtml) shown.innerHTML = trustedHTML(staticHtml);
+    else shown.remove();
+  }, [staticHtml]);
 
   // Latest options for the mount effect, which runs only when the engine changes.
   const latest = useRef(options);
@@ -224,6 +250,8 @@ export const Typstream = ({ ref, className, style, id, ...props }: TypstreamProp
         className={className ? `typstream-host ${className}` : "typstream-host"}
         style={style}
         id={id}
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: HTML typstream wrote (renderStaticHtml), set once.
+        dangerouslySetInnerHTML={initialStatic}
       />
       {islandPortals(entries, components)}
     </>

@@ -3,7 +3,8 @@
 Typst on the server, for apps that save LLM-written documents:
 
 - **validate** a document before saving it;
-- **render** it to PDF, HTML, SVG or DOCX (beta);
+- **render** it to PDF, HTML, SVG or DOCX (beta), or to **static HTML** for your page's server render (beta): search
+  engines, link previews and readers without JavaScript get the document;
 - turn its diagnostics into a **repair prompt** and run the **fix loop** with your model;
 - **serve the engine protocol** over WebSocket to browsers that shouldn't download the 6 MB engine.
 
@@ -34,18 +35,28 @@ const docx = await render(source, "docx");
 if (docx.ok) await writeFile("worksheet.docx", docx.data);
 ```
 
+A page search engines can read: render the document as static HTML when it is saved, and give it to `<Typstream>`,
+which shows it until the engine has drawn the document:
+
+```ts
+const page = await renderStaticHtml(source, { plugins: [edu, universe] });
+if (page.ok) await save({ source, html: page.html, title: page.title, description: page.description });
+// later, in the page: <Typstream source={source} staticHtml={html} />
+```
+
 ## API
 
 | | |
 |---|---|
 | `validate(source, options?)` | `{ ok, diagnostics, pageCount?, ms }`. Compiles without exporting (`target: "paged"` by default, or `"html"`) and adds `@typstream/heal`'s lint findings as warnings (`lint: false` to skip, or per-rule settings). |
+| `renderStaticHtml(source, options?)` | Beta. `{ ok: true, html, text, title, description, source, diagnostics, ms }` or `{ ok: false, diagnostics, ms }`. HTML typstream writes tag by tag from the laid-out pages (never Typst's HTML export, which keeps a document's scripts): headings, lists, tables, MathML, pictures with alternative text, inline styles; no scripts, handlers, stylesheets or classes. Heals the document in final mode first, as `<Typstream>` does (`heal: false` to skip). `pictures`: `"inline"` (`data:` PNGs, default), `"omit"`, or a function returning each picture's URL. |
 | `render(source, format, options?)` | `format` is `"pdf"` (bytes), `"html"` (a string), `"svg"` (one string per page) or `"docx"` (bytes, beta: an editable Word document laid out as the PDF is). `{ ok: true, data, diagnostics, pageCount?, ms }` or `{ ok: false, diagnostics, ms }`. |
 | `formatDiagnosticsForLLM(source, diagnostics, options?)` | A compact repair prompt in the Typst CLI's layout: message, `--> line, column`, the line with `^^^` under the problem, notes and hints. Errors first, at most `maxDiagnostics` (10). |
 | `fixLoop({ source, generate, maxRounds?, strict?, ... })` | Validate → `generate({ source, diagnostics, prompt, round })` → validate, until clean or `maxRounds` (3). Returns the best attempt and all attempts. `strict` also repairs lint warnings. |
 | `createEngine(options?)` | Workers, fonts and budgets; pass it as `engine` to the calls above. Otherwise a default engine is created on first use. |
 | `createProtocolServer(options?)`, `handleWebSocket(ws, server)` | The worker protocol from `@typstream/core`, served over WebSocket. |
 
-Options every compile takes: `preamble` (Typst evaluated before the document), `files` (images, data and `.typ` files by relative path), `inputs` (`sys.inputs`), `timeoutMs`, `engine`.
+Options every compile takes: `plugins` (applied as in the browser: their preambles, files, the Typst packages they allow, fetched when imported and checked against their integrity, their file generators, and for `validate` their heal rules; not their font catalogues), `preamble` (Typst evaluated before the document), `files` (images, data and `.typ` files by relative path), `inputs` (`sys.inputs`), `timeoutMs`, `engine`.
 
 Positions in diagnostics are UTF-16 offsets into `source`, as everywhere in typstream. Diagnostics inside the preamble carry `file: { path: "<preamble>" }`.
 

@@ -52,6 +52,7 @@
   "devDependencies": {
     "@types/ws": "^8.18.2",
     "@typstream/corpus": "workspace:*",
+    "@typstream/universe": "workspace:*",
     "fflate": "0.8.3",
     "ws": "^8.22.0"
   }

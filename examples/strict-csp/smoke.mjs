@@ -2,7 +2,8 @@
 // policy in csp.mjs, and opens it in Chromium, Firefox and WebKit (BROWSERS=…
 // runs some). The worksheet must finish in both targets, with its layout, math,
 // lazily loaded font and package diagram, and a mind map island must mount (React,
-// React Flow) in both targets, without a single CSP violation or console error. A last check proves the policy is enforced at all: an inline
+// React Flow) in both targets, and <Typstream staticHtml> mounted in the browser shows its HTML (Trusted Types) until
+// the document replaces it, without a single CSP violation or console error. A last check proves the policy is enforced at all: an inline
 // style the page adds itself is refused.
 
 import { spawn } from "node:child_process";
@@ -129,6 +130,17 @@ try {
         if (island.fallbackHidden !== "true") problems.push("island: the drawing under the map isn't hidden from AT");
         if (island.pagedEdges !== 6) problems.push(`paged island: ${island.pagedEdges} edges`);
         if (island.pagedBox < 40) problems.push(`paged island: its box is ${island.pagedBox} px tall`);
+        // <Typstream staticHtml> mounted in the browser: its HTML through the Trusted Types policy, replaced in place,
+        // then by the document.
+        await page.waitForSelector('#static[data-status="done"]', { timeout: 120_000 });
+        await page.waitForSelector("#static [data-typstream-static]", { state: "detached", timeout: 30_000 });
+        const staticSeen = await page.evaluate(() => document.getElementById("static").dataset.staticSeen);
+        if (!staticSeen?.includes("Newer copy"))
+          problems.push(`static HTML: "${staticSeen}" shown, not the newer copy`);
+        if (!(await page.locator("#static").textContent()).includes("Live copy"))
+          problems.push("static HTML: the document didn't replace it");
+        const after = await page.evaluate(() => window.__violations);
+        problems.push(...after.slice(island.violations.length).map((v) => `static CSP: ${v}`));
         problems.push(...island.violations.map((v) => `island CSP: ${v}`));
       } catch (e) {
         problems.push(`island: ${e.message.split("\n")[0]}`);

@@ -51,7 +51,9 @@
     "@typstream/core": "workspace:*"
   },
   "devDependencies": {
+    "@typstream/corpus": "workspace:*",
     "@typstream/engine-wasm": "workspace:*",
-    "@typstream/html-compat": "workspace:*"
+    "@typstream/html-compat": "workspace:*",
+    "@typstream/node": "workspace:*"
   }
 }

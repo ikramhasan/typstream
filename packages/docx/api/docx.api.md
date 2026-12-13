@@ -347,6 +347,7 @@ export interface DocxPicture {
     alt?: string;
     height: number;
     page: number;
+    text?: string;
     width: number;
     x: number;
     y: number;

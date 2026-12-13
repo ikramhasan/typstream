@@ -12,6 +12,8 @@ import { DocxPictureData } from '@typstream/docx';
 import { FileContent } from '@typstream/core';
 import { HealOptions } from '@typstream/heal';
 import { ServerMessage } from '@typstream/core';
+import { StaticHtmlPicture } from '@typstream/docx/static';
+import { TypstreamPlugin } from '@typstream/core';
 
 // @public
 export const createEngine: (options?: EngineOptions) => NodeEngine;
@@ -27,6 +29,7 @@ export interface DocumentOptions {
     engine?: NodeEngine;
     files?: Record<string, FileContent>;
     inputs?: Record<string, string>;
+    plugins?: readonly TypstreamPlugin[];
     preamble?: string;
     timeoutMs?: number;
 }
@@ -166,6 +169,33 @@ export type RenderResult<F extends RenderFormat = RenderFormat> = {
     diagnostics: Diagnostic[];
     data: RenderData[F];
     pageCount?: number;
+    ms: number;
+} | {
+    ok: false;
+    diagnostics: Diagnostic[];
+    ms: number;
+};
+
+// @beta
+export const renderStaticHtml: (source: string, options?: StaticHtmlRenderOptions) => Promise<StaticHtmlResult>;
+
+export { StaticHtmlPicture }
+
+// @beta
+export interface StaticHtmlRenderOptions extends DocumentOptions {
+    heal?: boolean;
+    pictures?: "inline" | "omit" | ((picture: StaticHtmlPicture) => string | null | Promise<string | null>);
+}
+
+// @beta
+export type StaticHtmlResult = {
+    ok: true;
+    html: string;
+    text: string;
+    title: string | null;
+    description: string;
+    source: string;
+    diagnostics: Diagnostic[];
     ms: number;
 } | {
     ok: false;

@@ -72,6 +72,10 @@ The [vanilla JS guide](/docs/getting-started/vanilla) walks through it step by s
 - **Callbacks.** `onStatusChange` and `onDiagnostics` follow the document's state. `onRendered` fires for each
   artifact drawn, with its compile's report plus `renderMs` and `blocks` (HTML) or `pages` (paged). `onFallback` and
   `onWatchdog` pass on the document's [events](/docs/reference/core#telemetry-events).
+- **Server-rendered HTML.** Children of the element marked `data-typstream-static` (`STATIC_HTML_ATTRIBUTE`), such as
+  `@typstream/node`'s `renderStaticHtml` output in a `<div data-typstream-static>`, stay until the first artifact is
+  shown, then are removed in the same task. They survive a `destroy()` before that, so a remount keeps them. See
+  [Search engines and the first paint](/docs/guides/seo).
 - **`destroy()`** disposes the document and removes what was rendered. The engine is yours and stays.
 
 ## API
