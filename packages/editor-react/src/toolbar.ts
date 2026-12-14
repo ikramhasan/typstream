@@ -32,6 +32,7 @@ import { useEditorSelector, useReadyView } from "./context";
 import { useEditorFrame } from "./hooks";
 import { SEL } from "./keys";
 import { type Box, componentBarBox, onBarMoved, overlaps, paneOf } from "./place";
+import { laidOutText } from "./size";
 
 // ---------------------------------------------------------------------------
 // Items and buttons
@@ -102,13 +103,21 @@ export const findToolbarItem = (view: EditorView, key: string): ToolbarItem | nu
   return null;
 };
 
+/** A picker's value, else for a font or size picker what the pages have at the selection (Typst's, a template's). */
+const shownOf = (view: EditorView, item: ToolbarItem): string | null => {
+  const value = item.picker?.value(view.state, view.schema) ?? item.prompt?.value(view.state, view.schema) ?? null;
+  if (value !== null || (item.picker?.kind !== "font" && item.picker?.kind !== "size")) return value;
+  const text = laidOutText(view);
+  return (item.picker.kind === "font" ? text?.font : text?.size != null ? `${text.size}pt` : null) ?? null;
+};
+
 /** What an item shows at the selection, as a string: an item's button renders again only when it changes. */
 const signature = (view: EditorView, item: ToolbarItem | null): string => {
   if (!item) return "";
   const { state, schema } = view;
   const parts: unknown[] = [!!state.selection.node];
   if (item.prompt) parts.push(item.prompt.value(state, schema));
-  else if (item.picker) parts.push(item.picker.value(state, schema));
+  else if (item.picker) parts.push(item.picker.value(state, schema), shownOf(view, item));
   else if (item.items) {
     parts.push(item.current?.(state, schema) ?? null);
     for (const i of item.items) parts.push(i.active?.(state, schema) ?? null, canRun(view, i));
@@ -138,6 +147,11 @@ export interface ToolbarItemState {
   readonly disabled: boolean;
   /** A picker's or prompt's value at the selection (the colour, the font, the link's address). */
   readonly value: string | null;
+  /**
+   * What the picker shows: its value, else for a font or size picker what the pages have at the
+   * selection (the font Typst lays the text in where the source names none); `null` where that differs.
+   */
+  readonly shown: string | null;
   /** A menu's current entry's name (the paragraph's style), or its label. */
   readonly current: string | null;
   /** A menu's entries. */
@@ -162,7 +176,8 @@ export const useToolbarItem = (key: string | ToolbarItem): ToolbarItemState => {
     view.run(c);
     view.focus();
   };
-  if (!item) return { item, pressed: undefined, disabled: true, value: null, current: null, entries: [], run };
+  if (!item)
+    return { item, pressed: undefined, disabled: true, value: null, shown: null, current: null, entries: [], run };
   const node = !!state.selection.node;
   const entries = (item.items ?? []).map((i) => {
     const active = !!i.active?.(state, schema);
@@ -174,6 +189,7 @@ export const useToolbarItem = (key: string | ToolbarItem): ToolbarItemState => {
     disabled:
       item.picker || item.prompt ? node : item.items ? !item.items.some((i) => canRun(view, i)) : !canRun(view, item),
     value: item.picker?.value(state, schema) ?? item.prompt?.value(state, schema) ?? null,
+    shown: shownOf(view, item),
     current: item.current?.(state, schema) ?? null,
     entries,
     run,
@@ -579,10 +595,15 @@ export const useFixedToolbar = (options: FixedToolbarOptions = {}): FixedToolbar
     if (!el) return;
     const groups = groupsIn(el);
     const shown = groups.filter((g) => !g.hidden);
-    // Without its separator: the first shown has none, wherever it was.
-    for (const [i, g] of shown.entries())
-      widths.current.set(g.dataset.toolbarGroup as string, g.getBoundingClientRect().width + (i === 0 ? separator : 0));
-    const order = groups.map((g) => g.dataset.toolbarGroup as string);
+    // Without its separator: the first shown has none, wherever it was. Groups of one name (a plugin's
+    // items in a group the layout has too) show and hide together: their widths add up.
+    const measured = new Map<string, number>();
+    for (const [i, g] of shown.entries()) {
+      const name = g.dataset.toolbarGroup as string;
+      measured.set(name, (measured.get(name) ?? 0) + g.getBoundingClientRect().width + (i === 0 ? separator : 0));
+    }
+    for (const [name, width] of measured) widths.current.set(name, width);
+    const order = [...new Set(groups.map((g) => g.dataset.toolbarGroup as string))];
     const priorities = new Map(
       groups.flatMap((g) =>
         g.dataset.toolbarPriority === undefined

@@ -35,13 +35,14 @@ declare global {
   }
 }
 
-/** Keys pressed and when, until the pages show the text they made. */
+/** Keys pressed and when, until the pages show the text they made; `window.typstreamEditor` with them. */
 const useLatency = (view: EditorView | null, doc: EngineDocument | null) => {
   const [stats, setStats] = useState({ last: 0, median: 0, compiles: 0, compileMs: 0 });
   useEffect(() => {
     if (!view || !doc) return;
     const latencies: number[] = [];
-    if (window.typstreamEditor) window.typstreamEditor.latencies = latencies;
+    // The console's handle, with the array the timings go to.
+    window.typstreamEditor = { view, doc, latencies };
     let pressed: number | null = null;
     let compiles = 0;
     const onKey = () => {
@@ -108,9 +109,6 @@ const Editor = ({
   const editor = useTypstEditor({ source, onChange, layout: "fit-width", autoFocus: true });
   const stats = useLatency(editor.view, editor.document);
   useEffect(() => onStats(stats), [stats, onStats]);
-  useEffect(() => {
-    if (editor.view) window.typstreamEditor = { view: editor.view, doc: editor.document, latencies: [] };
-  }, [editor.view, editor.document]);
   return (
     <TypstEditorProvider editor={editor}>
       <Layout />

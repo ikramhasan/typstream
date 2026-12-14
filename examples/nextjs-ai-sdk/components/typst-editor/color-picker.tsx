@@ -1,7 +1,7 @@
 "use client";
 
 // A colour picker (the text colour, the highlight): swatches in a grid, and a reset that takes the
-// colour off. The arrows move through the grid, Enter picks.
+// colour off. The arrows move through the grid, a letter to the next colour of that name, Enter picks.
 
 import { cn } from "cn";
 import { type KeyboardEvent, useRef } from "react";
@@ -57,7 +57,15 @@ export function ColorPicker({
     else if (e.key === "ArrowUp") to = at < lead + columns ? Math.min(at, lead - 1) : at - columns;
     else if (e.key === "Home") to = 0;
     else if (e.key === "End") to = n - 1;
-    else if (e.key === "Tab") {
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== " ") {
+      // A letter: the next swatch whose name starts with it (Red, then Rose), round at the end.
+      const letter = e.key.toLowerCase();
+      for (let i = 1; i <= n && to === undefined; i++) {
+        const b = all[(at + i) % n] as HTMLButtonElement;
+        if (b.getAttribute("aria-label")?.toLowerCase().startsWith(letter)) to = (at + i) % n;
+      }
+      if (to === undefined) return;
+    } else if (e.key === "Tab") {
       // Closed, the keys back where they were: not on to the next control.
       e.preventDefault();
       return setOpen(false);

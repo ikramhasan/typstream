@@ -22,7 +22,7 @@
       "type": "registry:component",
       "title": "Editor UI",
       "description": "The editor's building blocks on shadcn/ui: toolbar buttons that keep the caret in the document, tooltips with keys, menus and popovers kept inside the editor's pane.",
-      "dependencies": ["@typstream/editor-react", "@base-ui/react", "cn"],
+      "dependencies": ["@typstream/editor-react@^0.2.0", "@base-ui/react", "cn"],
       "registryDependencies": [
         "button",
         "toggle",
@@ -43,7 +43,7 @@
       "type": "registry:component",
       "title": "Toolbar",
       "description": "The toolbar above the pages, composed: <FixedToolbar>, <ToolbarGroup> and <ToolbarEnd>, groups that don't fit in a ⋮ menu.",
-      "dependencies": ["@typstream/editor-react", "cn"],
+      "dependencies": ["@typstream/editor-react@^0.2.0", "cn"],
       "registryDependencies": ["popover", "https://typstream.vercel.app/r/editor-ui.json"],
       "files": [
         {
@@ -57,7 +57,7 @@
       "type": "registry:component",
       "title": "Toolbar buttons",
       "description": "The toolbars' buttons as components: marks, commands, undo and redo, search, print, paint format, a plugin's item by key, the plugins' switches.",
-      "dependencies": ["@typstream/editor-react", "cn"],
+      "dependencies": ["@typstream/editor-react@^0.2.0", "cn"],
       "registryDependencies": [
         "button",
         "dropdown-menu",
@@ -102,7 +102,7 @@
       "type": "registry:component",
       "title": "Floating toolbar",
       "description": "The toolbar over a text selection, composed of <ToolbarGroup>s.",
-      "dependencies": ["@typstream/editor-react"],
+      "dependencies": ["@typstream/editor-react@^0.2.0"],
       "registryDependencies": ["https://typstream.vercel.app/r/editor-ui.json"],
       "files": [
         {
@@ -150,7 +150,7 @@
       "type": "registry:component",
       "title": "Font picker",
       "description": "The font picker: the plugins' fonts, and a search over every family of a font catalogue.",
-      "dependencies": ["@typstream/editor-react"],
+      "dependencies": ["@typstream/editor-react@^0.2.0"],
       "registryDependencies": ["popover", "https://typstream.vercel.app/r/editor-ui.json"],
       "files": [
         {
@@ -164,7 +164,7 @@
       "type": "registry:component",
       "title": "Font size",
       "description": "The font size field: minus and plus around the size at the selection, the sizes listed under it.",
-      "dependencies": ["@typstream/editor-react", "@base-ui/react"],
+      "dependencies": ["@typstream/editor-react@^0.2.0", "@base-ui/react"],
       "registryDependencies": ["https://typstream.vercel.app/r/editor-ui.json"],
       "files": [
         {
@@ -178,7 +178,7 @@
       "type": "registry:component",
       "title": "Zoom menu",
       "description": "The zoom menu: Fit, or a percentage of the pages' size.",
-      "dependencies": ["@typstream/editor-react"],
+      "dependencies": ["@typstream/editor-react@^0.2.0"],
       "registryDependencies": ["dropdown-menu", "https://typstream.vercel.app/r/editor-ui.json"],
       "files": [
         {
@@ -192,7 +192,7 @@
       "type": "registry:component",
       "title": "Image menu",
       "description": "The image menu (upload, or an address), and the veil over an image while it uploads to the app's storage.",
-      "dependencies": ["@typstream/editor-react"],
+      "dependencies": ["@typstream/editor-react@^0.2.0"],
       "registryDependencies": [
         "button",
         "input",
@@ -213,7 +213,7 @@
       "type": "registry:component",
       "title": "Insert and slash menus",
       "description": "The Insert menu and the slash menu: the plugins' tables, equations and components, searchable.",
-      "dependencies": ["@typstream/editor-react", "lucide-react", "cn"],
+      "dependencies": ["@typstream/editor-react@^0.2.0", "lucide-react", "cn"],
       "registryDependencies": ["popover", "https://typstream.vercel.app/r/editor-ui.json"],
       "files": [
         {
@@ -227,7 +227,7 @@
       "type": "registry:component",
       "title": "Find bar",
       "description": "Find and replace: the matches highlighted on the pages.",
-      "dependencies": ["@typstream/editor-react", "cn"],
+      "dependencies": ["@typstream/editor-react@^0.2.0", "cn"],
       "registryDependencies": ["button", "input", "https://typstream.vercel.app/r/editor-ui.json"],
       "files": [
         {
@@ -241,7 +241,7 @@
       "type": "registry:component",
       "title": "Component bar",
       "description": "The bar over a component: its settings form, a table's rows and columns, Delete.",
-      "dependencies": ["@typstream/editor-react", "lucide-react", "cn"],
+      "dependencies": ["@typstream/editor-react@^0.2.0", "lucide-react", "cn"],
       "registryDependencies": [
         "button",
         "checkbox",
@@ -263,7 +263,7 @@
       "type": "registry:component",
       "title": "Equation panel",
       "description": "An equation's field: its formula typed as a teacher says it, keys for what is hard to type.",
-      "dependencies": ["@typstream/editor-react", "cn"],
+      "dependencies": ["@typstream/editor-react@^0.2.0", "cn"],
       "registryDependencies": [
         "button",
         "checkbox",
@@ -283,7 +283,7 @@
       "type": "registry:component",
       "title": "Typst editor",
       "description": "The whole editor composed from the pieces, and the pieces to compose your own: EditorRoot and EditorOverlays.",
-      "dependencies": ["@typstream/editor-react", "cn"],
+      "dependencies": ["@typstream/editor-react@^0.2.0", "cn"],
       "registryDependencies": [
         "tooltip",
         "https://typstream.vercel.app/r/editor-ui.json",

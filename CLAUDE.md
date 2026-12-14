@@ -211,7 +211,7 @@ In `packages/editor-core` and `packages/editor-react` (#36):
   a construct only partly selected keeps its delimiters.
 - `pnpm test`: the commands against Typst's parser (`__tests__/support.ts` marks a state with `‸` or `«…»` and checks
   the result parses). `pnpm test:browser`: the view, and editor-react's hooks under a bare UI, on the real worker in
-  Chromium, Firefox and WebKit (Playwright clicks and keys). `pnpm size`: editor-core ≤ 46.5 KB, editor-react ≤ 24.0 KB
+  Chromium, Firefox and WebKit (Playwright clicks and keys). `pnpm size`: editor-core ≤ 46.5 KB, editor-react ≤ 25.0 KB
   gzipped.
 - The UI is the website's shadcn registry (#176, Base UI styles): `apps/website/components/typst-editor/*.tsx`, one
   item each in `apps/website/registry.json` (`node scripts/registry.mjs` → `public/r/`, ignored; items name each other
@@ -335,7 +335,9 @@ In `apps/website` (PLAN.md §10.5, #32, #33):
 - `pnpm --filter @typstream/website dev` (http://localhost:3000), `build` (with the editor's registry, `registry`
   alone), `test` (scripts/check-docs.mjs: titles, descriptions, `meta.json` navigation, and every `/docs/…` link and
   `#anchor`; scripts/check-compat.mjs: the compatibility page against the repo's versions and size budgets;
-  scripts/check-registry.mjs: every registry item has its files and a page, every icon a plugin names is drawn),
+  scripts/check-registry.mjs: every registry item has its files and a page, names the `@typstream/editor-react`
+  minor its hooks are in (`@^0.2.0`: the package's, or the next where a changeset releases it), every icon a plugin
+  names is drawn),
   `check-types`. Needs the packages built
   (turbo's `^build`) and engine-wasm's `dist/` for the live examples.
 - Pages are `content/docs/**/*.mdx`, listed in each folder's `meta.json`. `title` and `description` are required: the

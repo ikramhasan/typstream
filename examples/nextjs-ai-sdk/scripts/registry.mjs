@@ -41,6 +41,15 @@ try {
     env: { ...process.env, REGISTRY_URL: base },
     stdio: check ? "pipe" : "inherit",
   });
+  // typstream's packages are this workspace's (`workspace:*`): the version the items name may not be on npm yet.
+  for (const file of readdirSync(out).filter((f) => f.endsWith(".json"))) {
+    const path = join(out, file);
+    const json = JSON.parse(readFileSync(path, "utf8"));
+    for (const item of json.items ?? [json])
+      if (item.dependencies)
+        item.dependencies = item.dependencies.map((d) => d.replace(/^(@typstream\/[^@]+)@.*$/, "$1"));
+    writeFileSync(path, JSON.stringify(json));
+  }
   if (check) {
     // What `shadcn add` writes: each item's files, under the example's components/ (its aliases are the
     // website's, so the imports come out as they are in the registry).

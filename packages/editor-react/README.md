@@ -18,19 +18,22 @@ import { TypstEditor } from "@/components/typst-editor/typst-editor";
 <TypstEditor source={source} onChange={setSource} plugins={[htmlCompat, universe, edu]} layout="fit-width" />;
 ```
 
-Or build your own UI on the hooks:
+Or compose it from the registry's pieces, or your own on the hooks: the editor is in context, as Plate's is.
 
 ```tsx
-import { EditorPages, useTypstEditor } from "@typstream/editor-react";
+import { EditorPages, TypstEditorProvider, useTypstEditor } from "@typstream/editor-react";
 
 const editor = useTypstEditor({ source, onChange: setSource });
-<div {...editor.rootProps}>
-  <MyToolbar editor={editor} />
-  <EditorPages editor={editor} />
-</div>;
+<TypstEditorProvider editor={editor}>
+  <div {...editor.rootProps}>
+    <MyToolbar /> {/* useToolbarItem("strong"), useMarkToolbarButton("emph"), useFixedToolbar(), … */}
+    <EditorPages />
+  </div>
+</TypstEditorProvider>;
 ```
 
-0.1's prebuilt `<TypstEditor>` is now the registry's: the same props, installed into your app.
+0.1's prebuilt `<TypstEditor>` is now the registry's, installed into your app; its toolbar props are gone: compose
+the toolbars in JSX instead.
 
 - Install the editor: https://typstream.vercel.app/docs/editor
 - The hooks: https://typstream.vercel.app/docs/reference/editor-react

@@ -1,7 +1,8 @@
 // Builds the editor's shadcn registry (#176): `shadcn build` writes public/r/<item>.json from
 // registry.json and components/typst-editor/. Items name each other by URL; registry.json names
-// production's, and REGISTRY_URL (else SITE_URL's /r, else a Vercel preview's own) puts another base in the built
-// files, so a PR preview or a local server (examples/nextjs-ai-sdk's `registry:sync`) installs its own pieces.
+// production's, and REGISTRY_URL (else SITE_URL's /r) puts another base in the built files, so a local server
+// (examples/nextjs-ai-sdk's `registry:sync`) installs its own pieces. A PR preview's items name production's: its
+// address is known only after the build, and it is behind Vercel Authentication, which the CLI can't pass.
 //
 //   node scripts/registry.mjs [--out <dir>]
 
@@ -15,9 +16,8 @@ const site = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PRODUCTION = "https://typstream.vercel.app/r";
 const arg = process.argv.indexOf("--out");
 const out = resolve(site, arg > 0 ? process.argv[arg + 1] : "public/r");
-// The site's address: REGISTRY_URL, else SITE_URL's /r (production's), else the deployment's own (a Vercel preview's
-// VERCEL_URL), else production's.
-const origin = process.env.SITE_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "");
+// The site's address: REGISTRY_URL, else SITE_URL's /r (production's), else production's.
+const origin = process.env.SITE_URL ?? "";
 const base = (process.env.REGISTRY_URL || (origin ? `${origin.replace(/\/$/, "")}/r` : PRODUCTION)).replace(/\/$/, "");
 
 // The CLI's file: its package exports no package.json, but its main entry is in dist/.

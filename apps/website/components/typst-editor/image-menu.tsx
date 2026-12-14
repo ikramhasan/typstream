@@ -132,12 +132,12 @@ export function UploadVeils() {
           key={v.id}
           data-slot="upload-veil"
           data-small={v.small ? "" : undefined}
-          className="pointer-events-none z-[2] flex animate-in items-center justify-center rounded-xs bg-white/55 outline-2 -outline-offset-2 outline-primary fade-in-0"
+          className="pointer-events-none z-[2] flex animate-in items-center justify-center rounded-xs bg-white/55 outline-2 -outline-offset-2 outline-primary fade-in-0 motion-reduce:animate-none"
           style={v.style}
           aria-hidden="true"
         >
           <span className="inline-flex items-center gap-1.5 rounded-full bg-popover px-2.5 py-1 text-xs whitespace-nowrap shadow-sm">
-            <span className="size-3.5 animate-spin rounded-full border-2 border-primary/25 border-t-primary" />
+            <span className="size-3.5 animate-spin rounded-full border-2 border-primary/25 border-t-primary motion-reduce:[animation-duration:2.4s]" />
             {!v.small && <b className="font-medium">Uploading…</b>}
           </span>
         </div>
@@ -147,7 +147,7 @@ export function UploadVeils() {
       </p>
       {u.error && (
         <div
-          className="z-[4] flex max-w-[min(480px,calc(100vw-32px))] -translate-x-1/2 animate-in items-center gap-3 rounded-lg bg-foreground py-2 pr-2 pl-3.5 text-background shadow-lg fade-in-0"
+          className="z-[4] flex max-w-[min(480px,calc(100vw-32px))] -translate-x-1/2 animate-in items-center gap-3 rounded-lg bg-foreground py-2 pr-2 pl-3.5 text-background shadow-lg fade-in-0 motion-reduce:animate-none"
           role="alert"
           style={u.errorStyle}
         >

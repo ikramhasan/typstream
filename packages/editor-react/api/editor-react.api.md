@@ -594,6 +594,7 @@ export interface ToolbarItemState {
     readonly item: ToolbarItem | null;
     readonly pressed: boolean | undefined;
     run(command?: EditorCommand): void;
+    readonly shown: string | null;
     readonly value: string | null;
 }
 

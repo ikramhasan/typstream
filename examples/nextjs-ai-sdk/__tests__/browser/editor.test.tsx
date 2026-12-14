@@ -399,6 +399,8 @@ describe("<TypstEditor>", () => {
     const { view } = await mount("Hello world.", [htmlCompat, fonts]);
     // Showing the family, named Font.
     const button = () => screen.getByRole("button", { name: "Font" });
+    // Before any edit, with no font in the source: the one the pages have, once they are laid out.
+    await waitFor(() => button().textContent === "Libertinus Serif", 5000, "for the laid-out font");
     act(() => view.select({ anchor: 6, head: 11 }));
     await userEvent.click(button());
     // The short lists: Typst's own families and the plugin's.
@@ -643,6 +645,18 @@ describe("<TypstEditor>", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     await userEvent.keyboard("{Control>}z{/Control}");
     expect(view.state.text).toBe(`${before}\\/`);
+
+    // A press outside it closes it, a toolbar button's too (the button keeps the document's focus).
+    await userEvent.keyboard("{Enter}/eq");
+    await waitFor(() => !!screen.queryByRole("menuitem", { name: /^Equation/ }), 5000, "for the slash menu");
+    const text = view.state.text;
+    // On the toolbar, past its buttons: nothing is done, and the document keeps the focus.
+    const bar = screen.getByRole("toolbar");
+    const box = bar.getBoundingClientRect();
+    await userEvent.click(bar, { position: { x: box.width - 4, y: box.height / 2 } });
+    await waitFor(() => !screen.queryByRole("menu"), 5000, "for the menu to go");
+    expect(view.state.text).toBe(text);
+    expect(view.focused).toBe(true);
   });
 
   it("shows the floating toolbar once the pointer is released, clear of the selection's line", async () => {
@@ -1194,6 +1208,13 @@ describe("<TypstEditor>: bars and names", () => {
     await waitFor(() => !!screen.queryByRole("textbox", { name: /^Formula/ }), 5000, "for the field");
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: /^Formula/ }));
     expect(view.state.text).toBe(source);
+    // Shift+Tab out of it closes it too: the panel's Delete, above the field, isn't among its keys.
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    await waitFor(() => view.focused, 5000, "for the keys back on the page");
+    expect(screen.queryByRole("textbox", { name: /^Formula/ })).toBeNull();
+    expect(view.state.text).toBe(source);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => !!screen.queryByRole("textbox", { name: /^Formula/ }), 5000, "for the field");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => view.focused, 5000, "for the keys back on the page");
     expect(view.state.selection.node).toBe(true);

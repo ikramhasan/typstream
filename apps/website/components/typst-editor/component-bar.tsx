@@ -260,7 +260,8 @@ function ComponentForm({
 /**
  * A form in a panel by its component (under it, or above its bar where there is no room under), that
  * follows it as it grows: the keyboard starts in its first field; Enter in a one-line field, Tab past
- * its ends, Escape or a press outside close it.
+ * its ends, Escape or a press outside close it. A `header` (the component's name and Delete) is above
+ * the form, outside its keys: the focus never starts there, and Shift+Tab from the first field closes it.
  */
 function FormPanel({
   view,
@@ -269,6 +270,7 @@ function FormPanel({
   onClose,
   ignore,
   select = true,
+  header,
   children,
 }: {
   view: EditorView;
@@ -277,10 +279,11 @@ function FormPanel({
   onClose: () => void;
   ignore?: RefObject<HTMLElement | null>;
   select?: boolean;
+  header?: ReactNode;
   children: ReactNode;
 }) {
   const keys = useFormKeys(onClose, select);
-  const panel = keys.ref;
+  const panel = useRef<HTMLDivElement>(null);
   useDismiss(panel, onClose, {
     ignore,
     // Firefox and WebKit don't blur a field the form takes away: the keys go back to the document here.
@@ -303,9 +306,12 @@ function FormPanel({
       data-slot="component-form"
       className={cn(PANEL, "z-40 w-[280px]")}
       style={placed ?? { left: 0, top: 0, opacity: 0 }}
-      onKeyDown={keys.onKeyDown}
     >
-      {children}
+      {header}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys of the fields inside */}
+      <div ref={keys.ref} className="contents" onKeyDown={keys.onKeyDown}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -322,7 +328,7 @@ export function ComponentBar() {
       <div
         ref={b.ref}
         data-slot="component-bar"
-        className="z-50 flex animate-in flex-wrap items-center gap-px rounded-lg bg-popover p-0.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 fade-in-0"
+        className="z-50 flex animate-in flex-wrap items-center gap-px rounded-lg bg-popover p-0.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 fade-in-0 motion-reduce:animate-none"
         role="toolbar"
         aria-label={label}
         aria-hidden={merged || undefined}
@@ -399,18 +405,26 @@ export function ComponentBar() {
         </FormPanel>
       )}
       {merged && b.field && spec && b.shown && (
-        <FormPanel view={view} label={label} anchor={b.anchor} select={false} onClose={() => b.setFieldOpen(false)}>
-          {/* The bar's name and Delete, at the top of the field's panel. */}
-          <div className="flex items-center gap-1.5 text-[13px] font-semibold [&_svg]:size-[15px]">
-            <EditorIcon name={b.icon} />
-            {label}
-            <HintButton
-              label={`Delete the ${label.toLowerCase()}`}
-              icon="trash"
-              className="ml-auto"
-              onClick={b.remove}
-            />
-          </div>
+        <FormPanel
+          view={view}
+          label={label}
+          anchor={b.anchor}
+          select={false}
+          onClose={() => b.setFieldOpen(false)}
+          // The bar's name and Delete, at the top of the field's panel.
+          header={
+            <div className="flex items-center gap-1.5 text-[13px] font-semibold [&_svg]:size-[15px]">
+              <EditorIcon name={b.icon} />
+              {label}
+              <HintButton
+                label={`Delete the ${label.toLowerCase()}`}
+                icon="trash"
+                className="ml-auto"
+                onClick={b.remove}
+              />
+            </div>
+          }
+        >
           <ComponentForm view={view} component={component} spec={spec} params={[b.field]} />
         </FormPanel>
       )}

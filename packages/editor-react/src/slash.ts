@@ -23,6 +23,7 @@ import {
 } from "react";
 import { useEditorRef, useReadyView } from "./context";
 import { useEditorFrame } from "./hooks";
+import { SEL } from "./keys";
 
 /**
  * How well an item matches what was typed after `/`, lower first, `null` for no match: its name's
@@ -248,7 +249,7 @@ export interface SlashMenu {
 /**
  * The slash menu: the insert items at the caret, filtered by what is typed after the `/`. The
  * typing is the document's, so a `/` that wasn't meant for the menu stays as typed: the menu goes
- * when nothing matches (for good at a space, `/2 = 0.5`), and on Escape. Up, Down, Home, End and
+ * when nothing matches (for good at a space, `/2 = 0.5`), on Escape and on a press outside it. Up, Down, Home, End and
  * Enter are the menu's while it shows.
  * @beta
  */
@@ -336,6 +337,18 @@ export const useSlashMenu = (): SlashMenu => {
     return new DOMRect(host + left.current, caret.top, 0, caret.height);
   }, [view]);
   const open = !!session && !over && found.length > 0;
+  // A press anywhere but the menu closes it, a toolbar's too (its buttons keep the document's focus).
+  useEffect(() => {
+    if (!open) return;
+    const doc = list.current?.ownerDocument ?? document;
+    const press = (e: PointerEvent) => {
+      // The menu: the chrome the list is in (its layer), else the list; a UI without `listRef` keeps it open.
+      const menu = list.current?.closest(SEL.chrome) ?? list.current;
+      if (menu && !menu.contains(e.target as Node)) onClose();
+    };
+    doc.addEventListener("pointerdown", press, true);
+    return () => doc.removeEventListener("pointerdown", press, true);
+  }, [open, onClose]);
   return {
     open,
     found,

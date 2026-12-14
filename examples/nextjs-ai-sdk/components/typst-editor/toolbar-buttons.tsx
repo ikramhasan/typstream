@@ -15,7 +15,6 @@ import {
   type EditorCommand,
   type EditorState,
   type EditorView,
-  laidOutText,
   REPLACE_KEY,
   type ToolbarItem,
   type ToolbarItemState,
@@ -293,8 +292,6 @@ function PromptButton({ item, look, disabled }: { item: ToolbarItem; look: Look;
 
 /** An item as its kind draws it. */
 function ItemControl({ state, look }: { state: ToolbarItemState; look: Look }) {
-  const editor = useEditorRef();
-  const view = editor.view as EditorView;
   const { item, disabled, value } = state;
   if (!item) return null;
   if (item.prompt) return <PromptButton item={item} look={look} disabled={disabled} />;
@@ -317,7 +314,7 @@ function ItemControl({ state, look }: { state: ToolbarItemState; look: Look }) {
         <FontPicker
           label={look.label}
           value={value}
-          shown={value ?? laidOutText(view)?.font ?? null}
+          shown={state.shown}
           options={item.picker.options}
           onSelect={pick}
           disabled={disabled}

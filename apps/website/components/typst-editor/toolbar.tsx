@@ -25,7 +25,8 @@ import { createPortal } from "react-dom";
 import { EditorPopoverContent, Hint, ToolButton, ToolSeparator } from "@/components/typst-editor/editor-ui";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 
-const BAR = "sticky top-0 z-30 mb-3 min-h-10 rounded-3xl bg-muted";
+// Not on paper: the browser's own print (Ctrl+P is the editor's, the pages alone) has the pages only.
+const BAR = "sticky top-0 z-30 mb-3 min-h-10 rounded-3xl bg-muted print:hidden";
 
 /** The ⋮ button, and the row of what didn't fit, as Google Docs opens it under the toolbar. */
 function MoreMenu({ children }: { children: ReactNode }) {

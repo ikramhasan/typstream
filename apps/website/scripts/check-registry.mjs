@@ -1,6 +1,8 @@
 // Checks the editor's shadcn registry (#176) without building it (the `test` script):
 //   - every item in registry.json has its files, and a docs page (content/docs/editor/components/) that installs it;
 //   - every registry item another names by URL exists;
+//   - every item names the minor of @typstream/editor-react whose hooks it imports (`@^0.2.0`): the package's, or the
+//     next one where a changeset releases it (the registry goes live with the merge, npm with the release after);
 //   - every icon the editor's own plugins and edu's and mindmap's components name is one icons.tsx draws (a name it
 //     doesn't know draws a square).
 
@@ -22,7 +24,20 @@ const pages = readdirSync(pagesDir)
   .filter((f) => f.endsWith(".mdx"))
   .map((f) => readFileSync(join(pagesDir, f), "utf8"));
 
+// The minor the items need: in 0.x a minor breaks, so `^0.<minor>.0` keeps an app on the hooks they were written for.
+const [major, minor] = JSON.parse(readFileSync(join(site, "../../packages/editor-react/package.json"), "utf8"))
+  .version.split(".")
+  .map(Number);
+const changesets = join(site, "../../.changeset");
+const releasing = readdirSync(changesets).some(
+  (f) => f.endsWith(".md") && /^"@typstream\/editor-react": minor$/m.test(readFileSync(join(changesets, f), "utf8")),
+);
+const wanted = `@typstream/editor-react@^${major}.${releasing ? minor + 1 : minor}.0`;
+
 for (const item of registry.items) {
+  for (const dep of item.dependencies ?? [])
+    if (dep.startsWith("@typstream/editor-react") && dep !== wanted)
+      errors.push(`${item.name}: depends on ${dep}, not ${wanted} (the minor its hooks are in)`);
   for (const f of item.files) if (!existsSync(join(site, f.path))) errors.push(`${item.name}: no ${f.path}`);
   if (!pages.some((p) => p.includes(`add ${PRODUCTION}/${item.name}.json`)))
     errors.push(`${item.name}: no page in content/docs/editor/components/ installs it`);

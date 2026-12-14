@@ -30,7 +30,7 @@ serving the engine.
 | --- | --- |
 | [`typstream`](packages/typstream) | `<Typstream>` with the defaults an app wants (html-compat, the math font, Typst packages). |
 | [`@typstream/react`](packages/react) | `<Typstream>`, `TypstreamProvider`, `useTypstream()`. |
-| [`@typstream/editor-react`](packages/editor-react) | `<TypstEditor>`: a document edited on its own pages, with toolbars, menus and forms for components (beta). |
+| [`@typstream/editor-react`](packages/editor-react) | The editor's headless React layer: `useTypstEditor()`, `<EditorPages>` and a hook per tool; its UI is a [shadcn registry](https://typstream.vercel.app/docs/editor) you install into your app (beta). |
 | [`@typstream/editor-core`](packages/editor-core) | The editor without a framework: caret, selection and commands over the engine's layout, plugins (beta). |
 | [`@typstream/dom`](packages/dom) | Framework-free renderers: HTML blocks, pages on canvases, render islands, standalone HTML export. |
 | [`@typstream/engine`](packages/engine) | The compile worker and its main-thread client: scheduling, watchdog, last good render, fallback. |

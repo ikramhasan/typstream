@@ -88,7 +88,7 @@ export function Hint({
       }}
     >
       <TooltipTrigger render={children} />
-      <TooltipContent {...chromeProps}>
+      <TooltipContent {...chromeProps} className="print:hidden">
         {label}
         {keys.map((k) => (
           <Kbd key={k}>{k}</Kbd>
@@ -250,7 +250,7 @@ export function usePopup() {
  * would go to it).
  */
 const POPUP =
-  "z-50 origin-(--transform-origin) rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none";
+  "z-50 origin-(--transform-origin) rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none print:hidden";
 
 /**
  * A menu's popup (shadcn's DropdownMenuContent, kept inside the editor's pane), the focus back where
@@ -369,13 +369,16 @@ export function EditorPopoverContent({
   );
 }
 
-/** A layer on the page for what floats over the pages (bars, panels, the find bar): above them, the editor's chrome. */
+/**
+ * A layer on the page for what floats over the pages (bars, panels, the find bar): above them, the
+ * editor's chrome, and not on paper.
+ */
 export function EditorLayer({ children }: { children: ReactNode }) {
   // At once, not after a mount effect: what is in it is measured by its owner as it renders (the
   // chrome renders only in the browser, once the editor is there).
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div {...chromeProps} className="contents text-sm text-popover-foreground">
+    <div {...chromeProps} className="contents text-sm text-popover-foreground print:hidden">
       {children}
     </div>,
     document.body,
