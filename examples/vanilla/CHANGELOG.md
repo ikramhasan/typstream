@@ -1,5 +1,23 @@
 # @typstream/example-vanilla
 
+## 0.0.4
+
+### Patch Changes
+
+- Updated dependencies [15bed91]
+- Updated dependencies [db54d2e]
+- Updated dependencies [cb327aa]
+- Updated dependencies [1d5e472]
+- Updated dependencies [6983888]
+- Updated dependencies [720676e]
+- Updated dependencies [c3f66ff]
+- Updated dependencies [58268aa]
+  - @typstream/engine@0.3.0
+  - @typstream/engine-wasm@0.3.0
+  - @typstream/dom@0.3.0
+  - @typstream/html-compat@0.1.3
+  - @typstream/universe@0.1.3
+
 ## 0.0.3
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @typstream/example-vite-react
 
+## 0.0.4
+
+### Patch Changes
+
+- Updated dependencies [15bed91]
+- Updated dependencies [1d5e472]
+- Updated dependencies [58268aa]
+  - typstream@0.3.0
+
 ## 0.0.3
 
 ### Patch Changes

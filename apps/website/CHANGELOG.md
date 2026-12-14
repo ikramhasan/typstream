@@ -1,5 +1,21 @@
 # @typstream/website
 
+## 0.0.4
+
+### Patch Changes
+
+- Updated dependencies [15bed91]
+- Updated dependencies [1d5e472]
+- Updated dependencies [a0145ed]
+- Updated dependencies [58268aa]
+  - @typstream/core@0.3.0
+  - typstream@0.3.0
+  - @typstream/editor-react@0.2.0
+  - @typstream/editor-core@0.2.0
+  - @typstream/edu@0.2.1
+  - @typstream/heal@0.3.0
+  - @typstream/mindmap@0.2.1
+
 ## 0.0.3
 
 ### Patch Changes

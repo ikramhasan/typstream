@@ -1,5 +1,27 @@
 # @typstream/dom
 
+## 0.3.0
+
+### Minor Changes
+
+- 15bed91: Copy a document, formatted, for a paste into Google Docs, Word or LibreOffice (beta): `copyToClipboard()` on `useTypstream()`, the `<Typstream>` handle and `mountTypstream`, and `copyDocument(doc.exportClipboard())` from `@typstream/dom` for an `EngineDocument`. It writes `text/html` and `text/plain` in one `ClipboardItem`, starting the write within the click (Safari). The HTML comes from the DOCX export's document model (`export/clipboard` in the protocol, `ClipboardContent`; `@typstream/docx/clipboard`'s `writeClipboard`, loaded by the worker on the first copy): fonts with a family Google Docs knows after them, sizes, colours, headings, lists, tables, pictures, and equations as Word's math with a picture of Typst's drawing, or text, for the other programs. engine-wasm's `compile_docx_model` takes `equation_pictures`. `exportClipboard()` returns the HTML and text for writing them yourself. `@typstream/node`'s protocol server exports it too, and now sends the pictures of a DOCX export.
+- 1d5e472: DOCX exports can embed their fonts as subsets of the glyphs the document uses: `exportDocx({ fonts: "subset" })`, `render(source, "docx", { fonts: "subset" })` in `@typstream/node`, `ExportParams.fonts` in the protocol (`DocxFonts`). A two-page brief in Liberation Sans goes from 481 KB to 113 KB, a worksheet from 1.3 MB to 141 KB. A subset keeps every glyph id where it was and the tables Word shapes text and lays equations out with (`GSUB`, `GPOS`, `GDEF`, `MATH`), with Basic Latin and Latin-1 always in it; a character typed later that it lacks shows in a fallback font. Whole fonts stay the default (`fonts: "full"`), so text typed into the file keeps its font. engine-wasm's `compile_docx_model` takes `subsetFonts`; dom's `TypstreamDocxExportOptions` is what `exportDocx` takes in dom, React and typstream.
+- 58268aa: A document in your page's server-rendered HTML, for search engines, link previews and readers without JavaScript, and for the first paint (beta). `@typstream/node`'s `renderStaticHtml(source, options?)` returns `{ html, text, title, description, source }`: HTML that typstream writes tag by tag from the laid-out pages (`@typstream/docx/static`'s `writeStaticHtml`, sharing the clipboard writer's flow), never from Typst's HTML export, which keeps a document's `html.elem` scripts: headings, lists, tables, equations as MathML, pictures with alternative text, inline styles, and no scripts, event handlers, stylesheets, classes or comments; links only to `http:`, `https:`, `mailto:` and `tel:` URLs. It heals the document in final mode first, as `<Typstream>` does, and puts pictures inline, leaves them out, or gives them the URLs a function returns. `<Typstream staticHtml>` renders it inside the component's element on the server and keeps it through hydration until the engine has drawn the document; `mountTypstream` removes children marked `data-typstream-static` (`STATIC_HTML_ATTRIBUTE`) once it shows the first artifact. Under Trusted Types enforcement, `staticHtml` goes through the `typstream` policy when the component mounts in the browser or the value changes while shown.
+  
+  `@typstream/node`'s `validate`, `render`, `fixLoop` and `renderStaticHtml` take `plugins`, applied as the browser's engine applies them: their preambles and files, the Typst packages they allow (fetched when a document imports them, checked against their integrity, another version substituted with a warning, through `@typstream/engine/server`'s package store), their file generators, and their heal rules for `validate`'s lint. Font catalogues aren't loaded on the server: Typst's "unknown font family" warning says so.
+  
+  engine-wasm's DOCX model gives each picture the text Typst drew in it (`text`: a CeTZ canvas's labels, a Mermaid diagram's), static HTML's alternative text where the picture has no description. The clipboard writer escapes font names for CSS and keeps only hex colours.
+  
+  `renderStaticHtml`'s docs explain why not to put `render(source, "html")` in a page: the troubleshooting page used to suggest it.
+
+### Patch Changes
+
+- Updated dependencies [15bed91]
+- Updated dependencies [1d5e472]
+- Updated dependencies [58268aa]
+  - @typstream/core@0.3.0
+  - @typstream/engine@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes
