@@ -1,5 +1,13 @@
 # @typstream/heal
 
+## 0.3.0
+
+### Patch Changes
+
+- Updated dependencies [15bed91]
+- Updated dependencies [1d5e472]
+  - @typstream/core@0.3.0
+
 ## 0.2.0
 
 ### Patch Changes

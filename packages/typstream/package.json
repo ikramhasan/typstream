@@ -1,6 +1,6 @@
 {
   "name": "typstream",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Render Typst streamed from an LLM, live, in React: import { Typstream } from \"typstream\".",
   "license": "MIT",
   "repository": {
