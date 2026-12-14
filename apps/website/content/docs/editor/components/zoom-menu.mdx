@@ -1,0 +1,30 @@
+---
+title: Zoom menu
+description: "The zoom menu: Fit (the editor's width), or 50 to 200% of the pages' size, wider pages scrolling sideways."
+icon: ZoomIn
+---
+
+`editor.zoom` and `editor.setZoom` underneath; `ZOOMS` are its steps. The `layout` option is the zoom the editor
+starts with (`fit-width` is Fit).
+
+<EditorPreview>
+```typst
+Zoom in with the toolbar's zoom menu.
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-zoom-menu.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { ZoomMenu } from "@/components/typst-editor/zoom-menu";
+
+<ZoomMenu />;
+```

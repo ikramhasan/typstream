@@ -1,18 +1,28 @@
-// The editor playground (#36): <TypstEditor> on the real worker with the plugins an app uses, the
+// The editor playground (#36): the registry's editor (apps/website/components/typst-editor/, composed
+// as an app composes it) on the real worker with the plugins an app uses, the
 // source it writes beside it, and how long the pages take to catch up with a key. `window.typstreamEditor`
 // holds the view and the document, for driving it from a browser's console or a test.
 
-import type { EditorView } from "@typstream/editor-core";
-import { TypstEditor, type TypstEditorHandle } from "@typstream/editor-react";
+import {
+  EditorPages,
+  type EditorView,
+  type EngineDocument,
+  TypstEditorProvider,
+  useTypstEditor,
+} from "@typstream/editor-react";
 import { edu } from "@typstream/edu";
-import type { EngineDocument } from "@typstream/engine";
 import { googleFonts } from "@typstream/google-fonts";
 import { htmlCompat } from "@typstream/html-compat";
 import { mindmap } from "@typstream/mindmap";
 import { TypstreamProvider } from "@typstream/react";
 import { universe } from "@typstream/universe";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { FixedToolbarButtons } from "@/components/typst-editor/fixed-toolbar-buttons";
+import { FloatingToolbar } from "@/components/typst-editor/floating-toolbar";
+import { FloatingToolbarButtons } from "@/components/typst-editor/floating-toolbar-buttons";
+import { FixedToolbar } from "@/components/typst-editor/toolbar";
+import { EditorOverlays, EditorRoot } from "@/components/typst-editor/typst-editor";
 import { sharedEngine } from "../engine";
 import { SAMPLES } from "./samples";
 import "./editor.css";
@@ -25,15 +35,14 @@ declare global {
   }
 }
 
-/** Keys pressed and when, until the pages show the text they made. */
-const useLatency = (view: EditorView | null, handle: { current: TypstEditorHandle | null }) => {
+/** Keys pressed and when, until the pages show the text they made; `window.typstreamEditor` with them. */
+const useLatency = (view: EditorView | null, doc: EngineDocument | null) => {
   const [stats, setStats] = useState({ last: 0, median: 0, compiles: 0, compileMs: 0 });
   useEffect(() => {
-    // The handle holds the document once the editor's render is committed: here.
-    const doc = handle.current?.document;
     if (!view || !doc) return;
     const latencies: number[] = [];
-    if (window.typstreamEditor) window.typstreamEditor.latencies = latencies;
+    // The console's handle, with the array the timings go to.
+    window.typstreamEditor = { view, doc, latencies };
     let pressed: number | null = null;
     let compiles = 0;
     const onKey = () => {
@@ -66,16 +75,51 @@ const useLatency = (view: EditorView | null, handle: { current: TypstEditorHandl
       off();
       view.element.removeEventListener("keydown", onKey, true);
     };
-  }, [view, handle]);
+  }, [view, doc]);
   return stats;
+};
+
+type Stats = ReturnType<typeof useLatency>;
+
+const Layout = memo(function Layout() {
+  return (
+    <EditorRoot className="ed-editor">
+      <FixedToolbar>
+        <FixedToolbarButtons />
+      </FixedToolbar>
+      <EditorPages />
+      <FloatingToolbar>
+        <FloatingToolbarButtons />
+      </FloatingToolbar>
+      <EditorOverlays />
+    </EditorRoot>
+  );
+});
+
+/** The editor, composed from the registry's pieces, and how long its pages take after a key. */
+const Editor = ({
+  source,
+  onChange,
+  onStats,
+}: {
+  source: string;
+  onChange: (s: string) => void;
+  onStats: (s: Stats) => void;
+}) => {
+  const editor = useTypstEditor({ source, onChange, layout: "fit-width", autoFocus: true });
+  const stats = useLatency(editor.view, editor.document);
+  useEffect(() => onStats(stats), [stats, onStats]);
+  return (
+    <TypstEditorProvider editor={editor}>
+      <Layout />
+    </TypstEditorProvider>
+  );
 };
 
 const App = () => {
   const [sample, setSample] = useState(() => new URLSearchParams(location.search).get("sample") ?? "worksheet");
   const [source, setSource] = useState(SAMPLES[sample] ?? "");
-  const handle = useRef<TypstEditorHandle>(null);
-  const [view, setView] = useState<EditorView | null>(null);
-  const stats = useLatency(view, handle);
+  const [stats, setStats] = useState<Stats>({ last: 0, median: 0, compiles: 0, compileMs: 0 });
 
   return (
     <TypstreamProvider engine={sharedEngine()} plugins={PLUGINS}>
@@ -100,25 +144,7 @@ const App = () => {
           </span>
         </header>
         <main className="ed-main">
-          <TypstEditor
-            key={sample}
-            ref={handle}
-            className="ed-editor"
-            source={source}
-            onChange={setSource}
-            layout="fit-width"
-            autoFocus
-            onReady={(v) => {
-              window.typstreamEditor = {
-                view: v,
-                get doc() {
-                  return handle.current?.document ?? null;
-                },
-                latencies: [],
-              };
-              setView(v);
-            }}
-          />
+          <Editor key={sample} source={source} onChange={setSource} onStats={setStats} />
           <pre className="ed-source" data-testid="source">
             {source}
           </pre>

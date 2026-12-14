@@ -1,0 +1,69 @@
+---
+title: Typst editor
+description: "The whole editor, composed from the pieces with the default toolbars, and EditorRoot and EditorOverlays to compose your own."
+icon: PenLine
+---
+
+`<TypstEditor>` is the pieces put together: `<TypstEditorProvider>` around [`<EditorRoot>`](#editorroot), the
+[fixed toolbar](/docs/editor/components/toolbar) with its [default buttons](/docs/editor/components/fixed-toolbar-buttons),
+[`<EditorPages>`](/docs/reference/editor-react#editorpages), the
+[floating toolbar](/docs/editor/components/floating-toolbar) with [its buttons](/docs/editor/components/floating-toolbar-buttons),
+and [`<EditorOverlays>`](#editoroverlays). It takes `useTypstEditor`'s options
+([`TypstEditorOptions`](/docs/reference/editor-react#usetypsteditor): `source`, `onChange`, `plugins`,
+`editorPlugins`, `preamble`, `template`, `inputs`, `files`, `uploadImage`, `onUploadingChange`, `onFilesChange`,
+`resolveImage`, `engine`, `layout`, `autoFocus`, `readOnly`, `placeholder`, `onReady`), with `className` and `style`
+for its root. For other toolbars or another layout, compose the same pieces ([Customising](/docs/editor/customizing)).
+
+<EditorPreview>
+```typst
+= Quiz
+
+#question(points: 2)[Name the capital of France.]
+
+#table(columns: 2, [Country], [Capital], [Spain], [Madrid])
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/typst-editor.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { TypstEditor } from "@/components/typst-editor/typst-editor";
+
+<TypstEditor source={source} onChange={setSource} plugins={[htmlCompat, universe, edu]} layout="fit-width" />;
+```
+
+### EditorRoot
+
+The element around a composed editor's toolbars and pages, inside `<TypstEditorProvider>`: menus and bars stay inside
+it, a press on the room between its controls leaves the caret in the document, and it says why if the editor
+couldn't start. It holds a `TooltipProvider` for the buttons' tooltips.
+
+### EditorOverlays
+
+What floats over the pages besides the floating toolbar: the [component bar](/docs/editor/components/component-bar),
+the [equation panel](/docs/editor/components/equation-panel), the [slash menu](/docs/editor/components/insert-menu),
+the [find bar](/docs/editor/components/find-bar) and the [upload veils](/docs/editor/components/image-menu).
+
+```tsx
+const editor = useTypstEditor({ source, onChange });
+<TypstEditorProvider editor={editor}>
+  <EditorRoot>
+    <FixedToolbar>
+      <FixedToolbarButtons />
+    </FixedToolbar>
+    <EditorPages />
+    <FloatingToolbar>
+      <FloatingToolbarButtons />
+    </FloatingToolbar>
+    <EditorOverlays />
+  </EditorRoot>
+</TypstEditorProvider>;
+```

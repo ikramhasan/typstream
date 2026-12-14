@@ -4,64 +4,651 @@
 
 ```ts
 
+import { Component } from '@typstream/editor-core';
 import { ComponentSpec } from '@typstream/editor-core';
 import { createEditorPlugin } from '@typstream/editor-core';
 import { CSSProperties } from 'react';
 import { DocumentOptions } from '@typstream/engine';
 import { EditorCommand } from '@typstream/editor-core';
+import { EditorParamSpec } from '@typstream/core';
 import { EditorPlugin } from '@typstream/editor-core';
+import { EditorSchema } from '@typstream/editor-core';
+import { EditorState } from '@typstream/editor-core';
 import { EditorView } from '@typstream/editor-core';
 import { Engine } from '@typstream/engine';
 import { EngineDocument } from '@typstream/engine';
 import { FileDelta } from '@typstream/core';
+import { FindMatch } from '@typstream/editor-core';
+import { FindOptions } from '@typstream/editor-core';
+import { FocusEvent as FocusEvent_2 } from 'react';
 import { InputRule } from '@typstream/editor-core';
 import { InsertItem } from '@typstream/editor-core';
+import { KeyboardEvent as KeyboardEvent_2 } from 'react';
+import { MouseEvent as MouseEvent_2 } from 'react';
 import * as react from 'react';
 import { ReactNode } from 'react';
+import { RefObject } from 'react';
+import { Selection as Selection_2 } from '@typstream/editor-core';
+import { TableModel } from '@typstream/editor-core';
 import { ToolbarItem } from '@typstream/editor-core';
+import { Transaction } from '@typstream/editor-core';
+import * as _typstream_editor_core from '@typstream/editor-core';
 import { TypstreamPlugin } from '@typstream/core';
+
+// @beta
+export const APPLE: boolean;
+
+// @beta
+export interface BarChoice {
+    active: boolean;
+    label: string;
+    source: string;
+    title: string;
+}
+
+// @beta
+export interface Box {
+    bottom: number;
+    left: number;
+    right: number;
+    top: number;
+}
+
+// @beta
+export const canRun: (view: EditorView, item: ToolbarItem) => boolean;
+
+// @beta
+export const chromeProps: {
+    readonly "data-typst-editor-chrome": "";
+};
+
+export { Component }
+
+// @beta
+export interface ComponentBar {
+    anchor(): Box | null;
+    readonly barParams: readonly EditorParamSpec[];
+    readonly component: Component | null;
+    readonly field: EditorParamSpec | undefined;
+    readonly fieldOpen: boolean;
+    readonly formParams: readonly EditorParamSpec[];
+    readonly icon: string;
+    readonly label: string;
+    readonly ref: RefObject<HTMLDivElement | null>;
+    remove(): void;
+    run(command: Parameters<EditorView["run"]>[0]): void;
+    setFieldOpen(open: boolean): void;
+    setSettings(open: boolean): void;
+    readonly settings: boolean;
+    readonly shown: boolean;
+    readonly spec: ComponentSpec | undefined;
+    readonly style: CSSProperties;
+    readonly table: TableModel | null;
+}
+
+// @beta
+export interface ComponentField {
+    readonly max: number | undefined;
+    onChange(source: string | null): void;
+    readonly param: EditorParamSpec;
+    read(): string | null;
+    readonly value: string | null;
+}
+
+// @beta
+export const componentFields: (view: EditorView, component: Component, spec: ComponentSpec, params?: readonly EditorParamSpec[]) => ComponentField[];
 
 export { ComponentSpec }
 
 export { createEditorPlugin }
 
-// @beta
-export const EDITOR_CSS: string;
+// @public
+export const display: (param: EditorParamSpec, source: string | null) => string;
 
 export { EditorCommand }
 
+// @beta
+export const EditorPages: (input: EditorPagesProps) => react.JSX.Element;
+
+// @beta
+export interface EditorPagesProps {
+    className?: string;
+    style?: CSSProperties;
+}
+
+export { EditorParamSpec }
+
 export { EditorPlugin }
 
+// @beta
+export const EditorReady: (input: EditorReadyProps) => ReactNode;
+
+// @beta
+export interface EditorReadyProps {
+    children?: ReactNode;
+    fallback?: ReactNode;
+}
+
+// @beta
+export interface EditorRootProps {
+    "data-typst-editor": "";
+    onMouseDown: (event: MouseEvent_2<HTMLElement>) => void;
+}
+
+export { EditorState }
+
+// @beta
+export interface EditorSwitch {
+    active: boolean;
+    icon?: string;
+    input: string;
+    label: string;
+    toggle(): void;
+}
+
 export { EditorView }
+
+export { EngineDocument }
+
+// @beta
+export interface EquationField {
+    readonly alert: string | null;
+    close(insist: boolean): void;
+    readonly display: boolean;
+    readonly draft: string;
+    readonly fieldRef: RefObject<HTMLTextAreaElement | null>;
+    readonly hint: string;
+    insertKey(insert: string): void;
+    onBlur(): void;
+    onFocus(): void;
+    onKeyDown(event: KeyboardEvent_2<HTMLTextAreaElement>): void;
+    readonly open: boolean;
+    readonly panelRef: RefObject<HTMLDivElement | null>;
+    setDisplay(display: boolean): void;
+    readonly style: CSSProperties;
+    type(text: string, caret: number): void;
+}
+
+// @beta
+export interface FieldDraft {
+    readonly choices: readonly BarChoice[] | null;
+    commit(text: string): void;
+    readonly current: string | null;
+    readonly error: string | null;
+    readonly help: string | undefined;
+    readonly placeholder: string | undefined;
+    readonly rich: boolean;
+    settle(): void;
+    stepKeys(event: KeyboardEvent_2<HTMLInputElement>): void;
+    readonly text: string;
+    readonly words: string;
+}
+
+// @beta
+export const fileKeyOf: (path: string) => string;
+
+// @beta
+export interface FindBar {
+    close(): void;
+    readonly count: string;
+    readonly fieldRef: React.RefObject<HTMLInputElement | null>;
+    readonly index: number;
+    readonly matches: readonly FindMatch[];
+    next(by: 1 | -1): void;
+    readonly options: FindOptions;
+    readonly query: string;
+    replaceAll(): void;
+    readonly replacement: string;
+    replaceOne(): void;
+    readonly replacing: boolean;
+    setQuery(query: string): void;
+    setReplacement(text: string): void;
+    setReplacing(replacing: boolean): void;
+    readonly style: CSSProperties;
+    toggleOption(option: keyof FindOptions): void;
+}
+
+// @beta
+export interface FindSession {
+    find: FindState;
+    opened: number;
+    replace: boolean;
+}
+
+// @beta
+export interface FindState {
+    current: number | null;
+    options: FindOptions;
+    query: string;
+}
+
+// @beta
+export const findToolbarItem: (view: EditorView, key: string) => ToolbarItem | null;
+
+// @beta
+export interface FixedToolbar {
+    endRef(el: HTMLElement | null): void;
+    readonly overflow: readonly string[];
+    readonly overflowScope: ToolbarScopeValue;
+    readonly rowRef: RefObject<HTMLDivElement | null>;
+    readonly rowScope: ToolbarScopeValue;
+    readonly toolbarProps: {
+        ref: RefObject<HTMLDivElement | null>;
+        role: "toolbar";
+        "aria-label": string;
+        "aria-orientation": "horizontal";
+        "data-typst-editor-toolbar": "";
+        onFocus(event: FocusEvent_2): void;
+        onKeyDown(event: KeyboardEvent_2): void;
+    };
+}
+
+// @beta
+export interface FixedToolbarOptions {
+    label?: string;
+    separatorWidth?: number;
+}
+
+// @beta
+export const FloatingHold: react.Context<(() => () => void) | null>;
+
+// @beta
+export interface FloatingToolbar {
+    hold(): () => void;
+    readonly scope: ToolbarScopeValue;
+    readonly show: boolean;
+    readonly toolbarProps: {
+        ref: RefObject<HTMLDivElement | null>;
+        role: "toolbar";
+        "aria-label": string;
+        "data-typst-editor-floating": "";
+        style: CSSProperties;
+    };
+}
+
+// @beta
+export const focusToolbar: (view: EditorView) => boolean;
+
+// @public
+export const followingLabel: (state: EditorState, component: Component, spec: ComponentSpec, param: EditorParamSpec, value: string | null) => Transaction | null;
+
+// @beta
+export interface FontEntry {
+    active: boolean;
+    description?: string;
+    group?: string;
+    key: string;
+    label: string;
+    select(): void;
+}
+
+// @beta
+export interface FontSearch {
+    readonly entries: readonly FontEntry[];
+    readonly highlighted: number;
+    readonly listRef: RefObject<HTMLDivElement | null>;
+    onKeyDown(event: KeyboardEvent_2): void;
+    readonly query: string;
+    setHighlighted(index: number): void;
+    setQuery(query: string): void;
+}
+
+// @beta
+export interface FontSearchOptions {
+    onClose: () => void;
+    onSelect: (family: string | null) => void;
+    options: readonly {
+        value: string | null;
+        label: string;
+    }[];
+    value: string | null;
+}
+
+// @beta
+export interface FontSize {
+    apply(size: number | null, focusDocument?: boolean): void;
+    cancel(): void;
+    readonly listOpen: boolean;
+    onKeyDown(event: React.KeyboardEvent<HTMLInputElement>): void;
+    readonly options: readonly {
+        label: string;
+        size: number;
+        active: boolean;
+    }[];
+    setDraft(value: string): void;
+    setListOpen(open: boolean): void;
+    readonly size: number | null;
+    step(by: 1 | -1): void;
+    readonly value: string;
+}
+
+// @beta
+export interface FormKeys {
+    onKeyDown(event: KeyboardEvent_2): void;
+    readonly ref: RefObject<HTMLDivElement | null>;
+}
+
+// @beta
+export const formulaProblem: (math: string) => string | null;
+
+// @beta
+export const groupItems: (items: readonly ToolbarItem[], order?: readonly string[]) => ToolbarItem[][];
+
+// @beta
+export const groupsToHide: (keys: readonly string[], widths: ReadonlyMap<string, number>, room: number, priority?: (name: string) => number) => string[];
+
+// @beta
+export const imageCall: (path: string) => string;
+
+// @beta
+export const imageFiles: (data: DataTransfer | null | undefined) => File[];
 
 export { InputRule }
 
 export { InsertItem }
 
-export { ToolbarItem }
+// @beta
+export const insertItemsOf: (view: EditorView) => InsertItem[];
 
 // @beta
-export type ToolbarLayout = readonly (readonly string[])[];
+export interface InsertSearch {
+    readonly found: readonly InsertItem[];
+    readonly highlighted: number;
+    insert(item: InsertItem): void;
+    readonly listRef: RefObject<HTMLDivElement | null>;
+    onKeyDown(event: KeyboardEvent_2): void;
+    readonly query: string;
+    setHighlighted(index: number): void;
+    setQuery(query: string): void;
+}
+
+// @public
+export const isRich: (param: EditorParamSpec, source: string | null) => boolean;
 
 // @beta
-export const TypstEditor: react.ForwardRefExoticComponent<TypstEditorProps & react.RefAttributes<TypstEditorHandle>>;
+export const keepFocus: (event: {
+    preventDefault(): void;
+}) => void;
 
 // @beta
-export interface TypstEditorHandle {
-    readonly document: EngineDocument | null;
-    focus(): void;
-    readonly view: EditorView | null;
+export const laidOutText: (view: EditorView) => {
+    size: number | null;
+    font: string | null;
+} | null;
+
+// @public
+export const listItems: (source: string) => string[] | null;
+
+// @beta
+export const matchesIn: (state: EditorState, schema: EditorSchema, find: FindState) => FindMatch[];
+
+// @beta
+export const MATH_KEYS: readonly {
+    label: string;
+    insert: string;
+    title: string;
+}[];
+
+// @beta
+export const moveHighlight: (key: string, index: number, count: number) => number | null;
+
+// @public
+export const onBar: (param: EditorParamSpec) => boolean;
+
+// @beta
+export const openPrompt: (view: EditorView, key: string) => boolean;
+
+// @beta
+export interface OverflowMenu {
+    readonly buttonRef: RefObject<HTMLButtonElement | null>;
+    close(): void;
+    readonly open: boolean;
+    readonly rowProps: {
+        ref: RefObject<HTMLDivElement | null>;
+        role: "toolbar";
+        "aria-label": string;
+        onKeyDown(event: KeyboardEvent_2): void;
+    };
+    toggle(): void;
 }
 
 // @beta
-export interface TypstEditorProps {
+export const overlaps: (a: Box, b: Box) => boolean;
+
+// @beta
+export const paneOf: (view: EditorView) => Box;
+
+// @beta
+export const placeBar: (box: Box, size: {
+    width: number;
+    height: number;
+}, pane: Box) => {
+    left: number;
+    top: number;
+    hidden: boolean;
+};
+
+// @beta
+export const placePopover: (anchor: Box, size: {
+    width: number;
+    height: number;
+}, pane: Box, prefer?: "below" | "above") => {
+    left: number;
+    top: number;
+};
+
+// @beta
+export const plainText: (source: string) => string;
+
+// @beta
+export const printPdf: (bytes: Uint8Array, doc?: Document) => void;
+
+// @beta
+export interface PromptField {
+    readonly buttonRef: RefObject<HTMLButtonElement | null>;
+    close(): void;
+    readonly current: string | null;
+    readonly draft: string;
+    readonly open: boolean;
+    readonly refused: boolean;
+    remove(): void;
+    setDraft(text: string): void;
+    submit(): void;
+    toggle(): void;
+}
+
+// @beta
+export const quoteUnknown: (math: string, errors: readonly string[], done: boolean | number) => string;
+
+// @beta
+export const rank: (item: InsertItem, query: string) => number | null;
+
+// @beta
+export const rankFont: (family: {
+    name: string;
+    alias?: string;
+}, query: string) => number | null;
+
+// @beta
+export const REPLACE_KEY: string;
+
+// @beta
+export const revealHighlighted: (list: HTMLElement | null) => void;
+
+// @beta
+export const searchInserts: (items: readonly InsertItem[], query: string) => InsertItem[];
+
+// @public
+export const setValue: (component: Component, param: EditorParamSpec, value: string | null) => (state: EditorState) => Transaction | null;
+
+// @beta
+export const shallowEqual: (a: unknown, b: unknown) => boolean;
+
+// @beta
+export const shortcutLabel: (shortcut: string | undefined) => string | undefined;
+
+// @beta
+export interface SlashMenu {
+    anchor(): DOMRect | null;
+    close(): void;
+    readonly found: readonly InsertItem[];
+    readonly highlighted: number;
+    insert(item: InsertItem): void;
+    readonly listRef: RefObject<HTMLDivElement | null>;
+    readonly open: boolean;
+    setHighlighted(index: number): void;
+}
+
+// @beta
+export const slashQuery: (state: EditorState, session: SlashSession) => string | null;
+
+// @beta
+export interface SlashSession {
+    after: number;
+    line: string;
+    lineStart: number;
+    selection: Selection_2;
+    within?: {
+        before: number;
+        after: number;
+    };
+}
+
+// @beta
+export const slashSession: (state: EditorState) => SlashSession | null;
+
+// @public
+export const source: (param: EditorParamSpec, value: string, max?: number | undefined) => string | null | undefined;
+
+// @beta
+export const specOf: (view: EditorView, name: string) => ComponentSpec | undefined;
+
+// @beta
+export const stepFontSize: (view: EditorView, by: 1 | -1) => boolean;
+
+// @beta
+export const stepSize: (size: number, by: 1 | -1) => number;
+
+// @beta
+export const tableCommands: {
+    readonly addRowAbove: (state: _typstream_editor_core.EditorState, schema?: _typstream_editor_core.EditorSchema) => _typstream_editor_core.Transaction | null;
+    readonly addRowBelow: (state: _typstream_editor_core.EditorState, schema?: _typstream_editor_core.EditorSchema) => _typstream_editor_core.Transaction | null;
+    readonly addColumnLeft: (state: _typstream_editor_core.EditorState, schema?: _typstream_editor_core.EditorSchema) => _typstream_editor_core.Transaction | null;
+    readonly addColumnRight: (state: _typstream_editor_core.EditorState, schema?: _typstream_editor_core.EditorSchema) => _typstream_editor_core.Transaction | null;
+    readonly deleteRow: (state: _typstream_editor_core.EditorState, schema?: _typstream_editor_core.EditorSchema) => _typstream_editor_core.Transaction | null;
+    readonly deleteColumn: (state: _typstream_editor_core.EditorState, schema?: _typstream_editor_core.EditorSchema) => _typstream_editor_core.Transaction | null;
+};
+
+// @beta
+export interface TableEdge {
+    add(): void;
+    style: CSSProperties;
+}
+
+// @beta
+export interface TableEdges {
+    readonly column: TableEdge | null;
+    readonly row: TableEdge | null;
+}
+
+// @beta
+export const titleOf: (label: string, shortcut?: string | readonly string[]) => string;
+
+// @beta
+export const TOOLBAR_ORDER: readonly string[];
+
+// @beta
+export interface ToolbarButtonState {
+    readonly disabled: boolean;
+    onClick(): void;
+    readonly pressed: boolean | undefined;
+}
+
+// @beta
+export interface ToolbarGroupState {
+    readonly first: boolean;
+    readonly props: {
+        "data-toolbar-group": string;
+        "data-toolbar-priority"?: number;
+        hidden?: boolean;
+    };
+    readonly render: boolean;
+    readonly show: boolean;
+}
+
+export { ToolbarItem }
+
+// @beta
+export interface ToolbarItemEntry {
+    active: boolean;
+    disabled: boolean;
+    item: ToolbarItem;
+    select(): void;
+}
+
+// @beta
+export interface ToolbarItemState {
+    readonly current: string | null;
+    readonly disabled: boolean;
+    readonly entries: readonly ToolbarItemEntry[];
+    readonly item: ToolbarItem | null;
+    readonly pressed: boolean | undefined;
+    run(command?: EditorCommand): void;
+    readonly shown: string | null;
+    readonly value: string | null;
+}
+
+// @beta
+export const ToolbarScope: react.Context<ToolbarScopeValue | null>;
+
+// @beta
+export interface ToolbarScopeValue {
+    readonly end: HTMLElement | null;
+    readonly first: string | undefined;
+    readonly hidden: ReadonlySet<string>;
+    readonly location: "row" | "overflow" | "floating";
+}
+
+// @beta
+export interface TypstEditorController {
+    closeFind(): void;
+    closeSlash(): void;
+    dismissUploadError(): void;
+    readonly document: EngineDocument | null;
+    readonly error: string | null;
+    readonly find: FindSession | null;
+    focus(): void;
+    readonly imageByUrl: ((url: string) => void) | null;
+    readonly inputs: Record<string, string>;
+    openFind(replace: boolean): void;
+    readonly pagesRef: RefObject<HTMLDivElement | null>;
+    readonly paint: {
+        readonly sticky: boolean;
+    } | null;
+    print(): void;
+    readonly printing: boolean;
+    readonly readOnly: boolean;
+    readonly rootProps: EditorRootProps;
+    setFind(find: FindSession): void;
+    setZoom(zoom: Zoom): void;
+    readonly slash: SlashSession | null;
+    readonly slashKeys: RefObject<((event: KeyboardEvent) => boolean) | null>;
+    readonly switches: readonly EditorSwitch[];
+    togglePaint(sticky: boolean): void;
+    readonly uploadError: string | null;
+    readonly uploadImage: ((file: File) => void) | null;
+    readonly uploads: readonly Upload[];
+    readonly uploadStatus: string;
+    readonly view: EditorView | null;
+    readonly zoom: Zoom;
+}
+
+// @beta
+export interface TypstEditorOptions {
     autoFocus?: boolean;
-    className?: string;
     editorPlugins?: readonly EditorPlugin[];
     engine?: Engine;
     files?: FileDelta;
-    floatingStart?: (view: EditorView) => ReactNode;
-    floatingToolbar?: boolean;
     inputs?: Record<string, string>;
     layout?: "fixed" | "fit-width";
     onChange?: (source: string) => void;
@@ -74,13 +661,155 @@ export interface TypstEditorProps {
     readOnly?: boolean;
     resolveImage?: DocumentOptions["resolveImage"];
     source: string;
-    style?: CSSProperties;
     template?: string;
-    toolbar?: boolean;
-    toolbarEnd?: ReactNode;
-    toolbarItems?: ToolbarLayout | ((defaults: ToolbarLayout) => ToolbarLayout);
     uploadImage?: (file: File) => Promise<string>;
 }
+
+// @beta
+export const TypstEditorProvider: (input: TypstEditorProviderProps) => react.FunctionComponentElement<react.ProviderProps<TypstEditorController | null>>;
+
+// @beta
+export interface TypstEditorProviderProps {
+    children?: ReactNode;
+    editor: TypstEditorController;
+}
+
+// @beta
+export const unionOf: (rects: readonly Box[]) => Box | null;
+
+// @beta
+export interface Upload {
+    id: number;
+    name: string;
+    path: string;
+}
+
+// @beta
+export interface UploadsState {
+    dismiss(): void;
+    readonly error: string | null;
+    readonly errorStyle: CSSProperties;
+    readonly status: string;
+    readonly veils: readonly UploadVeil[];
+}
+
+// @beta
+export interface UploadVeil {
+    id: number;
+    small: boolean;
+    style: CSSProperties;
+}
+
+// @beta
+export const useCommandButton: (command: EditorCommand, active?: (state: EditorState, view: EditorView) => boolean) => ToolbarButtonState;
+
+// @beta
+export const useComponentBar: () => ComponentBar;
+
+// @beta
+export const useEditorFrame: (view: EditorView | null) => number;
+
+// @beta
+export const useEditorRef: () => TypstEditorController;
+
+// @beta
+export const useEditorSelector: <T>(selector: (view: EditorView) => T, equal?: (a: T, b: T) => boolean) => T;
+
+// @beta
+export const useEditorView: () => EditorView | null;
+
+// @beta
+export const useEquationField: () => EquationField;
+
+// @beta
+export const useFieldDraft: (field: ComponentField) => FieldDraft;
+
+// @beta
+export const useFindBar: () => FindBar;
+
+// @beta
+export const useFixedToolbar: (options?: FixedToolbarOptions) => FixedToolbar;
+
+// @beta
+export const useFloatingToolbar: () => FloatingToolbar;
+
+// @beta
+export const useFontSearch: (input: FontSearchOptions) => FontSearch;
+
+// @beta
+export const useFontSize: (item: ToolbarItem) => FontSize;
+
+// @beta
+export const useFormKeys: (onClose: () => void, select?: boolean) => FormKeys;
+
+// @beta
+export const useHistoryButton: (which: "undo" | "redo") => ToolbarButtonState;
+
+// @beta
+export const useHoldFloating: (open: boolean) => void;
+
+// @beta
+export const useInsertSearch: (onDone: () => void, items?: readonly InsertItem[]) => InsertSearch;
+
+// @beta
+export const useKeepCaret: (open: boolean) => void;
+
+// @beta
+export const useMarkToolbarButton: (mark: string) => ToolbarButtonState;
+
+// @beta
+export const useOverflowMenu: () => OverflowMenu;
+
+// @beta
+export const usePlacement: <T>(measure: () => T | null | undefined) => T | null;
+
+// @beta
+export const usePluginToolbarItems: (where?: "toolbar" | "floating") => ToolbarItem[][];
+
+// @beta
+export const usePromptField: (item: ToolbarItem) => PromptField;
+
+// @beta
+export const useSlashMenu: () => SlashMenu;
+
+// @beta
+export const useTableEdges: () => TableEdges;
+
+// @beta
+export const useToolbarEnd: () => HTMLElement | null;
+
+// @beta
+export const useToolbarGroup: (name: string, priority?: number) => ToolbarGroupState;
+
+// @beta
+export const useToolbarItem: (key: string | ToolbarItem) => ToolbarItemState;
+
+// @beta
+export const useTypstEditor: (options: TypstEditorOptions) => TypstEditorController;
+
+// @beta
+export const useUploads: () => UploadsState;
+
+// @beta
+export const whileTyping: (math: string, caret: number) => string;
+
+// @beta
+export const wholeNumbers: (param: EditorParamSpec) => boolean;
+
+// @beta
+export const withoutImage: (text: string, path: string) => string;
+
+// @beta
+export const withUrl: (text: string, path: string, url: string) => string;
+
+// @beta
+export type Zoom = number | "fit";
+
+// @beta
+export const zoomLabel: (zoom: Zoom) => string;
+
+// @beta
+export const ZOOMS: readonly Zoom[];
 
 // (No @packageDocumentation comment for this package)
 

@@ -1,0 +1,177 @@
+---
+title: Customising
+description: "The editor's UI is your code, composed in JSX as Plate's is: your own toolbars, buttons and groups, colours and dark mode, and how to take typstream's fixes to the UI."
+icon: Paintbrush
+---
+
+`shadcn add` copied the editor's UI into `components/typst-editor/`. Those files are yours. The editor is composed
+in JSX, as Plate's is: a provider holds it, and every toolbar, button and bar reads it from there. Change a file, or
+put the pieces together your own way. What the pieces do (the editing, the keys, where bars and menus go, what a form
+writes) comes from `@typstream/editor-react`'s hooks, on npm.
+
+| File | What it is |
+| --- | --- |
+| `typst-editor.tsx` | `<TypstEditor>`, the pieces put together; `<EditorRoot>` and `<EditorOverlays>` to compose your own |
+| `toolbar.tsx` | `<FixedToolbar>`, `<ToolbarGroup>`, `<ToolbarEnd>`: the toolbar above the pages and its ⋮ menu |
+| `fixed-toolbar-buttons.tsx` | The fixed toolbar's default buttons, Google Docs' layout |
+| `floating-toolbar.tsx`, `floating-toolbar-buttons.tsx` | The toolbar over a selection, and its default buttons |
+| `toolbar-buttons.tsx` | The buttons: `MarkButton`, `CommandButton`, `ItemButton`, `UndoButton`, … |
+| `insert-menu.tsx`, `component-bar.tsx`, `equation-panel.tsx` | The Insert and slash menus; a component's bar and forms; an equation's field |
+| `find-bar.tsx`, `image-menu.tsx`, `zoom-menu.tsx` | Find and replace; images and their upload veil; zoom |
+| `color-picker.tsx`, `font-picker.tsx`, `font-size.tsx` | The pickers |
+| `editor-ui.tsx` | The building blocks: buttons that keep the caret, tooltips, menus and popovers in the pane |
+| `icons.tsx` | The icons, by the names plugins give them |
+
+## Compose your own editor
+
+`<TypstEditor>` is the default layout. For another, put the same pieces together:
+
+```tsx title="EditDocument.tsx"
+"use client";
+import { EditorPages, TypstEditorProvider, useTypstEditor } from "@typstream/editor-react";
+import { FixedToolbarButtons } from "@/components/typst-editor/fixed-toolbar-buttons";
+import { FloatingToolbar } from "@/components/typst-editor/floating-toolbar";
+import { FloatingToolbarButtons } from "@/components/typst-editor/floating-toolbar-buttons";
+import { FixedToolbar, ToolbarEnd } from "@/components/typst-editor/toolbar";
+import { EditorOverlays, EditorRoot } from "@/components/typst-editor/typst-editor";
+import { Button } from "@/components/ui/button";
+
+export function EditDocument({ source, onChange, onDone }: Props) {
+  const editor = useTypstEditor({ source, onChange, plugins: PLUGINS, layout: "fit-width" });
+  return (
+    <TypstEditorProvider editor={editor}>
+      <EditorRoot>
+        <FixedToolbar>
+          <FixedToolbarButtons />
+          <ToolbarEnd>
+            <Button size="sm" onClick={onDone}>Done</Button>
+          </ToolbarEnd>
+        </FixedToolbar>
+        <EditorPages />
+        <FloatingToolbar>
+          <AskAiButton />
+          <FloatingToolbarButtons />
+        </FloatingToolbar>
+        <EditorOverlays />
+      </EditorRoot>
+    </TypstEditorProvider>
+  );
+}
+```
+
+`<EditorOverlays>` is what floats over the pages besides the floating toolbar: a component's bar and forms, an
+equation's field, the slash menu, the find bar and the upload veils. Leave one out by composing those yourself
+(`<ComponentBar />`, `<EquationPanel />`, `<SlashMenu />`, `<FindBar />`, `<UploadVeils />`).
+
+<Callout title="Each key renders your component">
+`onChange` sets your state on every key, which renders the component that holds the editor. Keep the layout in a
+`memo` component, as `typst-editor.tsx` does, so the toolbars render again only when what they show changes: each
+button reads its own state from the editor.
+</Callout>
+
+## Your own toolbar
+
+A toolbar is groups of buttons. The ⋮ menu takes whole groups, the least used first: the editor's own group names
+go in Google Docs' order of use, another name goes first unless you give it a `priority` (higher stays longer).
+
+```tsx
+import { insertBlock } from "@typstream/editor-core";
+import { FixedToolbar, ToolbarEnd, ToolbarGroup } from "@/components/typst-editor/toolbar";
+import {
+  CommandButton,
+  ItemButton,
+  MarkButton,
+  RedoButton,
+  SwitchButtons,
+  UndoButton,
+} from "@/components/typst-editor/toolbar-buttons";
+
+<FixedToolbar>
+  <ToolbarGroup name="tools">
+    <UndoButton />
+    <RedoButton />
+  </ToolbarGroup>
+  <ToolbarGroup name="styles">
+    <ItemButton item="styles" />
+  </ToolbarGroup>
+  <ToolbarGroup name="marks">
+    <MarkButton mark="strong" label="Bold" icon="bold" shortcut="Mod-b" />
+    <MarkButton mark="emph" label="Italic" icon="italic" shortcut="Mod-i" />
+  </ToolbarGroup>
+  <ToolbarGroup name="school" priority={20}>
+    <CommandButton
+      command={insertBlock("Name: #box(width: 6cm, repeat[.]) #h(1fr) Date: #box(width: 3cm, repeat[.])")}
+      label="Name and date line"
+      icon="pen-line"
+    />
+  </ToolbarGroup>
+  <ToolbarEnd>
+    <SwitchButtons />
+  </ToolbarEnd>
+</FixedToolbar>
+```
+
+| Button | |
+| --- | --- |
+| `MarkButton` | A mark's toggle: `strong`, `emph`, `underline`, `strike`, `sub`, `super`, or a function of yours |
+| `CommandButton` | Any edit: a command from `@typstream/editor-core` (`insertBlock`, `insertInline`, …) or your own; `active` makes it a toggle |
+| `ItemButton` | A plugin's toolbar item by key, drawn as its kind is: `styles`, `font`, `size`, `color`, `highlight`, `link`, `align`, `list`, `enum`, `outdent`, `indent`, `clear-formatting`, `turn-into`, or a plugin's own |
+| `UndoButton`, `RedoButton`, `SearchButton`, `PrintButton`, `PaintFormatButton` | The editor's own tools |
+| `InsertMenu`, `ZoomMenu`, `ImageMenu` | The Insert menu, the zoom menu, the image menu (shown where the app keeps images) |
+| `SwitchButtons` | The plugins' switches (edu's Show answers) |
+| `PluginToolbarItems` | The items of plugins other than the editor's own, a group each |
+
+Every button takes `label`, `icon` and `shortcut` (the tooltip's keys; the key itself is the plugin's keymap). A
+button you leave out keeps its shortcut: Ctrl+B still makes text bold.
+
+For a button no piece covers, write one on the hooks: the editor from `useEditorRef()`, and what it shows from
+`useEditorSelector`, so it renders only when that changes.
+
+```tsx
+import { useEditorRef, useEditorSelector } from "@typstream/editor-react";
+import { HintButton } from "@/components/typst-editor/editor-ui";
+
+function WordCount() {
+  const words = useEditorSelector((view) => view.state.text.split(/\s+/).filter(Boolean).length);
+  return <span className="px-2 text-xs text-muted-foreground">{words} words</span>;
+}
+
+function ZoomToPage() {
+  const editor = useEditorRef();
+  return <HintButton label="Actual size" icon="square" onClick={() => editor.setZoom(1)} />;
+}
+```
+
+## Colours and dark mode
+
+The UI is shadcn's components on your theme's variables (`--background`, `--popover`, `--muted`, `--primary`,
+`--border`, `--ring`, `--radius`, …), so it follows your theme and its `.dark` class. The fixed toolbar is
+`bg-muted`, pressed toggles `bg-primary/12 text-primary`: change the classes in `toolbar.tsx` and `editor-ui.tsx`.
+The pages are paper: they stay white in any theme, as they print.
+
+What the editor draws on the pages has variables of its own, on any element around the editor:
+
+| Variable | What it colours |
+| --- | --- |
+| `--typstream-caret`, `--typstream-selection`, `--typstream-selection-inactive` | The caret and the selection |
+| `--typstream-component`, `--typstream-component-selected` | The outline of a component, and of the selected one |
+| `--typstream-find-match`, `--typstream-find-current` | Find's matches, and the one it is on |
+| `--typstream-link`, `--typstream-placeholder` | A link's dotted line; the empty document's placeholder |
+
+## Taking typstream's fixes
+
+Fixes to the editing come with `@typstream/editor-react` and `@typstream/editor-core` updates. Fixes to the UI come
+from the registry: add the item again and compare.
+
+```bash
+# What changed, without writing anything.
+npx shadcn@latest add https://typstream.vercel.app/r/typst-editor.json --dry-run
+npx shadcn@latest add https://typstream.vercel.app/r/typst-editor.json --diff components/typst-editor/toolbar.tsx
+
+# Take it all (commit your changes first, then review the diff).
+npx shadcn@latest add https://typstream.vercel.app/r/typst-editor.json --overwrite
+```
+
+`--overwrite` also writes the shadcn components they use as shadcn serves them today; keep your own with
+`git checkout -- components/ui` afterwards if you changed them. Your own layouts (a file of your own composing the
+pieces) are never overwritten.

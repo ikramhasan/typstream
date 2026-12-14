@@ -4,3 +4,5 @@ next-env.d.ts
 *.tsbuildinfo
 # Written by scripts/generate.mjs from the packages
 /content/docs/reference/edu/vocabulary.mdx
+# The editor's shadcn registry, built by scripts/registry.mjs (#176)
+/public/r

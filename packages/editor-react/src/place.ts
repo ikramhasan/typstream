@@ -3,12 +3,17 @@
 // both ask here, so neither covers the fixed toolbar, leaves the editor, or lies over the other.
 
 import type { EditorView } from "@typstream/editor-core";
+import { SEL } from "./keys";
 
-/** A rectangle in client coordinates. */
+/** A rectangle in client coordinates. @beta */
 export interface Box {
+  /** Its left edge, px from the window's. */
   left: number;
+  /** Its top edge, px from the window's. */
   top: number;
+  /** Its right edge, px from the window's left. */
   right: number;
+  /** Its bottom edge, px from the window's top. */
   bottom: number;
 }
 
@@ -17,7 +22,10 @@ export const BAR_GAP = 6;
 
 /**
  * What of the window shows the pages: inside every ancestor that clips them, under the fixed
- * toolbar, and within the editor's own box and the window (8px in from the window's sides).
+ * toolbar (the element with `useFixedToolbar`'s props), and within the editor's own box (the element
+ * with `useTypstEditor`'s `rootProps`) and the window (8px in from the window's sides). What the
+ * chrome over the pages stays inside: menus, bars, forms.
+ * @beta
  */
 export const paneOf = (view: EditorView): Box => {
   let top = 0;
@@ -29,14 +37,14 @@ export const paneOf = (view: EditorView): Box => {
     top = Math.max(top, r.top);
     bottom = Math.min(bottom, r.bottom);
   }
-  const root = view.element.closest(".tse-root") ?? view.element;
-  const fixed = root.querySelector(":scope > .tse-fixed");
+  const root = view.element.closest(SEL.root) ?? view.element;
+  const fixed = [...root.querySelectorAll(SEL.toolbar)].find((t) => t.closest(SEL.root) === root);
   if (fixed) top = Math.max(top, fixed.getBoundingClientRect().bottom);
   const r = root.getBoundingClientRect();
   return { top, bottom, left: Math.max(r.left, 8), right: Math.min(r.right, window.innerWidth - 8) };
 };
 
-/** The box around some rectangles; `null` for none. */
+/** The box around some rectangles; `null` for none. @beta */
 export const unionOf = (rects: readonly Box[]): Box | null => {
   if (rects.length === 0) return null;
   return {
@@ -47,7 +55,7 @@ export const unionOf = (rects: readonly Box[]): Box | null => {
   };
 };
 
-/** Whether two boxes share any area. */
+/** Whether two boxes share any area. @beta */
 export const overlaps = (a: Box, b: Box): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
@@ -56,6 +64,7 @@ export const overlaps = (a: Box, b: Box): boolean =>
  * component is at the pane's top); else at the pane's top, over a component taller than the pane.
  * Its left edge is the component's, kept inside the pane. `hidden` once the component is scrolled
  * out of the pane.
+ * @beta
  */
 export const placeBar = (
   box: Box,
@@ -72,6 +81,7 @@ export const placeBar = (
 /**
  * A popover's place by `anchor`, inside `pane`: below it, or above where there is no room below
  * (`prefer` the other way round), its left edge the anchor's, never outside the pane or the window.
+ * @beta
  */
 export const placePopover = (
   anchor: Box,
@@ -102,3 +112,18 @@ export const registerBar = (view: EditorView, measure: () => Box | null): (() =>
 
 /** The component bar's box now, for what must stay clear of it; `null` when none shows. */
 export const componentBarBox = (view: EditorView): Box | null => bars.get(view)?.() ?? null;
+
+const barMoves = new WeakMap<EditorView, Set<() => void>>();
+
+/** Calls `listener` when the view's component bar moves, comes or goes; what it returns stops it. */
+export const onBarMoved = (view: EditorView, listener: () => void): (() => void) => {
+  const set = barMoves.get(view) ?? new Set<() => void>();
+  barMoves.set(view, set);
+  set.add(listener);
+  return () => set.delete(listener);
+};
+
+/** Says the view's component bar moved: what keeps clear of it (the floating toolbar) is placed again. */
+export const barMoved = (view: EditorView): void => {
+  for (const listener of barMoves.get(view) ?? []) listener();
+};

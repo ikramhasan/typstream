@@ -1,0 +1,30 @@
+---
+title: Editor icons
+description: The icons the editor's pieces draw, by the names plugins give them (lucide's); a name it doesn't know draws a square.
+icon: Shapes
+---
+
+Plugins name their icons by string (`ToolbarItem.icon`, `EditorComponentSpec.icon`): `EditorIcon` draws lucide's
+icon of that name. Add a plugin's own names to its map, or swap the whole set for your icon library.
+
+<EditorPreview>
+```typst
+Every button's icon comes from this file.
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-icons.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { EditorIcon } from "@/components/typst-editor/icons";
+
+<EditorIcon name="table" />;
+```

@@ -1,7 +1,7 @@
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
-// Two projects. `node` (pnpm test): the menus' items. `browser` (pnpm test:browser): <TypstEditor>
+// Two projects. `node` (pnpm test): the menus' items. `browser` (pnpm test:browser): the hooks under a bare UI
 // with React Testing Library in Chromium, Firefox and WebKit, compiling in the real engine worker as
 // @typstream/react's browser tests do.
 

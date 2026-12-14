@@ -4,13 +4,14 @@
   "tasks": {
     // The landing page replays recordings from corpus/llm at build time.
     "build": {
-      "outputs": [".next/**", "!.next/cache/**"],
+      // public/r: the editor's shadcn registry (scripts/registry.mjs), served at /r/<item>.json.
+      "outputs": [".next/**", "!.next/cache/**", "public/r/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/corpus/llm/meta.json",
         "$TURBO_ROOT$/corpus/llm/kit-v4-sonnet-*.stream.jsonl"
       ],
-      "env": ["SITE_URL"]
+      "env": ["SITE_URL", "REGISTRY_URL"]
     }
   }
 }

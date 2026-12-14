@@ -15,16 +15,16 @@ const typeTableOptions = { basePath: resolve(process.cwd(), "../.."), typeSimpli
 // prose and code around them instead.
 const DEMOS = new Set(["HealPlayground"]);
 // Previews keep their code block: the Markdown shows the document they render.
-const PREVIEWS = new Set(["TypstPreview"]);
+const PREVIEWS = new Set(["TypstPreview", "EditorPreview"]);
 
 /**
- * `<TypstPreview>` renders the Typst code block inside it: copy the block's text into the
- * component's `source` prop, so the example is written once and shown both ways.
+ * `<TypstPreview>` and `<EditorPreview>` render the Typst code block inside them: copy the block's
+ * text into the component's `source` prop, so the example is written once and shown both ways.
  */
 function remarkTypstPreview() {
   return (tree: Root) => {
     const visit = (node: Nodes) => {
-      if ((node.type === "mdxJsxFlowElement" || node.type === "mdxJsxTextElement") && node.name === "TypstPreview") {
+      if ((node.type === "mdxJsxFlowElement" || node.type === "mdxJsxTextElement") && PREVIEWS.has(node.name ?? "")) {
         const code = node.children.find((child) => child.type === "code");
         if (code?.type === "code") node.attributes.push({ type: "mdxJsxAttribute", name: "source", value: code.value });
       }

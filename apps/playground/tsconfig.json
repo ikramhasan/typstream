@@ -3,7 +3,24 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "node"],
+    "paths": {
+      "@typstream/corpus": ["../../corpus/src/index.ts"],
+      "@typstream/corpus/stream": ["../../corpus/src/stream.ts"],
+      "@typstream/docx/clipboard": ["../../packages/docx/src/clipboard.ts"],
+      "@typstream/engine/server": ["../../packages/engine/src/server.ts"],
+      "@typstream/engine/websocket": ["../../packages/engine/src/websocket.ts"],
+      "@typstream/engine/images": ["../../packages/engine/src/images.ts"],
+      "@typstream/engine/prefetch": ["../../packages/engine/src/prefetch.ts"],
+      "@typstream/conformance": ["../../tools/conformance/src/suite.ts"],
+      "@typstream/conformance/paged": ["../../tools/conformance/src/paged.ts"],
+      "@typstream/conformance/html": ["../../tools/conformance/src/html.ts"],
+      "@typstream/conformance/mount": ["../../tools/conformance/src/mount.ts"],
+      "@typstream/conformance/docx": ["../../tools/conformance/src/docx.d.mts"],
+      "@typstream/conformance/vitest": ["../../tools/conformance/src/vitest.d.mts"],
+      "@typstream/*": ["../../packages/*/src/index.ts"],
+      "@/*": ["../website/*"]
+    }
   },
   "include": ["src", "vite.config.ts"]
 }

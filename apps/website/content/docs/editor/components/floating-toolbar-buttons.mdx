@@ -1,0 +1,30 @@
+---
+title: Floating toolbar buttons
+description: "The floating toolbar's default buttons: what the block is, the marks, the colours and a link."
+icon: Layers
+---
+
+`<FloatingToolbarButtons>`: Turn into (what the block is), bold, italic, underline, text and highlight colour,
+link and strikethrough, then the plugins' own floating items. A list of `<ToolbarGroup>`s, yours to change.
+
+<EditorPreview toolbar={false}>
+```typst
+Select some of these words to see them.
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-floating-toolbar-buttons.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+<FloatingToolbar>
+  <FloatingToolbarButtons />
+</FloatingToolbar>
+```

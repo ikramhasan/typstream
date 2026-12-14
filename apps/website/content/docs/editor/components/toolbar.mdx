@@ -1,0 +1,47 @@
+---
+title: Toolbar
+description: "The toolbar above the pages, composed: FixedToolbar, ToolbarGroup and ToolbarEnd; groups that don't fit go into a ⋮ menu, the least used first."
+icon: PanelTop
+---
+
+`<FixedToolbar>` holds `<ToolbarGroup>`s of [buttons](/docs/editor/components/toolbar-buttons) in one row whatever
+the editor's width: the groups that don't fit go into a ⋮ menu at its end, the least used first. The editor's own
+group names (`add`, `tools`, `zoom`, `styles`, `font`, `size`, `marks`, `color`, `insert`, `align`, `list`, `indent`,
+`clear`, `script`) go in Google Docs' order of use; another name goes first unless it has a `priority` (higher stays
+longer). `<ToolbarEnd>` puts controls at the toolbar's end, past the row, never in the ⋮ menu. A WAI-ARIA toolbar:
+one Tab stop, the arrows between its controls, Escape back to the document; Alt+F10 in the document comes to it.
+Built on `useFixedToolbar`, `useToolbarGroup`, `useToolbarEnd` and `useOverflowMenu`.
+
+<EditorPreview height={300}>
+```typst
+A narrow editor puts what doesn't fit into the *⋮ menu*.
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-toolbar.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { FixedToolbar, ToolbarEnd, ToolbarGroup } from "@/components/typst-editor/toolbar";
+import { MarkButton, RedoButton, UndoButton } from "@/components/typst-editor/toolbar-buttons";
+
+<FixedToolbar>
+  <ToolbarGroup name="tools">
+    <UndoButton />
+    <RedoButton />
+  </ToolbarGroup>
+  <ToolbarGroup name="marks">
+    <MarkButton mark="strong" label="Bold" icon="bold" shortcut="Mod-b" />
+  </ToolbarGroup>
+  <ToolbarEnd>
+    <Button size="sm" onClick={save}>Save</Button>
+  </ToolbarEnd>
+</FixedToolbar>
+```

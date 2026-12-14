@@ -1,0 +1,36 @@
+---
+title: Editor UI
+description: "The building blocks the other pieces share: toolbar buttons that keep the caret, tooltips with keys, menus and popovers kept in the editor's pane."
+icon: Component
+---
+
+- `ToolButton` and `HintButton`: shadcn's Button, or Toggle when `pressed` is given, that keep the caret in the
+  document when pressed, with a tooltip (`Hint`) naming what they do and their keys (`Kbd`), and `aria-keyshortcuts`.
+- `usePopup`: a popup's open state, the focus going back where it was when it closes (the document after a click, the
+  button from the keyboard), and the floating toolbar kept while it is open.
+- `EditorMenuContent` and `EditorPopoverContent`: shadcn's dropdown and popover popups, kept inside the editor's pane
+  (`usePaneBoundary`), marked as the editor's chrome.
+- `EditorLayer`: a portal on the page for what floats over the pages; `useDismiss` closes a panel on a press outside
+  or Escape; `SearchList` is the insert menu's and font picker's list.
+
+<EditorPreview>
+```typst
+Hover the toolbar's buttons: their tooltips say what they do, with their keys.
+```
+</EditorPreview>
+
+## Install
+
+```npm
+npx shadcn@latest add https://typstream.vercel.app/r/editor-ui.json
+```
+
+It installs into `components/typst-editor/`, with the pieces and shadcn components it uses.
+
+## Usage
+
+```tsx
+import { HintButton } from "@/components/typst-editor/editor-ui";
+
+<HintButton label="Save" icon="upload" shortcut="Mod-s" onClick={save} />;
+```

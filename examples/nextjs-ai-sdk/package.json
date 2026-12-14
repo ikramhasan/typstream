@@ -8,7 +8,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node smoke.mjs"
+    "test": "node smoke.mjs",
+    "registry:sync": "node scripts/registry.mjs",
+    "registry:check": "node scripts/registry.mjs --check",
+    "test:browser": "vitest run"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.88",
@@ -38,9 +41,17 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@typstream/core": "workspace:*",
+    "@typstream/editor-core": "workspace:*",
+    "@typstream/engine": "workspace:*",
+    "@typstream/engine-wasm": "workspace:*",
+    "@vitest/browser-playwright": "4.1.12",
     "playwright": "^1.64.1",
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.3",
+    "vitest": "^4.1.12"
   }
 }

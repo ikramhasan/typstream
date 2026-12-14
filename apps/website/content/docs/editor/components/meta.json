@@ -1,0 +1,22 @@
+{
+  "title": "Components",
+  "pages": [
+    "typst-editor",
+    "toolbar",
+    "toolbar-buttons",
+    "fixed-toolbar-buttons",
+    "floating-toolbar",
+    "floating-toolbar-buttons",
+    "insert-menu",
+    "component-bar",
+    "equation-panel",
+    "find-bar",
+    "image-menu",
+    "color-picker",
+    "font-picker",
+    "font-size",
+    "zoom-menu",
+    "editor-ui",
+    "editor-icons"
+  ]
+}
