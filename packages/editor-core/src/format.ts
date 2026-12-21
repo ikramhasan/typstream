@@ -373,13 +373,31 @@ const IN_WORD = /^[\p{N}'’-]$/u;
 const SENTENCE_END = /^[.!?]$/;
 
 /**
- * Which block the text unit ending at `at` is in: its markup and the block's start there. Its end, not its
- * start: the path at a cell's first letter's start, looking left, is the cell's bracket.
+ * Where the blocks in `[from, to]` start, sorted: paragraphs, list items (nested ones too), headings, and
+ * the paragraphs inside a component set as a block (a table's cells). Not inside a call amid a paragraph's
+ * text (edu's blank, a footnote, a link): its words go on the paragraph's sentence. Each markup's blocks
+ * once, so a selection over a whole document costs its length.
  */
-const blockAt = (state: EditorState, schema: EditorSchema, at: number): string => {
-  const { markup, blocks } = blocksAround(state, at, schema);
-  const b = blocks.find((b) => b.from < at && at <= b.to);
-  return `${markup.from}:${b?.from ?? -1}`;
+const blockStarts = (state: EditorState, schema: EditorSchema, from: number, to: number): number[] => {
+  const starts: number[] = [];
+  const inline = (name: string) => schema.inline.has(name);
+  /** The markups under `node`, not under one of theirs. */
+  const inner = (node: SyntaxNode) => {
+    for (const child of node.children) {
+      if (child.to < from || child.from > to) continue;
+      if (child.kind === "Markup") markup(child);
+      else inner(child);
+    }
+  };
+  const markup = (node: SyntaxNode) => {
+    for (const b of blocksOf(node, state.text, inline)) {
+      if (b.to < from || b.from > to) continue;
+      starts.push(b.from);
+      if (b.kind !== "paragraph" && b.node) inner(b.node);
+    }
+  };
+  markup(state.tree);
+  return starts.sort((x, y) => x - y);
 };
 
 /**
@@ -399,22 +417,24 @@ export const changeCase =
     let sentence = true;
     let word = true;
     let ended = false;
-    /** The block (paragraph, item, heading, cell) the last text was in: Word's paragraphs each begin a sentence. */
-    let block: string | null = null;
-    let last: Unit | null = null;
+    // Word's paragraphs each begin a sentence: here each block (paragraph, item, heading, cell).
+    const starts = blockStarts(state, schema, range.from, range.to);
+    let next = 0;
+    /** Where the last text ended: a block starting between it and the next begins a sentence. */
+    let after = -1;
     for (const u of unitsFor(state, schema)) {
       if (u.from < range.from || u.to > range.to) continue;
       const s = state.text.slice(u.from, u.to);
-      // Another block starts only past what isn't text (a marker, a cell's brackets) or a space.
-      if (u.kind === "char" && (!last || last.kind !== "char" || last.to !== u.from)) {
-        const at = blockAt(state, schema, u.to);
-        if (block !== null && at !== block) {
+      if (u.kind === "char") {
+        let crossed = false;
+        for (; next < starts.length && (starts[next] as number) <= u.from; next++)
+          crossed ||= (starts[next] as number) >= after;
+        if (crossed) {
           sentence = word = true;
           ended = false;
         }
-        block = at;
+        after = u.to;
       }
-      last = u;
       if (u.kind === "char" && LETTER.test(s)) {
         const upper = s.toUpperCase();
         const lower = s.toLowerCase();

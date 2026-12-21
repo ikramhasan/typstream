@@ -827,8 +827,8 @@ const within = (frames: number, done: () => boolean, then: () => void): void => 
 /**
  * The fixed toolbar's tabs, as Word's ribbon has them (Home, Insert, View): which one shows its groups.
  * A prompt's shortcut (Ctrl+K) whose button is on another tab shows the others in turn until its field
- * opens; then each tab's ⋮ menu, the one it started from first; and the tab it started from again if
- * none has it.
+ * opens, in their rows, then in each tab's ⋮ menu, the one it started from first; and the tab it started
+ * from again if none has it.
  * @beta
  */
 export const useToolbarTabs = (): ToolbarTabs => {
@@ -842,22 +842,28 @@ export const useToolbarTabs = (): ToolbarTabs => {
   const active = chosen !== null && names.includes(chosen) ? chosen : (names[0] ?? null);
   const latest = useRef({ names, active });
   latest.current = { names, active };
-  /** A prompt being looked for: the tabs left to look in (the one it started from last), and that one. */
-  const search = useRef<{ key: string; tabs: string[]; from: string } | null>(null);
-  /** On to the next tab, or back to the one it started from. */
+  /**
+   * A prompt being looked for: the places left to look in, in turn (a tab's row, or its ⋮ menu: `true`),
+   * whether the tab shown is shown for its ⋮ menu, and the tab it started from.
+   */
+  const search = useRef<{ key: string; places: [string, boolean][]; more?: boolean; from: string } | null>(null);
+  /** On to the next place, or back to the tab it started from. */
   const step = () => {
     const s = search.current;
     if (!s) return;
-    const tab = s.tabs.shift();
-    if (tab === undefined) {
+    const place = s.places.shift();
+    if (!place) {
       search.current = null;
       setChosen(s.from);
-    } else if (tab === latest.current.active) look();
-    else setChosen(tab);
+      return;
+    }
+    s.more = place[1];
+    if (place[0] === latest.current.active) look();
+    else setChosen(place[0]);
   };
   /**
    * Looks in the tab shown once it is measured (a button mounted as it shows may go into its ⋮ menu a
-   * frame or two after): its row, else its ⋮ menu, opened (its button there takes the prompt as it
+   * frame or two after): in its row, or in its ⋮ menu, opened (its button there takes the prompt as it
    * mounts) and closed again without it.
    */
   const look = () => {
@@ -867,7 +873,7 @@ export const useToolbarTabs = (): ToolbarTabs => {
       const more = overflows.get(view);
       if (!s || gone()) return;
       if (openShown(view, s.key)) search.current = null;
-      else if (!more) step();
+      else if (!s.more || !more) step();
       else {
         pending.set(view, s.key);
         more.show();
@@ -895,7 +901,16 @@ export const useToolbarTabs = (): ToolbarTabs => {
     const reveal = (key: string) => {
       const { names, active } = latest.current;
       if (active === null) return false;
-      search.current = { key, tabs: [...names.filter((n) => n !== active), active], from: active };
+      // Every other tab's row, then each tab's ⋮ menu, the one it started from first.
+      const others = names.filter((n) => n !== active);
+      search.current = {
+        key,
+        places: [
+          ...others.map((n) => [n, false] as [string, boolean]),
+          ...[active, ...others].map((n) => [n, true] as [string, boolean]),
+        ],
+        from: active,
+      };
       steps.current.step();
       return true;
     };

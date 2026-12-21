@@ -1997,6 +1997,28 @@ describe("<TypstEditor>: Word's ribbon", () => {
     expect(view.state.text).toBe('Read the #link("https://typst.app")[guide] today.');
   });
 
+  it("looks for the link's field on Ctrl+K in every tab's row before any ⋮ menu", async () => {
+    const { view } = await mount("Read the guide today.");
+    // Home has groups in its ⋮ menu at this width; Insert has the link in its row.
+    expect(within(fixedBar()).queryByRole("button", { name: "More" })).toBeTruthy();
+    await showTab("View");
+    let opened = false;
+    const watch = new MutationObserver(() => {
+      opened ||= !!screen.queryByRole("toolbar", { name: "More formatting" });
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    try {
+      view.focus();
+      act(() => view.select({ anchor: 11, head: 11 }));
+      await userEvent.keyboard("{Control>}k{/Control}");
+      await waitFor(() => !!screen.queryByRole("textbox", { name: /Link to/ }), 5000, "for the field");
+    } finally {
+      watch.disconnect();
+    }
+    expect(screen.getByRole("tab", { name: "Insert" }).getAttribute("aria-selected")).toBe("true");
+    expect(opened).toBe(false);
+  });
+
   it("opens the link's field on Ctrl+K from another tab's ⋮ menu in a narrow editor", async () => {
     const { view } = await mount("Read the guide today.", [htmlCompat, edu], 240);
     // The link's group is in the Insert tab's ⋮ menu at this width, not in its row.

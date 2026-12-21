@@ -164,8 +164,17 @@ describe("change case", () => {
       "#table(columns: 3, [«One], [Two], [Three»])",
     );
     expect(run("«= the title\nsome text»", changeCase("sentence"))).toBe("«= The title\nSome text»");
-    // Within a paragraph, a mark's text goes on its sentence.
+    // Within a paragraph, a mark's text goes on its sentence, and so does a call's amid its words, and what follows.
     expect(run("«one *TWO* three»", changeCase("sentence"))).toBe("«One *two* three»");
+    expect(run("«the capital is #blank(answer: [paris]) and it is big»", changeCase("sentence"))).toBe(
+      "«The capital is #blank(answer: [paris]) and it is big»",
+    );
+    expect(run("«the note#footnote[see page two] goes here»", changeCase("sentence"))).toBe(
+      "«The note#footnote[see page two] goes here»",
+    );
+    expect(run("«a #box[small box] after»", changeCase("sentence"))).toBe("«A #box[small box] after»");
+    // A nested item is a paragraph of its own.
+    expect(run("«- one\n  - two»", changeCase("sentence"))).toBe("«- One\n  - Two»");
   });
 
   it("changes the word at a caret, the caret where it was", () => {
