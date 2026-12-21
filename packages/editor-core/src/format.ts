@@ -1,8 +1,9 @@
 // What a word processor's toolbar does besides marks and blocks: text styles (Normal text, Title,
-// Heading 1–6, as Google Docs lists them), find and replace over the text the pages show, and
-// copying formatting from one passage to another (the paint format brush), or clearing it.
+// Heading 1–6, as Google Docs lists them), find and replace over the text the pages show, copying
+// formatting from one passage to another (the paint format brush) or clearing it, changing the
+// case of letters, and sorting paragraphs or a list's items (Word's Change Case and Sort).
 
-import { diffEdit } from "@typstream/core";
+import { diffEdit, type TextEdit } from "@typstream/core";
 import type { SyntaxNode } from "@typstream/syntax";
 import { blockType, setBlockType } from "./blocks";
 import {
@@ -17,7 +18,7 @@ import {
 } from "./commands";
 import { type Mark, markValue, setMark } from "./marks";
 import { type EditorState, mapThrough, type Selection, type Transaction } from "./state";
-import { callArgs, calleeName, pathAt } from "./tree";
+import { type Block, blocksOf, callArgs, calleeName, pathAt } from "./tree";
 import { type Unit, wordAt } from "./units";
 
 // ---------------------------------------------------------------------------
@@ -351,4 +352,206 @@ export const applyFormat =
       ...FORMAT_MARKS.map((m) => setMark(m, null)),
       ...format.map(({ mark, value }) => setMark(mark, value)),
     ]);
+  };
+
+// ---------------------------------------------------------------------------
+// Changing case
+
+/**
+ * A case Word's Change Case menu gives text: `sentence` (the first letter of each sentence a
+ * capital, the others small), `lower`, `upper`, `title` (Capitalize Each Word) and `toggle` (each
+ * letter the other case).
+ * @beta
+ */
+export type TextCase = "sentence" | "lower" | "upper" | "title" | "toggle";
+
+/** A letter of text written as itself: not an escape, a shorthand, a link or a quote. */
+const LETTER = /^\p{L}\p{M}*$/u;
+/** What keeps a word going: `don't` and `well-known` are one word each (`Don't`, `Well-known`). */
+const IN_WORD = /^[\p{N}'’-]$/u;
+/** Where a sentence ends, before a space. */
+const SENTENCE_END = /^[.!?]$/;
+
+/**
+ * Where the blocks in `[from, to]` start, sorted: paragraphs, list items (nested ones too), headings, and
+ * the paragraphs inside a component set as a block (a table's cells). Not inside a call amid a paragraph's
+ * text (edu's blank, a footnote, a link): its words go on the paragraph's sentence. Each markup's blocks
+ * once, so a selection over a whole document costs its length.
+ */
+const blockStarts = (state: EditorState, schema: EditorSchema, from: number, to: number): number[] => {
+  const starts: number[] = [];
+  const inline = (name: string) => schema.inline.has(name);
+  /** The markups under `node`, not under one of theirs. */
+  const inner = (node: SyntaxNode) => {
+    for (const child of node.children) {
+      if (child.to < from || child.from > to) continue;
+      if (child.kind === "Markup") markup(child);
+      else inner(child);
+    }
+  };
+  const markup = (node: SyntaxNode) => {
+    for (const b of blocksOf(node, state.text, inline)) {
+      if (b.to < from || b.from > to) continue;
+      starts.push(b.from);
+      if (b.kind !== "paragraph" && b.node) inner(b.node);
+    }
+  };
+  markup(state.tree);
+  return starts.sort((x, y) => x - y);
+};
+
+/**
+ * Changes the case of the letters in the selection, or in the word at the caret, as Word's Change
+ * Case does: only the text's own letters, never markup or code (a mark's name, a link's address, an
+ * equation). The selection stays on the same letters.
+ * @beta
+ */
+export const changeCase =
+  (to: TextCase) =>
+  (state: EditorState, schema: EditorSchema = DEFAULT_SCHEMA): Transaction | null => {
+    if (state.selection.node) return null;
+    const range = target(state, schema);
+    if (range.empty) return null;
+    const edits: TextEdit[] = [];
+    // The selection's start begins a sentence and a word, as in Word.
+    let sentence = true;
+    let word = true;
+    let ended = false;
+    // Word's paragraphs each begin a sentence: here each block (paragraph, item, heading, cell).
+    const starts = blockStarts(state, schema, range.from, range.to);
+    let next = 0;
+    /** Where the last text ended: a block starting between it and the next begins a sentence. */
+    let after = -1;
+    for (const u of unitsFor(state, schema)) {
+      if (u.from < range.from || u.to > range.to) continue;
+      const s = state.text.slice(u.from, u.to);
+      if (u.kind === "char") {
+        let crossed = false;
+        for (; next < starts.length && (starts[next] as number) <= u.from; next++)
+          crossed ||= (starts[next] as number) >= after;
+        if (crossed) {
+          sentence = word = true;
+          ended = false;
+        }
+        after = u.to;
+      }
+      if (u.kind === "char" && LETTER.test(s)) {
+        const upper = s.toUpperCase();
+        const lower = s.toLowerCase();
+        const next =
+          to === "upper"
+            ? upper
+            : to === "lower"
+              ? lower
+              : to === "toggle"
+                ? s === upper
+                  ? lower
+                  : upper
+                : (to === "title" ? word : sentence)
+                  ? upper
+                  : lower;
+        if (next !== s) edits.push({ from: u.from, to: u.to, insert: next });
+        sentence = word = ended = false;
+      } else if (u.kind === "char") {
+        if (SENTENCE_END.test(s)) ended = true;
+        // A number begins a sentence as a word does (`3.5 pears`), and goes on after a full stop in it.
+        else if (/^\p{N}$/u.test(s)) sentence = ended = false;
+        // A closing quote or bracket after a full stop keeps the sentence ended.
+        if (!IN_WORD.test(s)) word = true;
+      } else {
+        word = true;
+        if (u.kind === "break" || (u.kind === "space" && ended)) sentence = true;
+        ended = false;
+      }
+    }
+    return edits.length ? { edits } : null;
+  };
+
+// ---------------------------------------------------------------------------
+// Sorting
+
+/** Where a block's text starts: past a list item's marker (`- `, `1. `, `/ `), which stays where it is. */
+const bodyFrom = (block: Block, text: string): number => {
+  const node = block.node;
+  if (!node || block.kind === "heading" || block.kind === "expression") return block.from;
+  const marker = node.children[0];
+  if (!marker) return block.from;
+  let at = marker.to;
+  while (text[at] === " " || text[at] === "\t") at++;
+  return Math.min(at, block.to);
+};
+
+/** What a range shows, for comparing: escapes and shorthands as they show, markup left out. */
+const shownIn = (state: EditorState, schema: EditorSchema, from: number, to: number): string =>
+  unitsFor(state, schema)
+    .filter((u) => u.from >= from && u.to <= to)
+    .map((u) => shown(u, state.text))
+    .join("")
+    .trim();
+
+/** Kinds of blocks Sort reorders: paragraphs, or the items of a list. */
+const SORTABLE = new Set<Block["kind"]>(["paragraph", "list", "enum", "term"]);
+
+/** The blocks Sort reorders at `state`: of one kind, two or more, in one markup. */
+const sortable = (state: EditorState, schema: EditorSchema): Block[] | null => {
+  const { from, to } = state;
+  const path = pathAt(state.tree, from, 1);
+  const inline = (name: string) => schema.inline.has(name);
+  for (let i = path.length - 1; i >= 0; i--) {
+    const markup = path[i] as SyntaxNode;
+    if (markup.kind !== "Markup" || markup.from > from || markup.to < to) continue;
+    const blocks = blocksOf(markup, state.text, inline);
+    const hits = blocks.filter((b) => (from === to ? b.from <= from && from <= b.to : b.from < to && b.to > from));
+    if (hits.length >= 2) {
+      const kind = (hits[0] as Block).kind;
+      return SORTABLE.has(kind) && hits.every((b) => b.kind === kind) ? hits : null;
+    }
+    // In one item of a list: the whole list, the items before and after it of its kind.
+    const item = hits.length === 1 && hits[0]?.kind !== "paragraph" ? (hits[0] as Block) : null;
+    if (item && SORTABLE.has(item.kind)) {
+      let a = blocks.indexOf(item);
+      let b = a;
+      while (a > 0 && blocks[a - 1]?.kind === item.kind) a--;
+      while (b + 1 < blocks.length && blocks[b + 1]?.kind === item.kind) b++;
+      return b > a ? blocks.slice(a, b + 1) : null;
+    }
+  }
+  return null;
+};
+
+/**
+ * Sorts the paragraphs the selection is in, or the items of the list it is in (all of it, at a
+ * caret), by what they show: A to Z (`ascending`) or Z to A, numbers by their value, letters' case
+ * and accents aside. Items keep their nested items; a numbered list keeps its numbers where they
+ * are, and empty items stay where they are. `null` where they are in order already, or the selection
+ * holds blocks of different kinds.
+ * @beta
+ */
+export const sortBlocks =
+  (order: "ascending" | "descending" = "ascending") =>
+  (state: EditorState, schema: EditorSchema = DEFAULT_SCHEMA): Transaction | null => {
+    if (state.selection.node) return null;
+    const blocks = sortable(state, schema);
+    if (!blocks) return null;
+    // Empty items (`- `, what Enter leaves) stay where they are: their marker may have no space after it
+    // for a body to follow (`-a` is no item), and Word leaves an empty paragraph out of a sort too.
+    const bodies = blocks
+      .map((b) => {
+        const from = bodyFrom(b, state.text);
+        return { from, to: b.to, text: state.text.slice(from, b.to), key: shownIn(state, schema, from, b.to) };
+      })
+      .filter((b) => b.text.trim() !== "");
+    if (bodies.length < 2) return null;
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+    const sign = order === "ascending" ? 1 : -1;
+    const sorted = [...bodies].sort((a, b) => sign * collator.compare(a.key, b.key));
+    if (sorted.every((b, i) => b.text === bodies[i]?.text)) return null;
+    const edits = bodies.map((b, i) => ({
+      from: b.from,
+      to: b.to,
+      insert: (sorted[i] as (typeof bodies)[number]).text,
+    }));
+    const first = blocks[0] as Block;
+    const last = blocks[blocks.length - 1] as Block;
+    return { edits, selection: { anchor: first.from, head: last.to } };
   };

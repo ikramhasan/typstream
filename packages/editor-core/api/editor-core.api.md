@@ -91,6 +91,9 @@ export const cellAt: (table: TableModel, offset: number) => {
 } | null;
 
 // @beta
+export const changeCase: (to: TextCase) => (state: EditorState, schema?: EditorSchema) => Transaction | null;
+
+// @beta
 export const clearFormatting: (state: EditorState, schema?: EditorSchema) => Transaction | null;
 
 // @beta
@@ -234,6 +237,7 @@ export class EditorState {
 export interface EditorView {
     boxesOf(from: number, to: number): DOMRect[];
     components(): Component[];
+    copy(cut?: boolean): boolean;
     destroy(): void;
     dispatch(tr: Transaction): void;
     readonly element: HTMLElement;
@@ -248,6 +252,7 @@ export interface EditorView {
     readonly layout: Layout | null;
     layoutOffset(offset: number): number;
     offsetAt(clientX: number, clientY: number): number | null;
+    paste(text: string, plain?: boolean): void;
     readonly plugins: readonly EditorPlugin[];
     redo(): boolean;
     redraw(): void;
@@ -549,6 +554,9 @@ export const setTextStyle: (style: TextStyle) => (state: EditorState, schema?: E
 export const snap: (state: EditorState, offset: number, schema?: EditorSchema) => number;
 
 // @beta
+export const sortBlocks: (order?: "ascending" | "descending") => (state: EditorState, schema?: EditorSchema) => Transaction | null;
+
+// @beta
 export const splitBlock: (state: EditorState, schema?: EditorSchema) => Transaction | null;
 
 // @beta
@@ -572,6 +580,9 @@ export interface TableModel {
 
 // @beta
 export const tableTemplate: (rows: number, columns: number) => string;
+
+// @beta
+export type TextCase = "sentence" | "lower" | "upper" | "title" | "toggle";
 
 // @beta
 export type TextFormat = readonly {

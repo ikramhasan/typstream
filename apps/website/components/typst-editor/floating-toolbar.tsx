@@ -22,7 +22,7 @@ function Toolbar({ children }: { children?: ReactNode }) {
       <FloatingHold.Provider value={f.hold}>
         <ToolbarScope.Provider value={f.scope}>
           <div
-            className="z-50 flex flex-wrap items-center gap-px rounded-lg bg-popover p-0.5 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+            className="z-40 flex flex-wrap items-center gap-px rounded-lg bg-popover p-0.5 text-popover-foreground shadow-md ring-1 ring-foreground/10"
             {...f.toolbarProps}
           >
             {children}

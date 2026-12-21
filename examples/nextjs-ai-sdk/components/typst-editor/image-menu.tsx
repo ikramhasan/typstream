@@ -1,12 +1,20 @@
 "use client";
 
-// Images: the toolbar's image menu (a file from the computer, or an image's address), and what shows
+// Images: the toolbar's image menu (a file from the computer, or an image's address; `large`: a ribbon's
+// Picture button), and what shows
 // while one uploads to the app's storage (`uploadImage`): a veil over it on the pages, a status a
 // screen reader reads, and a message where the teacher is looking if it fails.
 
 import { useEditorRef, useUploads } from "@typstream/editor-react";
 import { useRef, useState } from "react";
-import { EditorLayer, EditorPopoverContent, Hint, ToolButton, usePopup } from "@/components/typst-editor/editor-ui";
+import {
+  Caret,
+  EditorLayer,
+  EditorPopoverContent,
+  Hint,
+  ToolButton,
+  usePopup,
+} from "@/components/typst-editor/editor-ui";
 import { EditorIcon } from "@/components/typst-editor/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +25,7 @@ import { Popover, PopoverTrigger } from "@/components/ui/popover";
 const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/svg+xml,image/webp";
 
 /** The image menu: shown where the editor can insert an image (`uploadImage`, `onFilesChange` or `resolveImage`). */
-export function ImageMenu() {
+export function ImageMenu({ large }: { large?: boolean }) {
   const editor = useEditorRef();
   const { open, setOpen, finalFocus } = usePopup();
   const [asking, setAsking] = useState(false);
@@ -38,7 +46,18 @@ export function ImageMenu() {
         }}
       >
         <Hint label="Insert image">
-          <PopoverTrigger render={<ToolButton label="Insert image" icon="image" aria-haspopup="menu" />} />
+          <PopoverTrigger
+            render={
+              <ToolButton label="Insert image" name="Insert image" icon="image" large={large} aria-haspopup="menu">
+                {large ? (
+                  <>
+                    Picture
+                    <Caret />
+                  </>
+                ) : undefined}
+              </ToolButton>
+            }
+          />
         </Hint>
         <EditorPopoverContent
           finalFocus={finalFocus}

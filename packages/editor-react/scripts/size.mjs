@@ -18,7 +18,9 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 // 22.8 KB headless (#176, 2026-12-14): the logic of all of the above as hooks, without markup, CSS or icons.
 // 24.0 KB with the editor in React's context and toolbars composed in JSX (#176): the provider, useEditorSelector,
 // the buttons' hooks (marks, commands, history, a plugin's item by key) and groups measured from the DOM.
-const BUDGET = 25.0 * 1024;
+// 25.0 KB until Word's ribbon (2026-12-21), 1.1 KB: its tabs, the clipboard's and the font size's buttons, and
+// Ctrl+K looking in each tab's row and ⋮ menu.
+const BUDGET = 25.5 * 1024;
 
 const result = await build({
   entryPoints: ["src/index.ts"],

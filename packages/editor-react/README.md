@@ -1,7 +1,7 @@
 # @typstream/editor-react
 
 The typstream editor for React, **headless**: a Typst document edited on its own pages, and the hooks an editor UI is
-built on (a toolbar laid out as Google Docs' is with its ⋮ overflow, a floating toolbar, insert and slash menus, find
+built on (a toolbar with its ⋮ overflow, laid out as Word's ribbon in the registry, a floating toolbar, insert and slash menus, find
 and replace, zoom, print, paint format, uploads, and bars and forms for plugins' components). No markup but the
 pages, no CSS. Beta.
 

@@ -44,6 +44,7 @@ export {
 } from "./components";
 export {
   applyFormat,
+  changeCase,
   clearFormatting,
   type FindMatch,
   type FindOptions,
@@ -53,6 +54,8 @@ export {
   replaceAll,
   replaceMatch,
   setTextStyle,
+  sortBlocks,
+  type TextCase,
   type TextFormat,
   type TextStyle,
   textStyleAt,

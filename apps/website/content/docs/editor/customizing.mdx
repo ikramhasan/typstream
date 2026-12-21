@@ -13,7 +13,7 @@ writes) comes from `@typstream/editor-react`'s hooks, on npm.
 | --- | --- |
 | `typst-editor.tsx` | `<TypstEditor>`, the pieces put together; `<EditorRoot>` and `<EditorOverlays>` to compose your own |
 | `toolbar.tsx` | `<FixedToolbar>`, `<ToolbarGroup>`, `<ToolbarEnd>`: the toolbar above the pages and its ⋮ menu |
-| `fixed-toolbar-buttons.tsx` | The fixed toolbar's default buttons, Google Docs' layout |
+| `fixed-toolbar-buttons.tsx` | The fixed toolbar's default buttons, Word's ribbon (Home, Insert, View) |
 | `floating-toolbar.tsx`, `floating-toolbar-buttons.tsx` | The toolbar over a selection, and its default buttons |
 | `toolbar-buttons.tsx` | The buttons: `MarkButton`, `CommandButton`, `ItemButton`, `UndoButton`, … |
 | `insert-menu.tsx`, `component-bar.tsx`, `equation-panel.tsx` | The Insert and slash menus; a component's bar and forms; an equation's field |
@@ -71,8 +71,9 @@ button reads its own state from the editor.
 
 ## Your own toolbar
 
-A toolbar is groups of buttons. The ⋮ menu takes whole groups, the least used first: the editor's own group names
-go in Google Docs' order of use, another name goes first unless you give it a `priority` (higher stays longer).
+A toolbar is groups of buttons, in tabs (`<ToolbarTab name="Home">`) or straight in the toolbar as below. The ⋮
+menu takes whole groups, the least used first: by their `priority` (higher stays longer), else the editor's own
+group names in order of use, and another name first.
 
 ```tsx
 import { insertBlock } from "@typstream/editor-core";

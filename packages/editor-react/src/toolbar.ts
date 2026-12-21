@@ -32,7 +32,7 @@ import { useEditorSelector, useReadyView } from "./context";
 import { useEditorFrame } from "./hooks";
 import { SEL } from "./keys";
 import { type Box, componentBarBox, onBarMoved, overlaps, paneOf } from "./place";
-import { laidOutText } from "./size";
+import { laidOutText, stepFontSize } from "./size";
 
 // ---------------------------------------------------------------------------
 // Items and buttons
@@ -59,7 +59,7 @@ export const canRun = (view: EditorView, item: ToolbarItem): boolean => {
   return can;
 };
 
-/** Groups in the order Google Docs' toolbar has them; a plugin's own come after. @beta */
+/** Groups in the order Google Docs' toolbar has them (Word's ribbon's after); a plugin's own come after. @beta */
 export const TOOLBAR_ORDER: readonly string[] = [
   "add",
   "tools",
@@ -75,6 +75,8 @@ export const TOOLBAR_ORDER: readonly string[] = [
   "list",
   "indent",
   "clear",
+  "case",
+  "sort",
   "script",
 ];
 
@@ -96,11 +98,14 @@ export const groupItems = (
   return [...groups.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([, v]) => v);
 };
 
-/** A plugin's toolbar or floating item by its key (`"strong"`, `"align"`, `"link"`), `null` for none. @beta */
+/**
+ * A plugin's toolbar or floating item by its key (`"strong"`, `"align"`, `"link"`), or an entry of
+ * one's menu (`"align-center"`, `"case-upper"`) for a button of its own; `null` for none.
+ * @beta
+ */
 export const findToolbarItem = (view: EditorView, key: string): ToolbarItem | null => {
-  for (const p of view.plugins)
-    for (const item of [...(p.toolbar ?? []), ...(p.floating ?? [])]) if (item.key === key) return item;
-  return null;
+  const all = view.plugins.flatMap((p) => [...(p.toolbar ?? []), ...(p.floating ?? [])]);
+  return all.find((i) => i.key === key) ?? all.flatMap((i) => i.items ?? []).find((i) => i.key === key) ?? null;
 };
 
 /** A picker's value, else for a font or size picker what the pages have at the selection (Typst's, a template's). */
@@ -261,6 +266,76 @@ export const useHistoryButton = (which: "undo" | "redo"): ToolbarButtonState => 
   return { pressed: undefined, disabled, onClick: () => (which === "undo" ? view.undo() : view.redo()) };
 };
 
+/** What {@link useClipboardButton} does: Word's Cut, Copy, Paste, and Paste as text only. @beta */
+export type ClipboardAction = "cut" | "copy" | "paste" | "paste-text";
+
+/** What {@link useClipboardButton} returns. @beta */
+export interface ClipboardButton extends ToolbarButtonState {
+  /**
+   * The browser didn't let the page read the clipboard (a Paste refused, or not allowed): the button
+   * should say to press Ctrl+V. Until {@link ClipboardButton.dismiss} or the next press.
+   */
+  readonly refused: boolean;
+  /** Forgets the refusal (its message closed). */
+  dismiss(): void;
+}
+
+/**
+ * Cut, Copy or Paste from a toolbar, as the keys do: Cut and Copy are disabled with nothing
+ * selected; Paste reads the clipboard (the browser may ask first, or refuse: `refused`), and what was
+ * copied here comes back with its formatting (`paste-text`: never).
+ * @beta
+ */
+export const useClipboardButton = (action: ClipboardAction): ClipboardButton => {
+  const view = useReadyView();
+  const [refused, setRefused] = useState(false);
+  const paste = action === "paste" || action === "paste-text";
+  const disabled = useEditorSelector((v) => (paste ? false : v.state.empty));
+  return {
+    pressed: undefined,
+    disabled,
+    refused,
+    dismiss: () => setRefused(false),
+    onClick: () => {
+      setRefused(false);
+      if (!paste) {
+        view.copy(action === "cut");
+        view.focus();
+        return;
+      }
+      const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+      if (!clipboard?.readText) return setRefused(true);
+      clipboard.readText().then(
+        (text) => {
+          view.paste(text, action === "paste-text");
+          view.focus();
+        },
+        () => setRefused(true),
+      );
+    },
+  };
+};
+
+/**
+ * Word's Grow Font and Shrink Font: the selection's size one point up (`1`) or down (`-1`) from what
+ * the toolbar shows. Disabled where the editor has no size picker, or a component is selected whole.
+ * @beta
+ */
+export const useFontStepButton = (by: 1 | -1): ToolbarButtonState => {
+  const view = useReadyView();
+  const disabled = useEditorSelector(
+    (v) => !!v.state.selection.node || !v.plugins.some((p) => p.toolbar?.some((i) => i.picker?.kind === "size")),
+  );
+  return {
+    pressed: undefined,
+    disabled,
+    onClick: () => {
+      stepFontSize(view, by);
+      view.focus();
+    },
+  };
+};
+
 const BUILT_IN = new Set(basicPlugins.map((p) => p.key));
 
 /**
@@ -353,18 +428,24 @@ const MORE_WIDTH = 44;
  * and underline, the insert menu, and undo stay longest. A group of another name goes before all of them.
  */
 const HIDE_ORDER = [
+  "editing",
+  "sort",
+  "case",
   "script",
   "clear",
   "indent",
   "list",
   "align",
+  "paragraph",
   "insert",
   "zoom",
+  "clipboard",
   "color",
   "size",
   "font",
   "styles",
   "tools",
+  "history",
   "marks",
   "add",
 ];
@@ -459,14 +540,17 @@ const useReturnFocus = (button: RefObject<HTMLElement | null>) => {
 /** A view's prompt buttons by their item's key, in the order they were mounted: what opens their fields. */
 const prompts = new WeakMap<EditorView, { key: string; button: () => HTMLElement | null; open: () => void }[]>();
 
-/** What opens a view's ⋮ menu, while the fixed toolbar has one. */
-const overflows = new WeakMap<EditorView, () => void>();
+/** What opens and closes a view's ⋮ menu, while the fixed toolbar has one. */
+const overflows = new WeakMap<EditorView, { show(): void; close(): void }>();
 
 /** A prompt to open once its button is mounted (in the ⋮ menu, which was opened for it). */
 const pending = new WeakMap<EditorView, string>();
 
 /** What focuses a view's fixed toolbar (its Tab stop). */
 const toolbars = new WeakMap<EditorView, () => boolean>();
+
+/** What shows the fixed toolbar's other tabs, one after another, for a prompt whose button is on one of them. */
+const revealers = new WeakMap<EditorView, (key: string) => boolean>();
 
 /**
  * Opens a prompt item's field (the link's, on Ctrl+K) from the toolbar that shows it: the floating
@@ -475,6 +559,19 @@ const toolbars = new WeakMap<EditorView, () => boolean>();
  * @beta
  */
 export const openPrompt = (view: EditorView, key: string): boolean => {
+  if (openShown(view, key)) return true;
+  // On another of the fixed toolbar's tabs (Word's Insert has the link): each shown until it is there.
+  if (revealers.get(view)?.(key)) return true;
+  // In the fixed toolbar's ⋮ menu: opened, then the field once its button is there.
+  const more = overflows.get(view);
+  if (!more) return false;
+  pending.set(view, key);
+  more.show();
+  return true;
+};
+
+/** Opens a prompt item's field from a toolbar where its button shows; `false` where none does. */
+const openShown = (view: EditorView, key: string): boolean => {
   // Not the floating toolbar's at a caret: it is going (it shows over a selection only), and its field with it,
   // though it may still be there for the frame it takes to follow the view.
   const { selection } = view.state;
@@ -485,14 +582,7 @@ export const openPrompt = (view: EditorView, key: string): boolean => {
     return floats || !b.closest(SEL.floating);
   });
   const one = shown.find((p) => p.button()?.closest(SEL.floating)) ?? shown[0];
-  if (!one) {
-    // In the fixed toolbar's ⋮ menu: opened, then the field once its button is there.
-    const more = overflows.get(view);
-    if (!more) return false;
-    pending.set(view, key);
-    more();
-    return true;
-  }
+  if (!one) return false;
   // In a narrow editor the fixed toolbar's button may be scrolled out of its row.
   one.button()?.scrollIntoView({ block: "nearest", inline: "nearest" });
   one.open();
@@ -507,6 +597,20 @@ export const focusToolbar = (view: EditorView): boolean => toolbars.get(view)?.(
 
 /** The fixed toolbar's controls the arrows move between: its buttons and fields, not a hidden file input. */
 const CONTROL = 'button, input:not([type="file"]):not([type="hidden"])';
+
+/**
+ * Whether a key moves the caret in a field (the font size's) rather than to the next control: Left and
+ * Home inside its text, Right and End before its end. At an edge, the arrows go on to the next control.
+ */
+const movesInField = (e: ReactKeyboardEvent): boolean => {
+  const field = e.target;
+  if (!(field instanceof HTMLInputElement) || field.selectionStart === null) return false;
+  const { selectionStart: start, selectionEnd: end, value } = field;
+  if (start !== end) return e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End";
+  if (e.key === "ArrowLeft" || e.key === "Home") return start > 0;
+  if (e.key === "ArrowRight" || e.key === "End") return (end ?? 0) < value.length;
+  return false;
+};
 
 /** Options of {@link useFixedToolbar}. @beta */
 export interface FixedToolbarOptions {
@@ -679,7 +783,7 @@ export const useFixedToolbar = (options: FixedToolbarOptions = {}): FixedToolbar
         if (own(e.target)) rove(e.target as HTMLButtonElement);
       },
       onKeyDown: (e) => {
-        if (!own(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (!own(e.target) || e.ctrlKey || e.metaKey || e.altKey || movesInField(e)) return;
         const enabled = controls().filter((b) => !b.disabled);
         const at = enabled.indexOf(e.target as HTMLButtonElement);
         const n = enabled.length;
@@ -701,14 +805,140 @@ export const useFixedToolbar = (options: FixedToolbarOptions = {}): FixedToolbar
 };
 
 // ---------------------------------------------------------------------------
+// Tabs
+
+/** What {@link useToolbarTabs} returns. @beta */
+export interface ToolbarTabs {
+  /** The tabs' names, in the order they were registered (the order they are in). */
+  readonly names: readonly string[];
+  /** The tab shown: the one chosen, else the first; `null` without tabs. */
+  readonly active: string | null;
+  /** Shows a tab. */
+  select(name: string): void;
+  /** Lists a tab (when it mounts); returns what takes it off the list. */
+  register(name: string): () => void;
+}
+
+/** Calls `then` once `done`, checked a frame at a time, or after `frames` frames without it. */
+const within = (frames: number, done: () => boolean, then: () => void): void => {
+  requestAnimationFrame(() => (done() || frames <= 1 ? then() : within(frames - 1, done, then)));
+};
+
+/**
+ * The fixed toolbar's tabs, as Word's ribbon has them (Home, Insert, View): which one shows its groups.
+ * A prompt's shortcut (Ctrl+K) whose button is on another tab shows the others in turn until its field
+ * opens, in their rows, then in each tab's ⋮ menu, the one it started from first; and the tab it started
+ * from again if none has it.
+ * @beta
+ */
+export const useToolbarTabs = (): ToolbarTabs => {
+  const view = useReadyView();
+  const [names, setNames] = useState<readonly string[]>([]);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const register = useCallback((name: string) => {
+    setNames((n) => (n.includes(name) ? n : [...n, name]));
+    return () => setNames((n) => n.filter((x) => x !== name));
+  }, []);
+  const active = chosen !== null && names.includes(chosen) ? chosen : (names[0] ?? null);
+  const latest = useRef({ names, active });
+  latest.current = { names, active };
+  /**
+   * A prompt being looked for: the places left to look in, in turn (a tab's row, or its ⋮ menu: `true`),
+   * whether the tab shown is shown for its ⋮ menu, and the tab it started from.
+   */
+  const search = useRef<{ key: string; places: [string, boolean][]; more?: boolean; from: string } | null>(null);
+  /** On to the next place, or back to the tab it started from. */
+  const step = () => {
+    const s = search.current;
+    if (!s) return;
+    const place = s.places.shift();
+    if (!place) {
+      search.current = null;
+      setChosen(s.from);
+      return;
+    }
+    s.more = place[1];
+    if (place[0] === latest.current.active) look();
+    else setChosen(place[0]);
+  };
+  /**
+   * Looks in the tab shown once it is measured (a button mounted as it shows may go into its ⋮ menu a
+   * frame or two after): in its row, or in its ⋮ menu, opened (its button there takes the prompt as it
+   * mounts) and closed again without it.
+   */
+  const look = () => {
+    const s = search.current;
+    const gone = () => search.current !== s;
+    within(3, gone, () => {
+      const more = overflows.get(view);
+      if (!s || gone()) return;
+      if (openShown(view, s.key)) search.current = null;
+      else if (!s.more || !more) step();
+      else {
+        pending.set(view, s.key);
+        more.show();
+        const taken = () => pending.get(view) !== s.key;
+        within(
+          12,
+          () => gone() || taken(),
+          () => {
+            if (gone()) return;
+            if (taken()) search.current = null;
+            else {
+              pending.delete(view);
+              more.close();
+              step();
+            }
+          },
+        );
+      }
+    });
+  };
+  /** This render's: what the effects call. */
+  const steps = useRef({ step, look });
+  steps.current = { step, look };
+  useEffect(() => {
+    const reveal = (key: string) => {
+      const { names, active } = latest.current;
+      if (active === null) return false;
+      // Every other tab's row, then each tab's ⋮ menu, the one it started from first.
+      const others = names.filter((n) => n !== active);
+      search.current = {
+        key,
+        places: [
+          ...others.map((n) => [n, false] as [string, boolean]),
+          ...[active, ...others].map((n) => [n, true] as [string, boolean]),
+        ],
+        from: active,
+      };
+      steps.current.step();
+      return true;
+    };
+    revealers.set(view, reveal);
+    return () => {
+      search.current = null;
+      if (revealers.get(view) === reveal) revealers.delete(view);
+    };
+  }, [view]);
+  // A tab shown for a search: looked in.
+  useEffect(() => {
+    if (search.current && active !== null) steps.current.look();
+  }, [active]);
+  return useMemo(() => ({ names, active, select: setChosen, register }), [names, active, register]);
+};
+
+// ---------------------------------------------------------------------------
 // The ⋮ menu
 
 /** What {@link useOverflowMenu} returns. @beta */
 export interface OverflowMenu {
   /** Whether the ⋮ menu is open. */
   readonly open: boolean;
-  /** Closes it, the focus back where it was when it opened. */
-  close(): void;
+  /**
+   * Closes it, the focus back where it was when it opened; `restoreFocus` false leaves the focus where
+   * it went (a press outside it, on another of the toolbar's controls, the size field).
+   */
+  close(restoreFocus?: boolean): void;
   /** For the ⋮ button's `onClick`: opened from the keys (the button had the focus), the focus goes into its row. */
   toggle(): void;
   /** For the ⋮ button: what the focus goes back to from the keys. */
@@ -749,18 +979,25 @@ export const useOverflowMenu = (): OverflowMenu => {
     return () => cancelAnimationFrame(frame);
   });
   useEffect(() => {
-    const show = () => {
-      if (latest.current) return;
-      focus.remember();
-      setOpen(true);
+    const menu = {
+      show: () => {
+        if (latest.current) return;
+        focus.remember();
+        setOpen(true);
+      },
+      close: () => {
+        if (!latest.current) return;
+        focus.restore();
+        setOpen(false);
+      },
     };
-    overflows.set(view, show);
+    overflows.set(view, menu);
     return () => {
-      if (overflows.get(view) === show) overflows.delete(view);
+      if (overflows.get(view) === menu) overflows.delete(view);
     };
   }, [view, focus]);
-  const close = () => {
-    focus.restore();
+  const close = (restoreFocus = true) => {
+    if (restoreFocus) focus.restore();
     setOpen(false);
   };
   return {
@@ -780,7 +1017,7 @@ export const useOverflowMenu = (): OverflowMenu => {
       onKeyDown: (e) => {
         const all = controls();
         const at = all.indexOf(e.target as HTMLElement);
-        if (at < 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (at < 0 || e.ctrlKey || e.metaKey || e.altKey || movesInField(e)) return;
         const n = all.length;
         if (e.key === "ArrowRight") all[(at + 1) % n]?.focus();
         else if (e.key === "ArrowLeft") all[(at + n - 1) % n]?.focus();

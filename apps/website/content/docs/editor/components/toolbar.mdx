@@ -1,18 +1,24 @@
 ---
 title: Toolbar
-description: "The toolbar above the pages, composed: FixedToolbar, ToolbarGroup and ToolbarEnd; groups that don't fit go into a ⋮ menu, the least used first."
+description: "The toolbar above the pages as Word's ribbon, composed: FixedToolbar, ToolbarTab, ToolbarGroup, ToolbarStack and ToolbarEnd; groups that don't fit go into a ⋮ menu, the least used first."
 icon: PanelTop
 ---
 
-`<FixedToolbar>` holds `<ToolbarGroup>`s of [buttons](/docs/editor/components/toolbar-buttons) in one row whatever
-the editor's width: the groups that don't fit go into a ⋮ menu at its end, the least used first. The editor's own
-group names (`add`, `tools`, `zoom`, `styles`, `font`, `size`, `marks`, `color`, `insert`, `align`, `list`, `indent`,
-`clear`, `script`) go in Google Docs' order of use; another name goes first unless it has a `priority` (higher stays
-longer). `<ToolbarEnd>` puts controls at the toolbar's end, past the row, never in the ⋮ menu. A WAI-ARIA toolbar:
-one Tab stop, the arrows between its controls, Escape back to the document; Alt+F10 in the document comes to it.
-Built on `useFixedToolbar`, `useToolbarGroup`, `useToolbarEnd` and `useOverflowMenu`.
+`<FixedToolbar>` is Word's ribbon: `<ToolbarTab>`s (Home, Insert, View) over a panel of `<ToolbarGroup>`s of
+[buttons](/docs/editor/components/toolbar-buttons). A group's buttons are a row, or two rows one over the other
+(`<ToolbarStack>` of `<ToolbarRow>`s, as Word's Font and Paragraph groups), beside large buttons two rows tall (`large`
+on a button: its icon over its label). The panel keeps its height whatever the editor's width: the groups that don't
+fit go into a ⋮ menu at its end, the least used first, by their `priority` (higher stays longer); without one, the
+editor's own group names (`add`, `history`, `tools`, `clipboard`, `zoom`, `styles`, `font`, `size`, `marks`, `color`,
+`insert`, `paragraph`, `align`, `list`, `indent`, `clear`, `case`, `sort`, `script`, `editing`) go in order of use and
+another name goes first. A group's `label` names it for a screen reader (Word's group names); a group with nothing
+in it (an image menu without uploads) isn't shown. `<ToolbarEnd>` puts controls by the tabs, never in the ⋮ menu.
+Without tabs, the groups go straight in `<FixedToolbar>`: one panel. The tabs are a tab list (the arrows between
+them, a press leaving the caret in the document); the panel is a WAI-ARIA toolbar: one Tab stop, the arrows between
+its controls, Escape back to the document; Alt+F10 in the document comes to it. Built on `useFixedToolbar`,
+`useToolbarGroup`, `useToolbarEnd` and `useOverflowMenu`.
 
-<EditorPreview height={300}>
+<EditorPreview height={360}>
 ```typst
 A narrow editor puts what doesn't fit into the *⋮ menu*.
 ```
@@ -29,17 +35,36 @@ It installs into `components/typst-editor/`, with the pieces and shadcn componen
 ## Usage
 
 ```tsx
-import { FixedToolbar, ToolbarEnd, ToolbarGroup } from "@/components/typst-editor/toolbar";
-import { MarkButton, RedoButton, UndoButton } from "@/components/typst-editor/toolbar-buttons";
+import { FixedToolbar, ToolbarEnd, ToolbarGroup, ToolbarRow, ToolbarStack, ToolbarTab } from "@/components/typst-editor/toolbar";
+import { ItemButton, MarkButton, PasteButton, RedoButton, UndoButton } from "@/components/typst-editor/toolbar-buttons";
 
 <FixedToolbar>
-  <ToolbarGroup name="tools">
-    <UndoButton />
-    <RedoButton />
-  </ToolbarGroup>
-  <ToolbarGroup name="marks">
-    <MarkButton mark="strong" label="Bold" icon="bold" shortcut="Mod-b" />
-  </ToolbarGroup>
+  <ToolbarTab name="Home">
+    <ToolbarGroup name="history" label="Undo">
+      <ToolbarStack>
+        <UndoButton />
+        <RedoButton />
+      </ToolbarStack>
+    </ToolbarGroup>
+    <ToolbarGroup name="clipboard" label="Clipboard">
+      <PasteButton />
+    </ToolbarGroup>
+    <ToolbarGroup name="font" label="Font" priority={20}>
+      <ToolbarStack>
+        <ToolbarRow>
+          <ItemButton item="font" />
+        </ToolbarRow>
+        <ToolbarRow>
+          <MarkButton mark="strong" label="Bold" icon="bold" shortcut="Mod-b" />
+        </ToolbarRow>
+      </ToolbarStack>
+    </ToolbarGroup>
+  </ToolbarTab>
+  <ToolbarTab name="Insert">
+    <ToolbarGroup name="insert" label="Links">
+      <ItemButton item="link" large />
+    </ToolbarGroup>
+  </ToolbarTab>
   <ToolbarEnd>
     <Button size="sm" onClick={save}>Save</Button>
   </ToolbarEnd>

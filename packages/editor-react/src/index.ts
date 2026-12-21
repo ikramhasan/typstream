@@ -14,7 +14,7 @@ export type {
   InsertItem,
   ToolbarItem,
 } from "@typstream/editor-core";
-export { createEditorPlugin } from "@typstream/editor-core";
+export { createEditorPlugin, insertBlock, insertInline, tableTemplate } from "@typstream/editor-core";
 export type { EngineDocument } from "@typstream/engine";
 export {
   type ComponentBar,
@@ -100,6 +100,8 @@ export {
   useSlashMenu,
 } from "./slash";
 export {
+  type ClipboardAction,
+  type ClipboardButton,
   canRun,
   type FixedToolbar,
   type FixedToolbarOptions,
@@ -119,9 +121,12 @@ export {
   type ToolbarItemState,
   ToolbarScope,
   type ToolbarScopeValue,
+  type ToolbarTabs,
+  useClipboardButton,
   useCommandButton,
   useFixedToolbar,
   useFloatingToolbar,
+  useFontStepButton,
   useHistoryButton,
   useHoldFloating,
   useMarkToolbarButton,
@@ -131,6 +136,7 @@ export {
   useToolbarEnd,
   useToolbarGroup,
   useToolbarItem,
+  useToolbarTabs,
 } from "./toolbar";
 export {
   fileKeyOf,
