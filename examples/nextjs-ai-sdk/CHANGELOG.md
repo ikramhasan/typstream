@@ -1,5 +1,12 @@
 # @typstream/example-nextjs-ai-sdk
 
+## 0.0.5
+
+### Patch Changes
+
+- Updated dependencies [b1a4510]
+  - @typstream/editor-react@0.3.0
+
 ## 0.0.4
 
 ### Patch Changes
