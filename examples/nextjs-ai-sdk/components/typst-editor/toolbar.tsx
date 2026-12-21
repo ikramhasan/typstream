@@ -143,7 +143,8 @@ function TabList({ tabs, panel, ids }: { tabs: ToolbarTabs; panel: string; ids: 
 }
 
 function Toolbar({ children, className, label }: FixedToolbarProps) {
-  const t = useFixedToolbar(label ? { label } : {});
+  // A group's separator: its `mx-1.5` and `w-px`, and the group's `gap-px` (the measure's room for it).
+  const t = useFixedToolbar({ separatorWidth: 14, ...(label ? { label } : {}) });
   const tabs = useToolbarTabs();
   const id = useId();
   const panel = `${id}-panel`;

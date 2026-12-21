@@ -157,6 +157,17 @@ describe("change case", () => {
     expect(run("«one\n\ntWO»", changeCase("sentence"))).toBe("«One\n\nTwo»");
   });
 
+  it("begins a sentence in each list item, table cell and heading, as Word's paragraphs", () => {
+    expect(run("«- one\n- two\n- three»", changeCase("sentence"))).toBe("«- One\n- Two\n- Three»");
+    expect(run("«+ ONE\n+ TWO»", changeCase("sentence"))).toBe("«+ One\n+ Two»");
+    expect(run("#table(columns: 3, [«one], [two], [three»])", changeCase("sentence"))).toBe(
+      "#table(columns: 3, [«One], [Two], [Three»])",
+    );
+    expect(run("«= the title\nsome text»", changeCase("sentence"))).toBe("«= The title\nSome text»");
+    // Within a paragraph, a mark's text goes on its sentence.
+    expect(run("«one *TWO* three»", changeCase("sentence"))).toBe("«One *two* three»");
+  });
+
   it("changes the word at a caret, the caret where it was", () => {
     expect(run("some wo‸rds here", changeCase("upper"))).toBe("some WO‸RDS here");
     expect(run("‸", changeCase("upper"))).toBeNull();
@@ -178,6 +189,14 @@ describe("sort", () => {
   it("keeps a numbered list's numbers where they are, and items' nested items with them", () => {
     expect(run("1. pear\n2. app‸le", sortBlocks())).toBe("«1. apple\n2. pear»");
     expect(run("- pear\n  - green\n- ap‸ple", sortBlocks())).toBe("«- apple\n- pear\n  - green»");
+  });
+
+  it("leaves empty items where they are (no body after a marker without its space)", () => {
+    expect(run("- b\n- \n- ‸a", sortBlocks())).toBe("«- a\n- \n- b»");
+    expect(run("1. pear\n2.\n3. ‸apple", sortBlocks())).toBe("«1. apple\n2.\n3. pear»");
+    expect(run("- b\n-\n- ‸a", sortBlocks())).toBe("«- a\n-\n- b»");
+    // One item with text: nothing to sort.
+    expect(run("- \n- ‸a", sortBlocks())).toBeNull();
   });
 
   it("compares what items show, numbers by value", () => {

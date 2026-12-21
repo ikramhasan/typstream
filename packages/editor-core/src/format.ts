@@ -373,6 +373,16 @@ const IN_WORD = /^[\p{N}'’-]$/u;
 const SENTENCE_END = /^[.!?]$/;
 
 /**
+ * Which block the text unit ending at `at` is in: its markup and the block's start there. Its end, not its
+ * start: the path at a cell's first letter's start, looking left, is the cell's bracket.
+ */
+const blockAt = (state: EditorState, schema: EditorSchema, at: number): string => {
+  const { markup, blocks } = blocksAround(state, at, schema);
+  const b = blocks.find((b) => b.from < at && at <= b.to);
+  return `${markup.from}:${b?.from ?? -1}`;
+};
+
+/**
  * Changes the case of the letters in the selection, or in the word at the caret, as Word's Change
  * Case does: only the text's own letters, never markup or code (a mark's name, a link's address, an
  * equation). The selection stays on the same letters.
@@ -389,9 +399,22 @@ export const changeCase =
     let sentence = true;
     let word = true;
     let ended = false;
+    /** The block (paragraph, item, heading, cell) the last text was in: Word's paragraphs each begin a sentence. */
+    let block: string | null = null;
+    let last: Unit | null = null;
     for (const u of unitsFor(state, schema)) {
       if (u.from < range.from || u.to > range.to) continue;
       const s = state.text.slice(u.from, u.to);
+      // Another block starts only past what isn't text (a marker, a cell's brackets) or a space.
+      if (u.kind === "char" && (!last || last.kind !== "char" || last.to !== u.from)) {
+        const at = blockAt(state, schema, u.to);
+        if (block !== null && at !== block) {
+          sentence = word = true;
+          ended = false;
+        }
+        block = at;
+      }
+      last = u;
       if (u.kind === "char" && LETTER.test(s)) {
         const upper = s.toUpperCase();
         const lower = s.toLowerCase();
@@ -480,7 +503,8 @@ const sortable = (state: EditorState, schema: EditorSchema): Block[] | null => {
  * Sorts the paragraphs the selection is in, or the items of the list it is in (all of it, at a
  * caret), by what they show: A to Z (`ascending`) or Z to A, numbers by their value, letters' case
  * and accents aside. Items keep their nested items; a numbered list keeps its numbers where they
- * are. `null` where they are in order already, or the selection holds blocks of different kinds.
+ * are, and empty items stay where they are. `null` where they are in order already, or the selection
+ * holds blocks of different kinds.
  * @beta
  */
 export const sortBlocks =
@@ -489,10 +513,15 @@ export const sortBlocks =
     if (state.selection.node) return null;
     const blocks = sortable(state, schema);
     if (!blocks) return null;
-    const bodies = blocks.map((b) => {
-      const from = bodyFrom(b, state.text);
-      return { from, to: b.to, text: state.text.slice(from, b.to), key: shownIn(state, schema, from, b.to) };
-    });
+    // Empty items (`- `, what Enter leaves) stay where they are: their marker may have no space after it
+    // for a body to follow (`-a` is no item), and Word leaves an empty paragraph out of a sort too.
+    const bodies = blocks
+      .map((b) => {
+        const from = bodyFrom(b, state.text);
+        return { from, to: b.to, text: state.text.slice(from, b.to), key: shownIn(state, schema, from, b.to) };
+      })
+      .filter((b) => b.text.trim() !== "");
+    if (bodies.length < 2) return null;
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
     const sign = order === "ascending" ? 1 : -1;
     const sorted = [...bodies].sort((a, b) => sign * collator.compare(a.key, b.key));

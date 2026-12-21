@@ -17,7 +17,7 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 // replace, paint format and clear formatting, its palette, and the glyphs' sizes and fonts.
 // 46.3 KB with the rules for the pages the editor's chrome used to inject (#176): zoom, the paint brush, find's
 // highlights, the caret kept while a menu has the keys.
-// 47.5 KB with Word's ribbon (2026-12-20), 1.2 KB: Change Case, Sort, Copy, Cut and Paste from a button, and their
+// 47.6 KB with Word's ribbon (2026-12-20), 1.3 KB: Change Case, Sort, Copy, Cut and Paste from a button, and their
 // toolbar items.
 const BUDGET = 48 * 1024;
 

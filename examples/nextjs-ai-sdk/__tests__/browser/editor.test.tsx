@@ -1814,6 +1814,22 @@ describe("<TypstEditor>: Word's ribbon", () => {
     expect((await tool("Normal text")).closest("[aria-label='More formatting']")).toBeTruthy();
   });
 
+  it("gives a group's separator the room the ⋮ menu's measure counts for it (no flicker at a width)", async () => {
+    // useFixedToolbar's `separatorWidth` (14): a group is that much wider with its separator than as the row's
+    // first. Counted short, a group that leaves the row's start makes room for one that then doesn't fit.
+    await mount("Some text.", [htmlCompat, edu], 1400);
+    await frames();
+    const separators = [
+      ...fixedBar().querySelectorAll<HTMLElement>('[data-slot="toolbar-row"] [data-slot="separator"]'),
+    ];
+    expect(separators.length).toBeGreaterThan(2);
+    for (const sep of separators) {
+      const group = sep.parentElement as HTMLElement;
+      const next = sep.nextElementSibling as HTMLElement;
+      expect(next.getBoundingClientRect().left - group.getBoundingClientRect().left).toBeCloseTo(14, 0);
+    }
+  });
+
   it("finds text through marks with Ctrl+F, goes through the matches, and replaces them all with Ctrl+H", async () => {
     const { view } = await mount("Cats and #strong[cats], then CATS.");
     view.focus();
@@ -1977,6 +1993,21 @@ describe("<TypstEditor>: Word's ribbon", () => {
     act(() => view.select({ anchor: 11, head: 11 }));
     await userEvent.keyboard("{Control>}k{/Control}");
     await waitFor(() => !!screen.queryByRole("textbox", { name: /Link to/ }), 5000, "for the field");
+    await userEvent.type(page.getByRole("textbox", { name: "Link to" }), "https://typst.app{Enter}");
+    expect(view.state.text).toBe('Read the #link("https://typst.app")[guide] today.');
+  });
+
+  it("opens the link's field on Ctrl+K from another tab's ⋮ menu in a narrow editor", async () => {
+    const { view } = await mount("Read the guide today.", [htmlCompat, edu], 240);
+    // The link's group is in the Insert tab's ⋮ menu at this width, not in its row.
+    await showTab("Insert");
+    expect(named(fixedBar(), "Link")).toHaveLength(0);
+    await showTab("Home");
+    view.focus();
+    act(() => view.select({ anchor: 11, head: 11 }));
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await waitFor(() => !!screen.queryByRole("textbox", { name: /Link to/ }), 5000, "for the field");
+    expect(screen.getByRole("tab", { name: "Insert" }).getAttribute("aria-selected")).toBe("true");
     await userEvent.type(page.getByRole("textbox", { name: "Link to" }), "https://typst.app{Enter}");
     expect(view.state.text).toBe('Read the #link("https://typst.app")[guide] today.');
   });

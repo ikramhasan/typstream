@@ -436,6 +436,7 @@ const HIDE_ORDER = [
   "indent",
   "list",
   "align",
+  "paragraph",
   "insert",
   "zoom",
   "clipboard",
@@ -539,8 +540,8 @@ const useReturnFocus = (button: RefObject<HTMLElement | null>) => {
 /** A view's prompt buttons by their item's key, in the order they were mounted: what opens their fields. */
 const prompts = new WeakMap<EditorView, { key: string; button: () => HTMLElement | null; open: () => void }[]>();
 
-/** What opens a view's ⋮ menu, while the fixed toolbar has one. */
-const overflows = new WeakMap<EditorView, () => void>();
+/** What opens and closes a view's ⋮ menu, while the fixed toolbar has one. */
+const overflows = new WeakMap<EditorView, { show(): void; close(): void }>();
 
 /** A prompt to open once its button is mounted (in the ⋮ menu, which was opened for it). */
 const pending = new WeakMap<EditorView, string>();
@@ -558,6 +559,19 @@ const revealers = new WeakMap<EditorView, (key: string) => boolean>();
  * @beta
  */
 export const openPrompt = (view: EditorView, key: string): boolean => {
+  if (openShown(view, key)) return true;
+  // On another of the fixed toolbar's tabs (Word's Insert has the link): each shown until it is there.
+  if (revealers.get(view)?.(key)) return true;
+  // In the fixed toolbar's ⋮ menu: opened, then the field once its button is there.
+  const more = overflows.get(view);
+  if (!more) return false;
+  pending.set(view, key);
+  more.show();
+  return true;
+};
+
+/** Opens a prompt item's field from a toolbar where its button shows; `false` where none does. */
+const openShown = (view: EditorView, key: string): boolean => {
   // Not the floating toolbar's at a caret: it is going (it shows over a selection only), and its field with it,
   // though it may still be there for the frame it takes to follow the view.
   const { selection } = view.state;
@@ -568,16 +582,7 @@ export const openPrompt = (view: EditorView, key: string): boolean => {
     return floats || !b.closest(SEL.floating);
   });
   const one = shown.find((p) => p.button()?.closest(SEL.floating)) ?? shown[0];
-  if (!one) {
-    // On another of the fixed toolbar's tabs (Word's Insert has the link): each shown until it is there.
-    if (revealers.get(view)?.(key)) return true;
-    // In the fixed toolbar's ⋮ menu: opened, then the field once its button is there.
-    const more = overflows.get(view);
-    if (!more) return false;
-    pending.set(view, key);
-    more();
-    return true;
-  }
+  if (!one) return false;
   // In a narrow editor the fixed toolbar's button may be scrolled out of its row.
   one.button()?.scrollIntoView({ block: "nearest", inline: "nearest" });
   one.open();
@@ -814,10 +819,16 @@ export interface ToolbarTabs {
   register(name: string): () => void;
 }
 
+/** Calls `then` once `done`, checked a frame at a time, or after `frames` frames without it. */
+const within = (frames: number, done: () => boolean, then: () => void): void => {
+  requestAnimationFrame(() => (done() || frames <= 1 ? then() : within(frames - 1, done, then)));
+};
+
 /**
  * The fixed toolbar's tabs, as Word's ribbon has them (Home, Insert, View): which one shows its groups.
  * A prompt's shortcut (Ctrl+K) whose button is on another tab shows the others in turn until its field
- * opens, and the tab it started from again if none has it.
+ * opens; then each tab's ⋮ menu, the one it started from first; and the tab it started from again if
+ * none has it.
  * @beta
  */
 export const useToolbarTabs = (): ToolbarTabs => {
@@ -831,39 +842,73 @@ export const useToolbarTabs = (): ToolbarTabs => {
   const active = chosen !== null && names.includes(chosen) ? chosen : (names[0] ?? null);
   const latest = useRef({ names, active });
   latest.current = { names, active };
-  /** A prompt being looked for: the tabs left to show, and the one to go back to. */
-  const search = useRef<{ key: string; left: string[]; from: string | null } | null>(null);
+  /** A prompt being looked for: the tabs left to look in (the one it started from last), and that one. */
+  const search = useRef<{ key: string; tabs: string[]; from: string } | null>(null);
+  /** On to the next tab, or back to the one it started from. */
+  const step = () => {
+    const s = search.current;
+    if (!s) return;
+    const tab = s.tabs.shift();
+    if (tab === undefined) {
+      search.current = null;
+      setChosen(s.from);
+    } else if (tab === latest.current.active) look();
+    else setChosen(tab);
+  };
+  /**
+   * Looks in the tab shown once it is measured (a button mounted as it shows may go into its ⋮ menu a
+   * frame or two after): its row, else its ⋮ menu, opened (its button there takes the prompt as it
+   * mounts) and closed again without it.
+   */
+  const look = () => {
+    const s = search.current;
+    const gone = () => search.current !== s;
+    within(3, gone, () => {
+      const more = overflows.get(view);
+      if (!s || gone()) return;
+      if (openShown(view, s.key)) search.current = null;
+      else if (!more) step();
+      else {
+        pending.set(view, s.key);
+        more.show();
+        const taken = () => pending.get(view) !== s.key;
+        within(
+          12,
+          () => gone() || taken(),
+          () => {
+            if (gone()) return;
+            if (taken()) search.current = null;
+            else {
+              pending.delete(view);
+              more.close();
+              step();
+            }
+          },
+        );
+      }
+    });
+  };
+  /** This render's: what the effects call. */
+  const steps = useRef({ step, look });
+  steps.current = { step, look };
   useEffect(() => {
     const reveal = (key: string) => {
       const { names, active } = latest.current;
-      const left = names.filter((n) => n !== active);
-      const next = left.shift();
-      if (next === undefined) return false;
-      search.current = { key, left, from: active };
-      pending.set(view, key);
-      setChosen(next);
+      if (active === null) return false;
+      search.current = { key, tabs: [...names.filter((n) => n !== active), active], from: active };
+      steps.current.step();
       return true;
     };
     revealers.set(view, reveal);
     return () => {
+      search.current = null;
       if (revealers.get(view) === reveal) revealers.delete(view);
     };
   }, [view]);
-  // After a tab shown for a search: its button took the prompt (it opens once mounted), or on to the next.
-  // The buttons' effects run before this one, the toolbar's.
+  // A tab shown for a search: looked in.
   useEffect(() => {
-    const s = search.current;
-    if (!s || active === s.from) return;
-    if (pending.get(view) !== s.key) {
-      search.current = null;
-      return;
-    }
-    const next = s.left.shift();
-    if (next !== undefined) return setChosen(next);
-    pending.delete(view);
-    search.current = null;
-    setChosen(s.from);
-  }, [active, view]);
+    if (search.current && active !== null) steps.current.look();
+  }, [active]);
   return useMemo(() => ({ names, active, select: setChosen, register }), [names, active, register]);
 };
 
@@ -919,14 +964,21 @@ export const useOverflowMenu = (): OverflowMenu => {
     return () => cancelAnimationFrame(frame);
   });
   useEffect(() => {
-    const show = () => {
-      if (latest.current) return;
-      focus.remember();
-      setOpen(true);
+    const menu = {
+      show: () => {
+        if (latest.current) return;
+        focus.remember();
+        setOpen(true);
+      },
+      close: () => {
+        if (!latest.current) return;
+        focus.restore();
+        setOpen(false);
+      },
     };
-    overflows.set(view, show);
+    overflows.set(view, menu);
     return () => {
-      if (overflows.get(view) === show) overflows.delete(view);
+      if (overflows.get(view) === menu) overflows.delete(view);
     };
   }, [view, focus]);
   const close = (restoreFocus = true) => {

@@ -122,7 +122,8 @@ A toolbar is JSX: groups of buttons, each reading the editor from context.
   move, `useOverflowMenu(): OverflowMenu` the ⋮ menu's open state and its row's keys (`close(false)` after a press
   outside it leaves the focus where the press put it). `useToolbarTabs(): ToolbarTabs` is a ribbon's tabs (Word's
   Home, Insert, View): their `names` as they `register`, the `active` one, `select`; a prompt's shortcut (Ctrl+K)
-  whose button is on another tab shows the others in turn until its field opens.
+  whose button is on another tab shows the others in turn until its field opens, then opens each tab's ⋮ menu (the
+  one it started from first) for it.
 - **The floating toolbar:** `useFloatingToolbar(): FloatingToolbar`, placed clear of the selection and the component's
   bar, with its `scope`. `FloatingHold` (a context, provided from its `hold`) and `useHoldFloating(open)` keep it while
   one of its popovers has the focus.

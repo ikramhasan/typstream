@@ -211,7 +211,7 @@ In `packages/editor-core` and `packages/editor-react` (#36):
   a construct only partly selected keeps its delimiters.
 - `pnpm test`: the commands against Typst's parser (`__tests__/support.ts` marks a state with `‸` or `«…»` and checks
   the result parses). `pnpm test:browser`: the view, and editor-react's hooks under a bare UI, on the real worker in
-  Chromium, Firefox and WebKit (Playwright clicks and keys). `pnpm size`: editor-core ≤ 48 KB, editor-react ≤ 25.0 KB
+  Chromium, Firefox and WebKit (Playwright clicks and keys). `pnpm size`: editor-core ≤ 48 KB, editor-react ≤ 25.5 KB
   gzipped.
 - The UI is the website's shadcn registry (#176, Base UI styles): `apps/website/components/typst-editor/*.tsx`, one
   item each in `apps/website/registry.json` (`node scripts/registry.mjs` → `public/r/`, ignored; items name each other
