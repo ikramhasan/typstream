@@ -5,7 +5,7 @@
 
 import { cn } from "cn";
 import { type KeyboardEvent, useRef } from "react";
-import { EditorPopoverContent, Hint, ToolButton, usePopup } from "@/components/typst-editor/editor-ui";
+import { Caret, EditorPopoverContent, Hint, ToolButton, usePopup } from "@/components/typst-editor/editor-ui";
 import { EditorIcon } from "@/components/typst-editor/icons";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 
@@ -80,7 +80,7 @@ export function ColorPicker({
         <PopoverTrigger
           disabled={disabled}
           render={
-            <ToolButton label={label} name={label} aria-haspopup="listbox" className="w-7 px-0">
+            <ToolButton label={label} name={label} aria-haspopup="listbox" className="w-9 gap-0.5 px-1">
               <span className="inline-flex flex-col items-center">
                 <EditorIcon name={icon} className="size-4!" />
                 <span
@@ -88,6 +88,7 @@ export function ColorPicker({
                   style={{ background: value ?? "currentColor", opacity: value ? undefined : 0.85 }}
                 />
               </span>
+              <Caret />
             </ToolButton>
           }
         />

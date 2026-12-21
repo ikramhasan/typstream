@@ -112,7 +112,16 @@ export interface ToolButtonProps extends Omit<ComponentProps<"button">, "childre
   /** Its accessible name where its text isn't one (a dropdown showing its value). */
   name?: string;
   variant?: "ghost" | "destructive" | "outline";
+  /**
+   * A ribbon's large button, as Word's Paste or Table: its icon over its label (`children`, else
+   * `label`), two rows of the toolbar tall.
+   */
+  large?: boolean;
 }
+
+/** A large button's look: the icon over the label, as tall as two rows of small buttons. */
+const LARGE =
+  "h-auto min-h-[58px] min-w-12 flex-col justify-center gap-1 px-1.5 py-1 text-xs leading-none [&_svg:not([class*='size-'])]:size-6";
 
 /**
  * A toolbar's button: a press leaves the caret in the document, a tooltip says what it does. A
@@ -129,18 +138,24 @@ export function ToolButton({
   name,
   className,
   variant = "ghost",
+  large,
   onMouseDown,
   ...props
 }: ToolButtonProps) {
   const common = {
-    "aria-label": name ?? (children ? undefined : label),
+    "aria-label": name ?? (children || large ? undefined : label),
     "aria-keyshortcuts": ariaKeysOf(shortcut),
     onMouseDown: (e: React.MouseEvent<HTMLButtonElement>) => {
       keepFocus(e);
       onMouseDown?.(e);
     },
   };
-  const content = (
+  const content = large ? (
+    <>
+      {icon && <EditorIcon name={icon} />}
+      <span className="flex items-center gap-0.5 whitespace-nowrap">{children ?? label}</span>
+    </>
+  ) : (
     <>
       {icon && <EditorIcon name={icon} />}
       {children}
@@ -153,6 +168,7 @@ export function ToolButton({
         pressed={pressed}
         className={cn(
           "min-w-7 px-1.5 font-normal transition-colors aria-pressed:bg-primary/12 aria-pressed:text-primary",
+          large && LARGE,
           className,
         )}
         {...props}
@@ -164,9 +180,10 @@ export function ToolButton({
   return (
     <Button
       variant={variant}
-      size={children ? "sm" : "icon-sm"}
+      size={children || large ? "sm" : "icon-sm"}
       className={cn(
         "font-normal transition-colors aria-expanded:bg-primary/12 aria-expanded:text-primary data-[active]:bg-primary/12 data-[active]:text-primary",
+        large && LARGE,
         className,
       )}
       {...props}

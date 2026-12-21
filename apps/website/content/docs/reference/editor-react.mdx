@@ -103,7 +103,11 @@ stylesheet reads.
 A toolbar is JSX: groups of buttons, each reading the editor from context.
 
 - **Buttons:** `useMarkToolbarButton(mark)` (a mark's toggle), `useCommandButton(command, active?)` (any edit),
-  `useHistoryButton("undo" | "redo")`, each a `ToolbarButtonState` (`pressed`, `disabled`, `onClick`).
+  `useHistoryButton("undo" | "redo")`, `useFontStepButton(1 | -1)` (Word's Grow and Shrink Font), each a
+  `ToolbarButtonState` (`pressed`, `disabled`, `onClick`). `useClipboardButton(action)` is Word's Cut, Copy, Paste
+  or Paste as text only (a `ClipboardAction`) as a `ClipboardButton`: Paste reads the clipboard, and what was copied
+  in the editor comes back with its formatting; where the browser refuses, `refused` says to press Ctrl+V, until
+  `dismiss()`.
   `useToolbarItem(key)` is a plugin's item by key (`findToolbarItem(view, key)` finds it) as a `ToolbarItemState`: its
   `pressed`, `disabled`, picker or prompt `value`, a menu's `current` and `entries` (`ToolbarItemEntry`), and `run`.
   `usePluginToolbarItems(where)` lists the items of plugins other than the editor's own, grouped by `groupItems`
@@ -115,7 +119,10 @@ A toolbar is JSX: groups of buttons, each reading the editor from context.
   the arrows, Home, End, Escape), `rowRef` for the row the groups are in, `endRef` for its end, `overflow` (the groups
   in the ⋮ menu), and the `rowScope` and `overflowScope` to render the same groups in the row and in the ⋮ menu.
   `groupsToHide(keys, widths, room, priority?)` decides what goes into the ⋮ menu, `focusToolbar(view)` is Alt+F10's
-  move, `useOverflowMenu(): OverflowMenu` the ⋮ menu's open state and its row's keys.
+  move, `useOverflowMenu(): OverflowMenu` the ⋮ menu's open state and its row's keys (`close(false)` after a press
+  outside it leaves the focus where the press put it). `useToolbarTabs(): ToolbarTabs` is a ribbon's tabs (Word's
+  Home, Insert, View): their `names` as they `register`, the `active` one, `select`; a prompt's shortcut (Ctrl+K)
+  whose button is on another tab shows the others in turn until its field opens.
 - **The floating toolbar:** `useFloatingToolbar(): FloatingToolbar`, placed clear of the selection and the component's
   bar, with its `scope`. `FloatingHold` (a context, provided from its `hold`) and `useHoldFloating(open)` keep it while
   one of its popovers has the focus.
@@ -179,7 +186,8 @@ the call the editor writes, `fileKeyOf(url)`, `withUrl` and `withoutImage` are w
 
 `createEditorPlugin` type-checks an editor plugin: shortcuts, toolbar items (`ToolbarItem`), insert items
 (`InsertItem`), input rules (`InputRule`) and components (`ComponentSpec`, `Component`), each command an
-`EditorCommand` on an `EditorState`. These types are re-exported from [`@typstream/editor-core`](/docs/reference/editor-core), where they
+`EditorCommand` on an `EditorState`. These types, and the commands `insertBlock`, `insertInline` and `tableTemplate` (a
+button that inserts a component or a table of a size), are re-exported from [`@typstream/editor-core`](/docs/reference/editor-core), where they
 are described with the view (`EditorView`), as are `EditorParamSpec` (from `@typstream/core`) and `EngineDocument`
 (from `@typstream/engine`).
 

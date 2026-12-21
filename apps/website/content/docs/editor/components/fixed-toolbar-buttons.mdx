@@ -1,16 +1,24 @@
 ---
 title: Fixed toolbar buttons
-description: "The fixed toolbar's default buttons, laid out as Google Docs' are: the file to rearrange."
+description: "The fixed toolbar's default buttons, laid out as Word's ribbon: Home, Insert and View tabs, the file to rearrange."
 icon: LayoutGrid
 ---
 
-`<FixedToolbarButtons>` is Google Docs' layout: Insert; search, undo, redo, print and paint format; zoom; the text
-style; the font; its size; bold, italic, underline; text and highlight colour; link and image; alignment; lists;
-indentation; clear formatting; strikethrough, sub- and superscript; then the plugins' own items, and their switches
-at the toolbar's end. It's a list of `<ToolbarGroup>`s: move, drop or add buttons and groups in it, or write your
-own next to it.
+`<FixedToolbarButtons>` is Word's ribbon, without what a Typst document has no use for (Dictate, Add-ins):
 
-<EditorPreview height={300}>
+- **Home:** undo and redo; Paste (with its formatting, or the text only), Cut, Copy and the paint format brush; the
+  font, its size, Grow and Shrink Font, Change Case and clear formatting over bold, italic, underline,
+  strikethrough, sub- and superscript, highlight and text colour; bulleted and numbered lists, indentation and Sort
+  over alignment; the paragraph styles as a gallery; the plugins' own items; find and replace.
+- **Insert:** everything the plugins insert, searchable; page break and line; Word's table grid, picture and link;
+  equations; and a menu for each group of a plugin's components (edu's Questions, Answers, Blocks and Drawings).
+- **View:** zoom, 100%, page width; print.
+
+The plugins' switches (edu's Show answers) are by the tabs. Justified text and line spacing aren't there: the layout
+profile sets ragged-right lines a constant pitch apart, so a DOCX export lays the pages out alike. It's a list of
+`<ToolbarTab>`s of `<ToolbarGroup>`s: move, drop or add tabs, buttons and groups in it, or write your own next to it.
+
+<EditorPreview height={360}>
 ```typst
 Every control of the toolbar above comes from this file.
 ```

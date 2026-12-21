@@ -17,7 +17,7 @@ import type {
 import { alignmentAt, blockType, indentItems, setAlignment, setBlockType, toggleList } from "./blocks";
 import { chain, DEFAULT_SCHEMA, type EditorSchema, exitBlock } from "./commands";
 import { insertBlock, insertInline } from "./components";
-import { clearFormatting, setTextStyle, type TextStyle, textStyleAt } from "./format";
+import { changeCase, clearFormatting, setTextStyle, sortBlocks, type TextStyle, textStyleAt } from "./format";
 import { fontAt, isMarked, linkAt, markValue, setFont, setLink, setMark, toggleMark, wrappers } from "./marks";
 import type { EditorState, Transaction } from "./state";
 import { tableTemplate } from "./table";
@@ -460,7 +460,24 @@ const clear: ToolbarItem = {
   run: clearFormatting,
 };
 
-/** Bold, italic, underline, strikethrough, sub- and superscript, colours, fonts and sizes. @beta */
+/** Word's Change Case menu: each case, written as it makes text look. */
+const changeCaseItem: ToolbarItem = {
+  key: "change-case",
+  label: "Change case",
+  icon: "case-sensitive",
+  group: "case",
+  items: (
+    [
+      ["sentence", "Sentence case."],
+      ["lower", "lowercase"],
+      ["upper", "UPPERCASE"],
+      ["title", "Capitalize Each Word"],
+      ["toggle", "tOGGLE cASE"],
+    ] as const
+  ).map(([value, label]) => ({ key: `case-${value}`, label, run: changeCase(value) })),
+};
+
+/** Bold, italic, underline, strikethrough, sub- and superscript, colours, fonts, sizes and case. @beta */
 export const marksPlugin: EditorPlugin = createEditorPlugin({
   key: "marks",
   fonts: BASE_FONTS,
@@ -516,6 +533,7 @@ export const marksPlugin: EditorPlugin = createEditorPlugin({
     mark("sub", "Subscript", "subscript", "Mod-,"),
     mark("super", "Superscript", "superscript", "Mod-."),
     clear,
+    changeCaseItem,
   ],
   floating: [
     mark("strong", "Bold", "bold", "Mod-b"),
@@ -614,7 +632,19 @@ const ALIGNMENTS = [
   align("right", "Align right", "align-right", "Mod-Shift-r"),
 ];
 
-/** Headings, lists, indentation and alignment, with Markdown-like shortcuts. @beta */
+/** Sorting paragraphs or a list's items, as Word's Sort button does. */
+const sort: ToolbarItem = {
+  key: "sort",
+  label: "Sort",
+  icon: "arrow-down-a-z",
+  group: "sort",
+  items: [
+    { key: "sort-ascending", label: "Sort A to Z", icon: "arrow-down-a-z", run: sortBlocks("ascending") },
+    { key: "sort-descending", label: "Sort Z to A", icon: "arrow-down-z-a", run: sortBlocks("descending") },
+  ],
+};
+
+/** Headings, lists, indentation, sorting and alignment, with Markdown-like shortcuts. @beta */
 export const blocksPlugin: EditorPlugin = createEditorPlugin({
   key: "blocks",
   shortcuts: {
@@ -670,6 +700,7 @@ export const blocksPlugin: EditorPlugin = createEditorPlugin({
       items: ALIGNMENTS,
       current: (s) => alignmentAt(s),
     },
+    sort,
   ],
   floating: [turnInto],
   inputRules: [

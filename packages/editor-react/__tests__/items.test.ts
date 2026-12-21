@@ -19,6 +19,8 @@ import { loadSyntax } from "@typstream/syntax";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   display,
+  type EditorView,
+  findToolbarItem,
   formulaProblem,
   isRich,
   listItems,
@@ -50,6 +52,15 @@ describe("toolbar items", () => {
     const ce = specs.find((c) => c.name === "ce");
     expect(ce?.icon).toBe("flask-conical");
     expect(ce?.params).toMatchObject([{ name: "0", label: "Formula", type: "text" }]);
+  });
+
+  it("are found by key, a menu's entries too (Word's alignment buttons, a case of Change Case)", () => {
+    const view = { plugins: basicPlugins } as unknown as EditorView;
+    expect(findToolbarItem(view, "align")?.items?.length).toBe(3);
+    expect(findToolbarItem(view, "align-center")?.label).toBe("Center");
+    expect(findToolbarItem(view, "case-upper")?.label).toBe("UPPERCASE");
+    expect(findToolbarItem(view, "sort")?.items?.map((i) => i.key)).toEqual(["sort-ascending", "sort-descending"]);
+    expect(findToolbarItem(view, "nothing")).toBeNull();
   });
 
   it("write shortcuts as the platform does", () => {

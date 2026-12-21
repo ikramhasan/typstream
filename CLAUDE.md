@@ -211,7 +211,7 @@ In `packages/editor-core` and `packages/editor-react` (#36):
   a construct only partly selected keeps its delimiters.
 - `pnpm test`: the commands against Typst's parser (`__tests__/support.ts` marks a state with `‸` or `«…»` and checks
   the result parses). `pnpm test:browser`: the view, and editor-react's hooks under a bare UI, on the real worker in
-  Chromium, Firefox and WebKit (Playwright clicks and keys). `pnpm size`: editor-core ≤ 46.5 KB, editor-react ≤ 25.0 KB
+  Chromium, Firefox and WebKit (Playwright clicks and keys). `pnpm size`: editor-core ≤ 48 KB, editor-react ≤ 25.0 KB
   gzipped.
 - The UI is the website's shadcn registry (#176, Base UI styles): `apps/website/components/typst-editor/*.tsx`, one
   item each in `apps/website/registry.json` (`node scripts/registry.mjs` → `public/r/`, ignored; items name each other
@@ -223,7 +223,8 @@ In `packages/editor-core` and `packages/editor-react` (#36):
   in the example; screenshots to `__tests__/browser/screenshots/`). The editor's logic belongs in editor-react's hooks,
   not in the registry's markup. The UI is composed in JSX, as Plate's: pieces read the editor from context
   (`useEditorRef`, `useEditorSelector` so a key doesn't render the whole toolbar), toolbars are `<ToolbarGroup>`s of
-  button components, and `<TypstEditor>` takes only the document's options; add a feature as a piece or a button, not
+  button components (the fixed one Word's ribbon: `<ToolbarTab>`s of groups, two rows in a `<ToolbarStack>`, `large`
+  buttons), and `<TypstEditor>` takes only the document's options; add a feature as a piece or a button, not
   as a prop. The chrome marks itself with `data-typst-editor-*` (`chromeProps` on every popup);
   what the pages need (zoom, find's highlights) is editor-core's CSS on `data-typstream-*` attributes.
 - Where Typst lays out nothing beside the caret (a paragraph's last space, an empty paragraph, item or cell) the view

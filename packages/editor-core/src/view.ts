@@ -102,6 +102,16 @@ export interface EditorView {
   redo(): boolean;
   /** Whether undo and redo can run. */
   readonly history: { readonly canUndo: boolean; readonly canRedo: boolean };
+  /**
+   * Copies the selection to the clipboard as Ctrl+C does (`cut`: and deletes it, as Ctrl+X), for a
+   * toolbar's Copy and Cut: `false` with nothing selected, or where the browser refused.
+   */
+  copy(cut?: boolean): boolean;
+  /**
+   * Pastes `text` over the selection as Ctrl+V does, for a toolbar's Paste (which reads the
+   * clipboard itself): what was last copied here comes back with its formatting, unless `plain`.
+   */
+  paste(text: string, plain?: boolean): void;
   /** Replaces the whole source (an AI edit, a reload): one edit, kept in the history. */
   setText(text: string): void;
   /**
@@ -1696,28 +1706,78 @@ export const createEditor = (container: HTMLElement, options: EditorOptions): Ed
   // -------------------------------------------------------------------------
   // Clipboard
 
+  /**
+   * What was last copied here, plain and as Typst: a toolbar's Paste reads only the clipboard's plain
+   * text (browsers give a page no other type), and gets the formatting back from this when it matches.
+   */
+  let copied: { plain: string; typst: string | null } | null = null;
+
   const onCopy = (e: ClipboardEvent, cut: boolean) => {
     input.value = "";
     if (state.selection.anchor === state.selection.head) return;
     e.preventDefault();
-    e.clipboardData?.setData("text/plain", shownText(state, state.from, state.to, schema));
+    const plain = shownText(state, state.from, state.to, schema);
+    e.clipboardData?.setData("text/plain", plain);
     // Typst too, for a paste here that keeps the formatting, when the selection can stand on its own.
     const typst = copiedTypst(state, state.from, state.to, schema);
     if (typst !== null) e.clipboardData?.setData("text/x-typst", typst);
+    copied = { plain, typst };
     if (cut && !readOnly) {
       const tr = deleteSelection(state, schema);
       if (tr) dispatch(tr);
     }
   };
 
+  /** Copy and Cut from a button: the browser's own command, so the clipboard gets both types. */
+  const copy = (cut = false): boolean => {
+    if (state.empty || (cut && readOnly)) return false;
+    const plain = shownText(state, state.from, state.to, schema);
+    focusInput();
+    // Selected text in the input: Safari fires no copy event without a selection.
+    input.value = plain;
+    input.select();
+    let done = false;
+    try {
+      done = docEl.execCommand(cut ? "cut" : "copy");
+    } catch {
+      done = false;
+    }
+    input.value = "";
+    if (done) return true;
+    // Refused (no user gesture, a policy): the plain text through the async clipboard, where there is one.
+    const clipboard = win.navigator.clipboard;
+    if (!clipboard?.writeText) return false;
+    copied = { plain, typst: copiedTypst(state, state.from, state.to, schema) };
+    clipboard.writeText(plain).catch(() => {});
+    if (cut) {
+      const tr = deleteSelection(state, schema);
+      if (tr) dispatch(tr);
+    }
+    return true;
+  };
+
   const onPaste = (e: ClipboardEvent) => {
     e.preventDefault();
     input.value = "";
     if (readOnly) return;
-    const data = e.clipboardData;
+    pasteData(e.clipboardData);
+  };
+
+  const pasteText = (text: string, plainOnly = false) => {
+    if (readOnly) return;
+    const typst = !plainOnly && copied?.plain === text ? copied.typst : null;
+    const data = typeof DataTransfer === "undefined" ? null : new DataTransfer();
+    data?.setData("text/plain", text);
+    if (typst !== null) data?.setData("text/x-typst", typst);
+    if (data) pasteData(data);
+    else pasteData(null, text, typst);
+  };
+
+  /** A paste of `data` (or of `fallback` where there is no DataTransfer to put it in) over the selection. */
+  const pasteData = (data: DataTransfer | null, fallback = "", fallbackTypst: string | null = null) => {
     if (data) for (const p of ordered) if (p.handlePaste?.(api, data)) return;
-    const typst = data?.getData("text/x-typst");
-    const plain = data?.getData("text/plain") ?? "";
+    const typst = data ? data.getData("text/x-typst") : fallbackTypst;
+    const plain = data ? data.getData("text/plain") : fallback;
     const del = state.empty ? null : deleteSelection(state, schema);
     const base = del ? state.apply(del).state : state;
     // What was copied here, as it was; anything else as if typed, a paragraph a line.
@@ -1790,6 +1850,8 @@ export const createEditor = (container: HTMLElement, options: EditorOptions): Ed
     runKey,
     undo,
     redo,
+    copy,
+    paste: pasteText,
     history: {
       get canUndo() {
         return history.canUndo;

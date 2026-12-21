@@ -22,6 +22,8 @@ import { FindMatch } from '@typstream/editor-core';
 import { FindOptions } from '@typstream/editor-core';
 import { FocusEvent as FocusEvent_2 } from 'react';
 import { InputRule } from '@typstream/editor-core';
+import { insertBlock } from '@typstream/editor-core';
+import { insertInline } from '@typstream/editor-core';
 import { InsertItem } from '@typstream/editor-core';
 import { KeyboardEvent as KeyboardEvent_2 } from 'react';
 import { MouseEvent as MouseEvent_2 } from 'react';
@@ -30,6 +32,7 @@ import { ReactNode } from 'react';
 import { RefObject } from 'react';
 import { Selection as Selection_2 } from '@typstream/editor-core';
 import { TableModel } from '@typstream/editor-core';
+import { tableTemplate } from '@typstream/editor-core';
 import { ToolbarItem } from '@typstream/editor-core';
 import { Transaction } from '@typstream/editor-core';
 import * as _typstream_editor_core from '@typstream/editor-core';
@@ -61,6 +64,15 @@ export const canRun: (view: EditorView, item: ToolbarItem) => boolean;
 export const chromeProps: {
     readonly "data-typst-editor-chrome": "";
 };
+
+// @beta
+export type ClipboardAction = "cut" | "copy" | "paste" | "paste-text";
+
+// @beta
+export interface ClipboardButton extends ToolbarButtonState {
+    dismiss(): void;
+    readonly refused: boolean;
+}
 
 export { Component }
 
@@ -345,6 +357,10 @@ export const imageFiles: (data: DataTransfer | null | undefined) => File[];
 
 export { InputRule }
 
+export { insertBlock }
+
+export { insertInline }
+
 export { InsertItem }
 
 // @beta
@@ -401,7 +417,7 @@ export const openPrompt: (view: EditorView, key: string) => boolean;
 // @beta
 export interface OverflowMenu {
     readonly buttonRef: RefObject<HTMLButtonElement | null>;
-    close(): void;
+    close(restoreFocus?: boolean): void;
     readonly open: boolean;
     readonly rowProps: {
         ref: RefObject<HTMLDivElement | null>;
@@ -551,6 +567,8 @@ export interface TableEdges {
     readonly row: TableEdge | null;
 }
 
+export { tableTemplate }
+
 // @beta
 export const titleOf: (label: string, shortcut?: string | readonly string[]) => string;
 
@@ -607,6 +625,14 @@ export interface ToolbarScopeValue {
     readonly first: string | undefined;
     readonly hidden: ReadonlySet<string>;
     readonly location: "row" | "overflow" | "floating";
+}
+
+// @beta
+export interface ToolbarTabs {
+    readonly active: string | null;
+    readonly names: readonly string[];
+    register(name: string): () => void;
+    select(name: string): void;
 }
 
 // @beta
@@ -701,6 +727,9 @@ export interface UploadVeil {
 }
 
 // @beta
+export const useClipboardButton: (action: ClipboardAction) => ClipboardButton;
+
+// @beta
 export const useCommandButton: (command: EditorCommand, active?: (state: EditorState, view: EditorView) => boolean) => ToolbarButtonState;
 
 // @beta
@@ -738,6 +767,9 @@ export const useFontSearch: (input: FontSearchOptions) => FontSearch;
 
 // @beta
 export const useFontSize: (item: ToolbarItem) => FontSize;
+
+// @beta
+export const useFontStepButton: (by: 1 | -1) => ToolbarButtonState;
 
 // @beta
 export const useFormKeys: (onClose: () => void, select?: boolean) => FormKeys;
@@ -783,6 +815,9 @@ export const useToolbarGroup: (name: string, priority?: number) => ToolbarGroupS
 
 // @beta
 export const useToolbarItem: (key: string | ToolbarItem) => ToolbarItemState;
+
+// @beta
+export const useToolbarTabs: () => ToolbarTabs;
 
 // @beta
 export const useTypstEditor: (options: TypstEditorOptions) => TypstEditorController;

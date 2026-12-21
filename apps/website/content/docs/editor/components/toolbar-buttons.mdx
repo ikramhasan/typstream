@@ -1,19 +1,23 @@
 ---
 title: Toolbar buttons
-description: "The toolbars' buttons as components: a mark's toggle, any command, a plugin's item by key, undo and redo, search, print, paint format, the plugins' switches."
+description: "The toolbars' buttons as components: a mark's toggle, any command, a plugin's item by key, undo and redo, Paste, Cut and Copy, Grow and Shrink Font, the style gallery, search, print, paint format, the plugins' switches."
 icon: SquareMousePointer
 ---
 
 Each button reads the editor from context and renders again only when what it shows changes. Put them in any
 `<ToolbarGroup>` of the fixed or floating toolbar, in any order, with your own labels and icons (`EditorIcon`'s names).
+`large` draws one as a ribbon's large button, its icon over its label.
 
 | Button | |
 | --- | --- |
 | `MarkButton` | A mark's toggle (`mark`: `strong`, `emph`, `underline`, `strike`, `sub`, `super`, or a function of yours); `useMarkToolbarButton` |
 | `CommandButton` | Any edit (`command`), a toggle with `active`; `useCommandButton` |
-| `ItemButton` | A plugin's toolbar item by key (`item`), drawn as its kind is: a toggle, a button, a menu, a [colour](/docs/editor/components/color-picker), [font](/docs/editor/components/font-picker) or [size](/docs/editor/components/font-size) picker, or a field (a link's address, Ctrl+K); `useToolbarItem`, `usePromptField` |
+| `ItemButton` | A plugin's toolbar item by key (`item`), drawn as its kind is: a toggle, a button, a menu, a [colour](/docs/editor/components/color-picker), [font](/docs/editor/components/font-picker) or [size](/docs/editor/components/font-size) picker, or a field (a link's address, Ctrl+K); a menu's entry by its key too (`align-center`, `case-upper`). The editor's own: `styles`, `font`, `size`, `color`, `highlight`, `link`, `clear-formatting`, `change-case`, `list`, `enum`, `outdent`, `indent`, `align` (and `align-left`, `align-center`, `align-right`), `sort`, and the marks'; `useToolbarItem`, `usePromptField` |
 | `UndoButton`, `RedoButton` | `useHistoryButton` |
-| `SearchButton`, `PrintButton`, `PaintFormatButton` | Find and replace, print, the paint format brush |
+| `PasteButton`, `CutButton`, `CopyButton` | Word's clipboard: a large Paste (with its formatting where it was copied in the editor) and a menu to paste the text only; where the browser won't let the page read the clipboard, it says to press Ctrl+V; `useClipboardButton` |
+| `GrowFontButton`, `ShrinkFontButton` | The size one point up or down (Ctrl+Shift+. and Ctrl+Shift+,); `useFontStepButton` |
+| `StyleGallery` | The paragraph styles as tiles, each in its own look, the paragraph's pressed (`count` of them), the rest in a menu |
+| `SearchButton`, `ReplaceButton`, `PrintButton`, `PaintFormatButton` | Find, find and replace, print, the paint format brush |
 | `SwitchButtons` | The plugins' switches (edu's Show answers) |
 | `PluginToolbarItems` | The items of plugins other than the editor's own (`where`: `toolbar` or `floating`), a group each |
 

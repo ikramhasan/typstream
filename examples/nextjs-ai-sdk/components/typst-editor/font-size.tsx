@@ -1,26 +1,45 @@
 "use client";
 
 // The font size: − and + around a field with the size at the selection (the source's, else what the
-// pages show), the sizes listed under it while it has the focus. Enter applies what was typed.
+// pages show), the sizes listed under it while it has the focus. Enter applies what was typed. The
+// field alone (`<FontSizeField />`) for a ribbon, whose Grow and Shrink Font buttons step it.
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-import { keepFocus, type ToolbarItem, useFontSize } from "@typstream/editor-react";
+import { keepFocus, type ToolbarItem, useFontSize, useToolbarItem } from "@typstream/editor-react";
 import { useRef } from "react";
 import { EditorPopoverContent, HintButton } from "@/components/typst-editor/editor-ui";
 
-export function FontSize({ item, disabled }: { item: ToolbarItem; disabled?: boolean }) {
+/** The font size field of the editor's size picker, without − and +: what a ribbon shows. */
+export function FontSizeField() {
+  const state = useToolbarItem("size");
+  if (!state.item) return null;
+  return <FontSize item={state.item} disabled={state.disabled} steppers={false} />;
+}
+
+export function FontSize({
+  item,
+  disabled,
+  steppers = true,
+}: {
+  item: ToolbarItem;
+  disabled?: boolean;
+  /** − and + around the field (default); without them, the field alone. */
+  steppers?: boolean;
+}) {
   const s = useFontSize(item);
   const field = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLSpanElement>(null);
   return (
     <span ref={box} className="inline-flex items-center gap-px">
-      <HintButton
-        label="Decrease font size"
-        icon="minus"
-        shortcut="Mod-Shift-,"
-        disabled={disabled}
-        onClick={() => s.step(-1)}
-      />
+      {steppers && (
+        <HintButton
+          label="Decrease font size"
+          icon="minus"
+          shortcut="Mod-Shift-,"
+          disabled={disabled}
+          onClick={() => s.step(-1)}
+        />
+      )}
       <input
         ref={field}
         className="h-[26px] w-[38px] rounded border border-current/55 bg-transparent px-0.5 text-center text-sm outline-none focus:border-2 focus:border-primary disabled:opacity-40"
@@ -37,13 +56,15 @@ export function FontSize({ item, disabled }: { item: ToolbarItem; disabled?: boo
         onChange={(e) => s.setDraft(e.target.value)}
         onKeyDown={s.onKeyDown}
       />
-      <HintButton
-        label="Increase font size"
-        icon="plus"
-        shortcut="Mod-Shift-."
-        disabled={disabled}
-        onClick={() => s.step(1)}
-      />
+      {steppers && (
+        <HintButton
+          label="Increase font size"
+          icon="plus"
+          shortcut="Mod-Shift-."
+          disabled={disabled}
+          onClick={() => s.step(1)}
+        />
+      )}
       <PopoverPrimitive.Root
         open={s.listOpen}
         onOpenChange={(open, details) => {

@@ -4,6 +4,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   applyFormat,
+  changeCase,
   clearFormatting,
   DEFAULT_SCHEMA,
   findMatches,
@@ -12,6 +13,7 @@ import {
   replaceAll,
   replaceMatch,
   setTextStyle,
+  sortBlocks,
   textStyleAt,
 } from "../src/index";
 import { load, run, state } from "./support";
@@ -132,5 +134,65 @@ describe("the colour pickers", () => {
       "A «word» here",
     );
     expect(picker.value(state("A «word» here"), DEFAULT_SCHEMA)).toBeNull();
+  });
+});
+
+describe("change case", () => {
+  it("changes the letters of the selection, never markup or code", () => {
+    expect(run("«Some *bold* words»", changeCase("upper"))).toBe("«SOME *BOLD* WORDS»");
+    expect(run("«THE #strong[Quiz] Is Here»", changeCase("lower"))).toBe("«the #strong[quiz] is here»");
+    expect(run('«a #link("https://typst.app")[guide] here»', changeCase("upper"))).toBe(
+      '«A #link("https://typst.app")[GUIDE] HERE»',
+    );
+    expect(run("«x $a + b$ y»", changeCase("upper"))).toBe("«X $a + b$ Y»");
+    // Escapes and shorthands stay as they are written.
+    expect(run("«a \\# b~c»", changeCase("upper"))).toBe("«A \\# B~C»");
+  });
+
+  it("writes sentence case, title case and toggled case as Word does", () => {
+    expect(run("«THE END. a new START! why?»", changeCase("sentence"))).toBe("«The end. A new start! Why?»");
+    expect(run("«3.5 PEARS»", changeCase("sentence"))).toBe("«3.5 pears»");
+    expect(run("«don't well-known WORDS»", changeCase("title"))).toBe("«Don't Well-known Words»");
+    expect(run("«Hello World»", changeCase("toggle"))).toBe("«hELLO wORLD»");
+    expect(run("«one\n\ntWO»", changeCase("sentence"))).toBe("«One\n\nTwo»");
+  });
+
+  it("changes the word at a caret, the caret where it was", () => {
+    expect(run("some wo‸rds here", changeCase("upper"))).toBe("some WO‸RDS here");
+    expect(run("‸", changeCase("upper"))).toBeNull();
+    expect(run("«UPPER»", changeCase("upper"))).toBeNull();
+  });
+
+  it("keeps the selection on a letter whose capital is longer", () => {
+    expect(run("«straße»", changeCase("upper"))).toBe("«STRASSE»");
+  });
+});
+
+describe("sort", () => {
+  it("sorts a list's items at a caret, A to Z and Z to A", () => {
+    expect(run("- pear\n- ap‸ple\n- fig", sortBlocks())).toBe("«- apple\n- fig\n- pear»");
+    expect(run("- pear\n- ap‸ple\n- fig", sortBlocks("descending"))).toBe("«- pear\n- fig\n- apple»");
+    expect(run("- apple\n- fi‸g", sortBlocks())).toBeNull();
+  });
+
+  it("keeps a numbered list's numbers where they are, and items' nested items with them", () => {
+    expect(run("1. pear\n2. app‸le", sortBlocks())).toBe("«1. apple\n2. pear»");
+    expect(run("- pear\n  - green\n- ap‸ple", sortBlocks())).toBe("«- apple\n- pear\n  - green»");
+  });
+
+  it("compares what items show, numbers by value", () => {
+    expect(run("- item 10\n- item 9\n- *item* ‸2", sortBlocks())).toBe("«- *item* 2\n- item 9\n- item 10»");
+  });
+
+  it("sorts the paragraphs of a selection, and only those", () => {
+    expect(run("Zebra.\n\n«Cat.\n\nBee.»\n\nAnt.", sortBlocks())).toBe("Zebra.\n\n«Bee.\n\nCat.»\n\nAnt.");
+    // A heading among them: nothing to sort.
+    expect(run("«= Title\n\nText.»", sortBlocks())).toBeNull();
+    // A paragraph alone.
+    expect(run("Just ‸one.", sortBlocks())).toBeNull();
+  });
+
+  it("sorts the items of a list inside a component's content", () => {
+    expect(run("#block[\n  - b\n  - ‸a\n]", sortBlocks())).toBe("#block[\n  «- a\n  - b»\n]");
   });
 });

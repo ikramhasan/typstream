@@ -1,6 +1,6 @@
 ---
 title: Insert and slash menus
-description: "The toolbar's Insert menu and the slash menu at the caret: tables, equations, page breaks and the plugins' components, searchable."
+description: "The toolbar's Insert menu and the slash menu at the caret: tables, equations, page breaks and the plugins' components, searchable; a button for one item, a menu per group of a plugin's components, and Word's table grid."
 icon: SquarePlus
 ---
 
@@ -8,6 +8,12 @@ icon: SquarePlus
 moving the highlight and Enter inserting it (`useInsertSearch`); the caret stays drawn where the item will go.
 `SlashMenu` opens at the caret when `/` is typed where a word could start: what follows filters it, Up, Down and Enter
 are its while it shows, and a `/` that wasn't meant for it (`1/2`, `and/or`) stays as typed (`useSlashMenu`).
+
+For a ribbon's Insert tab: `InsertMenu large` is a large button; `InsertItemButton` is one item by its key
+(`page-break`, `divider`, `equation`, `inline-equation`, or a plugin's), disabled where it can't go;
+`InsertGroupMenus` is a large menu for each group of the plugins' items but the editor's own (edu's Questions,
+Answers, Blocks and Drawings; `InsertGroupMenu group="…"` for one); `TablePicker` is Word's Table button, a grid to
+pick the size from with the pointer or the arrows, its first row a header.
 
 <EditorPreview>
 ```typst
