@@ -129,6 +129,8 @@ struct Line {
     v: f64,
     size: f64,
     par: Option<Location>,
+    /// The cell or placed box it is in.
+    inside: Option<Location>,
     justify: bool,
     /// Its place in the paint order.
     z: usize,
@@ -184,8 +186,12 @@ struct Walker<'a> {
     scripts: Vec<(Location, &'static str)>,
     /// The equation being laid out.
     equation: Option<(Location, Vec<Held>)>,
-    /// Reading one that is a line of text.
-    signs: bool,
+    /// Whether that began on an earlier page.
+    carried: bool,
+    /// A header or footer being read while an equation is open, and that equation.
+    aside: Option<(Location, Location)>,
+    /// The cells and placed boxes open here.
+    inside: Vec<Location>,
 }
 
 impl Out {
@@ -207,18 +213,17 @@ impl Out {
             par: None,
             ends: HashMap::new(),
             scripts: Vec::new(),
+            carried: equation.is_some(),
             equation,
-            signs: false,
+            aside: None,
+            inside: Vec::new(),
         };
         if let Some(fill) = page.fill_or_white().filter(|f| !matches!(f, Paint::Solid(c) if hex(c).0 == "FFFFFF")) {
             let shape = Geometry::Rect(size).filled(fill);
             walker.shape(&shape, Transform::identity(), &[]);
         }
         walker.walk(&page.frame, ts, &[]);
-        if let Some((loc, held)) = walker.equation.take() {
-            walker.equation(held);
-            walker.out.equation = Some(loc);
-        }
+        walker.set_aside();
         let Walker { objects, links, ends, .. } = walker;
         let objects = self.objects(objects, &links, &ends, (width, height));
         json!({ "width": round(width), "height": round(height), "objects": objects })
@@ -538,6 +543,19 @@ impl Walker<'_> {
                     }
                     if let (true, None, Some(loc)) = (elem.func().name() == "equation", &self.equation, elem.location()) {
                         self.equation = Some((loc, Vec::new()));
+                        self.carried = false;
+                    }
+                    if let (true, Some(loc)) = (matches!(elem.func().name(), "cell" | "place"), elem.location()) {
+                        self.inside.push(loc);
+                    }
+                    // The end of a page's last equation is on the next page: what the footer and that page's header
+                    // draw before it isn't the equation's.
+                    if let (true, Some(loc), Some((open, _))) = (elem.func().name() == "artifact", elem.location(), &self.equation) {
+                        let open = *open;
+                        self.set_aside();
+                        if self.carried {
+                            self.aside = Some((loc, open));
+                        }
                     }
                 }
                 FrameItem::Tag(Tag::End(loc, ..)) => {
@@ -545,6 +563,11 @@ impl Walker<'_> {
                         self.par = None;
                     }
                     self.scripts.retain(|(l, _)| l != loc);
+                    self.inside.retain(|l| l != loc);
+                    if let Some((_, open)) = self.aside.take_if(|(artifact, _)| artifact == loc) {
+                        self.out.equation = None;
+                        self.equation = Some((open, Vec::new()));
+                    }
                     if self.equation.as_ref().is_some_and(|(open, _)| open == loc) {
                         let (_, held) = self.equation.take().unwrap();
                         self.equation(held);
@@ -554,13 +577,20 @@ impl Walker<'_> {
         }
     }
 
+    /// Draws what there is of the open equation; the rest is on the next page.
+    fn set_aside(&mut self) {
+        if let Some((loc, held)) = self.equation.take() {
+            self.equation(held);
+            self.out.equation = Some(loc);
+        }
+    }
+
     /// An equation, all of it: a line of text if Word would set it as one, else a picture. Word draws a character's
     /// usual glyph, not the taller sum or bracket Typst took, and has no line to put a fraction on.
     fn equation(&mut self, held: Vec<Held>) {
         let line = one_line(&held);
         let mut said = line;
         let outer = self.parent;
-        self.signs = line;
         for held in held {
             match held {
                 Held::Text { text, ts, clips, parent, mark } => {
@@ -593,7 +623,6 @@ impl Walker<'_> {
             }
         }
         self.parent = outer;
-        self.signs = false;
     }
 
     /// The part of `b` that shows on the page through `clips`.
@@ -804,8 +833,8 @@ impl Walker<'_> {
             z: self.objects.len(),
         };
         let par = self.par.map(|(loc, _)| loc);
+        let inside = self.inside.last().copied();
         let justify = self.par.is_some_and(|(_, j)| j);
-        let signs = self.signs;
         // On the line before it, if it goes on where that ends.
         if let Some(line) = self.line_before(size) {
             let last = line.pieces.last().unwrap();
@@ -815,11 +844,9 @@ impl Walker<'_> {
             let script = !level && piece.size.min(line.size) < 0.85 * piece.size.max(line.size) && drop.abs() < 0.5 * line.size && gap.abs() < 0.2 * size;
             // Letters that step down as they join (a Ruqaa hand), a sign beside its letter.
             let stepped = !level && joined && piece.size == last.size && drop.abs() < 0.8 * size && gap.abs() < 0.2 * size;
-            // Beside it with a gap but no space, in no paragraph or equation: the next cell's, not its line's.
-            let spaced = last.text.ends_with(' ') || piece.text.starts_with(' ');
-            let beside = par.is_none() && !signs && gap.abs() > 0.5 && !spaced;
-            if !beside
-                && (piece.theta - line.theta).abs() < 1e-3
+            // (Beside it, but in the next cell, it is another line.)
+            if (piece.theta - line.theta).abs() < 1e-3
+                && line.inside == inside
                 && line.par == par
                 && near
                 && (level || stepped || script && piece.size < line.size)
@@ -854,7 +881,7 @@ impl Walker<'_> {
             self.ends.insert(par, self.objects.len());
         }
         let z = self.objects.len();
-        self.objects.push(Object::Line(Line { theta, v: piece.v, size, par, justify, z, pieces: vec![piece] }));
+        self.objects.push(Object::Line(Line { theta, v: piece.v, size, par, inside, justify, z, pieces: vec![piece] }));
     }
 }
 

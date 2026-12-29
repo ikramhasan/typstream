@@ -127,6 +127,26 @@ describe("free layout DOCX model", () => {
     expect(big.pictures[0].text.normalize("NFKC")).toContain("=");
   });
 
+  it("leaves the footer and the next page's header out of an equation that ends a page", () => {
+    const m = model(
+      `#set page(width: 300pt, height: 100pt, margin: 25pt, numbering: "1", header: [Head], background: rect(width: 100%, height: 10pt, fill: aqua))\nText\n\n$ E = m c^2 $\n\nNext page`,
+    );
+    expect(m.pictures).toEqual([]);
+    const words = m.fixed.map((p: Any) =>
+      p.objects.map((o: Any) => (o.type === "text" ? text(o).normalize("NFKC") : o.type)),
+    );
+    expect(words).toEqual([
+      ["shape", "Head¶Text", "E=mc2", "1"],
+      ["shape", "Head¶Next page", "2"],
+    ]);
+    // Built up, it is the only picture.
+    const big = model(
+      `#set page(width: 300pt, height: 100pt, margin: 25pt, numbering: "1", header: [Head])\n$ x = 1/2 $\n\nNext\n\npage\n\nhere`,
+    );
+    expect(big.pictures).toHaveLength(1);
+    expect(big.pictures[0].text).not.toContain("Head");
+  });
+
   it("keeps the words of neighbouring cells apart", () => {
     const m = model(`${PAGE}#table(columns: 3, inset: 2pt, [Mon], [Tue], [Wed])`);
     const boxes = m.objects.filter((o: Any) => o.type === "text");
@@ -137,6 +157,15 @@ describe("free layout DOCX model", () => {
     expect(p.objects.map((o: Any) => o.type)).toEqual(["text"]);
     const runs = p.objects[0].paragraphs[0].runs;
     expect(runs.filter((r: Any) => r.script).map((r: Any) => [r.text, r.script])).toEqual([["2", "subscript"]]);
+    // So are they in no paragraph, as in a `place`; two of those are apart.
+    const placed = model(
+      `${PAGE}#place[area $A = pi r$, #box(inset: 2pt)[boxed].]#place(dy: 50pt)[Jazz#h(4pt)Night]#place(dx: 60pt, dy: 50pt)[Next]`,
+    );
+    expect(placed.objects.map((o: Any) => text(o).normalize("NFKC"))).toEqual([
+      "area A=πr, boxed.",
+      "JazzNight",
+      "Next",
+    ]);
   });
 
   it("says which page a picture is on", () => {
