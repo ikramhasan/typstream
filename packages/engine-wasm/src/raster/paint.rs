@@ -129,6 +129,33 @@ impl PaintSampler for TilingSampler<'_> {
     }
 }
 
+/// The pixels of a container's gradient, `width` by `height`, that the canvas
+/// shows: `(x, y, width, height)`. (typstream.)
+fn visible(
+    state: &State,
+    size: Size,
+    width: u32,
+    height: u32,
+) -> Option<(u32, u32, u32, u32)> {
+    let (w, h) = (state.canvas.0 as f32, state.canvas.1 as f32);
+    if w == 0.0 || size.x < Abs::zero() || size.y < Abs::zero() {
+        return None;
+    }
+    let inverse = state.container_transform.invert()?;
+    let mut corners = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)].map(sk::Point::from);
+    inverse.map_points(&mut corners);
+    let range = |at: fn(&sk::Point) -> f32, most: u32| {
+        let of = corners.iter().map(|p| at(p) * state.pixel_per_pt);
+        let (low, high) = (of.clone().fold(f32::MAX, f32::min), of.fold(f32::MIN, f32::max));
+        // A pixel more on each side, and one at least.
+        let from = ((low.floor() - 1.0).max(0.0) as u32).min(most - 1);
+        let to = ((high.ceil() + 1.0).max(0.0) as u32).clamp(from + 1, most);
+        (from, to - from)
+    };
+    let ((x, across), (y, down)) = (range(|p| p.x, width), range(|p| p.y, height));
+    Some((x, y, across, down))
+}
+
 /// Transforms a [`Paint`] into a [`sk::Paint`].
 /// Applying the necessary transform, if the paint is a gradient.
 ///
@@ -149,12 +176,15 @@ pub fn to_sk_paint<'a>(
         width: u32,
         height: u32,
         gradient_map: Option<(Point, Axes<Ratio>)>,
+        // typstream: the part to sample, `(x, y, width, height)`.
+        part: (u32, u32, u32, u32),
     ) -> Arc<sk::Pixmap> {
         let (offset, scale) =
             gradient_map.unwrap_or_else(|| (Point::zero(), Axes::splat(Ratio::one())));
-        let mut pixmap = sk::Pixmap::new(width.max(1), height.max(1)).unwrap();
-        for x in 0..width {
-            for y in 0..height {
+        let (left, top, across, down) = part;
+        let mut pixmap = sk::Pixmap::new(across.max(1), down.max(1)).unwrap();
+        for x in left..left + across {
+            for y in top..top + down {
                 let color = gradient.sample_at(
                     (
                         (x as f32 + offset.x.to_f32()) * scale.x.get() as f32,
@@ -163,7 +193,7 @@ pub fn to_sk_paint<'a>(
                     (width as f32, height as f32),
                 );
 
-                pixmap.pixels_mut()[(y * width + x) as usize] =
+                pixmap.pixels_mut()[((y - top) * across + x - left) as usize] =
                     to_sk_color(color.to_process()).premultiply().to_color_u8();
             }
         }
@@ -221,12 +251,17 @@ pub fn to_sk_paint<'a>(
             let height =
                 (container_size.y.to_f32().abs() * state.pixel_per_pt).ceil() as u32;
 
-            *pixmap = Some(cached(
-                gradient,
-                width.max(state.pixel_per_pt.ceil() as u32),
-                height.max(state.pixel_per_pt.ceil() as u32),
-                gradient_map,
-            ));
+            let width = width.max(state.pixel_per_pt.ceil() as u32);
+            let height = height.max(state.pixel_per_pt.ceil() as u32);
+            // typstream: of a container's gradient, only what the canvas shows:
+            // a word on a page would otherwise cost the page's pixels.
+            let part = match relative {
+                RelativeTo::Self_ => None,
+                RelativeTo::Parent => visible(&state, container_size, width, height),
+            }
+            .unwrap_or((0, 0, width, height));
+
+            *pixmap = Some(cached(gradient, width, height, gradient_map, part));
 
             // We can use FilterQuality::Nearest here because we're
             // rendering to a pixmap that is already at native resolution.
@@ -235,10 +270,12 @@ pub fn to_sk_paint<'a>(
                 sk::SpreadMode::Pad,
                 sk::FilterQuality::Nearest,
                 1.0,
-                fill_transform.pre_scale(
-                    container_size.x.signum() as f32 / state.pixel_per_pt,
-                    container_size.y.signum() as f32 / state.pixel_per_pt,
-                ),
+                fill_transform
+                    .pre_scale(
+                        container_size.x.signum() as f32 / state.pixel_per_pt,
+                        container_size.y.signum() as f32 / state.pixel_per_pt,
+                    )
+                    .pre_translate(part.0 as f32, part.1 as f32),
             );
 
             sk_paint.anti_alias = gradient.anti_alias();

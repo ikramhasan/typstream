@@ -56,6 +56,7 @@ export interface FixLoopOptions extends ValidateOptions {
     format?: FormatOptions;
     generate(request: FixRequest): string | Promise<string>;
     maxRounds?: number;
+    review?: boolean | ReviewOptions;
     source: string;
     strict?: boolean;
 }
@@ -71,6 +72,7 @@ export interface FixLoopResult {
 // @public
 export interface FixRequest {
     diagnostics: Diagnostic[];
+    pages?: Uint8Array[];
     prompt: string;
     round: number;
     source: string;
@@ -102,6 +104,12 @@ export const handleWebSocket: (socket: WebSocketLike, server: ProtocolServer) =>
 export interface NodeEngine {
     close(): Promise<void>;
     readonly workers: number;
+}
+
+// @public
+export interface PngOptions {
+    maxPages?: number;
+    maxSide?: number;
 }
 
 // @public
@@ -139,6 +147,7 @@ export interface RenderData {
     docx: Uint8Array;
     html: string;
     pdf: Uint8Array;
+    png: Uint8Array[];
     svg: string[];
 }
 
@@ -156,11 +165,12 @@ equationPictures?: boolean) => Promise<{
 }>;
 
 // @public
-export type RenderFormat = "pdf" | "html" | "svg" | "docx";
+export type RenderFormat = "pdf" | "html" | "svg" | "docx" | "png";
 
 // @public
 export interface RenderOptions extends DocumentOptions {
     fonts?: DocxFonts;
+    png?: PngOptions;
 }
 
 // @public
@@ -178,6 +188,12 @@ export type RenderResult<F extends RenderFormat = RenderFormat> = {
 
 // @beta
 export const renderStaticHtml: (source: string, options?: StaticHtmlRenderOptions) => Promise<StaticHtmlResult>;
+
+// @public
+export interface ReviewOptions extends PngOptions {
+    brief?: string;
+    rounds?: number;
+}
 
 export { StaticHtmlPicture }
 
@@ -208,6 +224,7 @@ export const validate: (source: string, options?: ValidateOptions) => Promise<Va
 
 // @public
 export interface ValidateOptions extends DocumentOptions {
+    layout?: boolean;
     lint?: boolean | HealOptions["lint"];
     target?: CompileTarget;
 }

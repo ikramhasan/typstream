@@ -124,20 +124,24 @@ const { ok, diagnostics, pageCount } = await validate(source, { target: "html" }
 
 ```ts
 const render: <F extends RenderFormat>(source: string, format: F, options?: RenderOptions) => Promise<RenderResult<F>>;
-type RenderFormat = "pdf" | "html" | "svg" | "docx";
+type RenderFormat = "pdf" | "html" | "svg" | "docx" | "png";
 type RenderResult<F extends RenderFormat = RenderFormat> =
   | { ok: true; diagnostics: Diagnostic[]; data: RenderData[F]; pageCount?: number; ms: number }
   | { ok: false; diagnostics: Diagnostic[]; ms: number };
 ```
 
 Compiles and exports a document. `data` depends on `format`, as `RenderData` below lists: PDF bytes, an HTML document,
-one SVG string per page, or DOCX bytes. `pageCount` comes with every format but HTML. Diagnostics are Typst's only (no lint).
+one SVG string per page, a PNG file per page, or DOCX bytes. `pageCount` comes with every format but HTML. Diagnostics are Typst's only (no lint).
 `ok: false` means it didn't compile and there is no `data`.
 
 `RenderOptions` are the document's options and `fonts`: how a DOCX embeds its fonts, whole (`"full"`, the default) or
 as subsets of the glyphs the document uses (`"subset"`; see [Fonts in the file](/docs/guides/exports#fonts-in-the-file)).
 
 <auto-type-table path="packages/node/src/validate.ts" name="RenderOptions" />
+
+`png` takes `PngOptions`:
+
+<auto-type-table path="packages/node/src/validate.ts" name="PngOptions" />
 
 ```ts
 const pdf = await render(source, "pdf", { plugins: [edu] });
@@ -249,6 +253,11 @@ console.log(result.ok, result.attempts.length - 1, "rounds");
 ```
 
 <auto-type-table path="packages/node/src/llm.ts" name="FixLoopOptions" />
+
+With `review` (`true`, or `ReviewOptions`), the model also gets pictures of its pages, in `request.pages`: see
+[Designed pages](/docs/guides/designed-pages#show-the-model-its-page).
+
+<auto-type-table path="packages/node/src/llm.ts" name="ReviewOptions" />
 
 <auto-type-table path="packages/node/src/llm.ts" name="FixRequest" />
 

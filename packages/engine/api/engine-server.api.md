@@ -49,6 +49,7 @@ export interface AdapterDocument {
     exportDocxModel?(options?: AdapterCompileOptions & {
         subsetFonts?: boolean;
         equationPictures?: boolean;
+        fixed?: boolean;
     }): MaybePromise<AdapterCompileResult & {
         model: string | null;
         fonts: Uint8Array[];
@@ -169,6 +170,9 @@ export const inProcess: (createAdapter: () => EngineAdapter, options?: Pick<Serv
 
 // @public
 export const LAYOUT_PROFILE: string;
+
+// @public
+export const layoutProfile: (source: string) => string;
 
 // @public
 export interface LazyFontInput {

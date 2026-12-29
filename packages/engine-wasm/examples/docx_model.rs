@@ -9,7 +9,7 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 
-use typstream_engine_wasm::docx;
+use typstream_engine_wasm::{docx, fixed};
 
 fn main() {
     let mut args: Vec<String> = std::env::args().collect();
@@ -49,7 +49,17 @@ fn main() {
         }
     };
     fs::create_dir_all(&out).unwrap();
-    let model = docx::model(&doc, subset_fonts, equation_pictures);
+    // A free layout's (core's `isFreeLayout`): what is on each page, at its place.
+    let free = fs::read_to_string(&main)
+        .unwrap()
+        .lines()
+        .take_while(|l| l.trim().is_empty() || l.trim_start().starts_with("//"))
+        .any(|l| l.trim() == "// layout: free");
+    let started = std::time::Instant::now();
+    let model = if free { fixed::model(&doc) } else { docx::model(&doc, subset_fonts, equation_pictures) };
+    if free {
+        eprintln!("model: {:.2} s", started.elapsed().as_secs_f64());
+    }
     fs::write(out.join("model.json"), &model.json).unwrap();
     for (i, p) in model.pictures.iter().enumerate() {
         fs::write(out.join(format!("picture-{i}.svg")), &p.svg).unwrap();

@@ -125,7 +125,7 @@ pnpm coverage          # line and branch coverage of the TypeScript packages, No
 In `packages/engine-wasm` (Rust build, ~3 min cold):
 - `pnpm build`: `build.sh` → `dist/` (glue, `.d.ts`, `wasm-opt -Oz` wasm and its URL for bundlers (`wasm.js`: the engine's worker
   compiles it itself, to post the module to the workers after it), Typst's 17 bundled faces from typst-assets, the CFF ones converted to TrueType outlines (output SHA-256 pinned, #118): 5 base fonts and 12 lazy `extraFonts`, the same files `@typstream/node` serves (#128), and the lazily loaded script fonts, downloaded from notofonts at a pinned commit and SHA-256 checked, with their `FontInfo` registry written by `scripts/fonts.mjs`). It skips the build when `dist/` came from the same inputs (`FORCE=1` rebuilds). The root `pnpm test` / `pnpm check-types` (turbo) build it first; run inside the package, `pnpm test` uses the existing `dist/`.
-- `pnpm size`: wasm budget, 6.36 MB brotli (HTML, SVG and PDF in one build since #18, the DOCX model and its font subsets).
+- `pnpm size`: wasm budget, 6.38 MB brotli (HTML, SVG and PDF in one build since #18, the DOCX model and its font subsets).
 - Native tools in `examples/` (`cargo run --release --example …`, the font store is thread-local, so they compile on
   the calling thread): `frames` dumps a document's laid-out frames (items, positions, tags), `docx_model` writes its
   DOCX model, fonts and PDF. Both take `--packages DIR` (laid out as `--package-path`) and `--input k=v`.
@@ -134,11 +134,14 @@ In `packages/engine-wasm` (Rust build, ~3 min cold):
 In `packages/engine`:
 - `pnpm test`: the `node` vitest project (client against a fake worker; server and protocol conformance against engine-wasm in-process). Needs engine-wasm's `dist/`.
 - `pnpm test:browser`: the `browser` project, the real worker in Chromium, Firefox and WebKit (vitest browser mode, Playwright). `BROWSERS=chromium` runs one.
-- `pnpm size`: main thread ≤ 10.5 KB, worker JS ≤ 40 KB, `@typstream/engine/websocket` and `@typstream/engine/images` ≤ 1.5 KB gzipped each, `@typstream/engine/prefetch` ≤ 3 KB, the DOCX writer the worker `import()`s ≤ 14.6 KB, and the clipboard writer (`@typstream/docx/clipboard`) ≤ 5.9 KB.
+- `pnpm size`: main thread ≤ 10.5 KB, worker JS ≤ 40 KB, `@typstream/engine/websocket` and `@typstream/engine/images` ≤ 1.5 KB gzipped each, `@typstream/engine/prefetch` ≤ 3 KB, the DOCX writer the worker `import()`s ≤ 16.5 KB, and the clipboard writer (`@typstream/docx/clipboard`) ≤ 5.9 KB.
 - Every compile follows the layout profile (#129): the server puts `LAYOUT_PROFILE` (`src/server/profile.ts`) before
   every compile's and export's preamble (constant 1.3em pitch, ragged right, no hyphenation, unbreakable table rows),
   so a DOCX can match the pages; heal's `layout-profile` lint removes what would beat it. In HTML compiles it changes
   nothing itself, but html-compat reads the styles it sets, so the HTML target is laid out as the pages are.
+- A document with a line `// layout: free` among its opening comments (core's `isFreeLayout`: posters, newspapers) gets no
+  profile, and heal's `layout-profile` rule is off. Its DOCX is another model: `fixed.rs` (text boxes, pictures, shapes
+  at their places) and docx's `fixed.ts`. `layout.rs` has the checks `validate({ layout: true })` reports.
 - Five API reports: `api/engine.api.md` (main entry), `api/engine-server.api.md` (`@typstream/engine/server`), `api/engine-websocket.api.md` (`@typstream/engine/websocket`, `fromWebSocket`, the transport to a remote engine), `api/engine-images.api.md` (`@typstream/engine/images`, `fetchImages`) and `api/engine-prefetch.api.md` (`@typstream/engine/prefetch`, `prefetchEngine`, the default worker's files downloaded without starting it).
 
 In `packages/html-compat`:
@@ -243,7 +246,7 @@ In `packages/editor-core` and `packages/editor-react` (#36):
 In `packages/ai`: `pnpm test` runs the helpers through AI SDK 7 itself (a devDependency): recorded `corpus/llm` streams
 sent as UI message streams, read back by `readUIMessageStream`, `DefaultChatTransport` and a `Chat`, including `stop()`
 and a failed stream (a text part stays `"streaming"` then; only the chat's status changes), and the edit session over
-recorded documents and the recorded edit answers in `corpus/edits`. `pnpm size`: ≤ 4.5 KB gzipped (heal and core
+recorded documents and the recorded edit answers in `corpus/edits`. `pnpm size`: ≤ 5.2 KB gzipped (heal and core
 external). Change the edit prompt's rules (`editPromptRules`) only with a new measured `record-edits.mjs` run.
 
 In `examples/vite-react` and `examples/vanilla`: `pnpm test` (`smoke.mjs`) builds the app, serves it with `vite preview`
@@ -259,7 +262,7 @@ In `packages/heal`:
 - `pnpm test:long`: 20,000-run property campaign (minutes).
 - `pnpm bench`: vitest benchmarks.
 - `node scripts/perf.mjs`: asserts the latency budgets; run `pnpm build` first. `PERF_TOLERANCE=3` (what CI uses) fails only above 3× budget.
-- `pnpm size`: bundle budget, 16.4 KB gzipped.
+- `pnpm size`: bundle budget, 16.6 KB gzipped.
 - `pnpm mutate`: Stryker mutation testing of `src/` (~1.5–2 h on 6 cores). `STRYKER_INCREMENTAL=1` retests only what changed since the last run, but it reuses static mutants' (module-level constants) results whatever changed, so record scores from full runs. It fails below an 80% score; the first full run scored 80.59% (2026-10-26). It runs the suite without the corpus tests and with few, seeded property runs (`vitest.mutation.config.ts`, the `mutate` script's env). `node scripts/mutation-report.mjs --survivors` lists what survived. Equivalent mutants and known survivors are triaged on #6.
 
 LLM corpus (`tools/llm-corpus`, README there): `node src/record.mjs --variant kit --label <name>` streams the 29 requests
@@ -281,7 +284,7 @@ A plugin component Word can't draw the same fails there: change the component (#
 
 DOCX checks (`tools/docx-check`, README there): `node tools/docx-check/check.mjs [filter…]` exports the Latin corpus and
 compares LibreOffice's layout with the PDF (`--scripts`: the Arabic, Bengali, Devanagari and Chinese documents instead,
-#134); `--validate <dll>` adds Microsoft's validator (`dotnet publish
+#134; `--designed`: the free layouts of `corpus/designed`); `--validate <dll>` adds Microsoft's validator (`dotnet publish
 tools/docx-check/validator -c Release -o tools/docx-check/validator/out`), `--onlyoffice` uses ONLYOFFICE in Docker,
 `--native` takes the model from engine-wasm's native example (no wasm build), `--pages` (macOS, local only) lays them
 out in Apple's Pages through AppleScript, the engine's fonts installed in `~/Library/Fonts` for the run (Pages ignores

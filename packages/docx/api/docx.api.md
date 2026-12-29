@@ -77,6 +77,92 @@ export interface DocxDrawing extends DocxBlockBase {
 }
 
 // @internal
+export type DocxFixedObject = DocxFixedText | DocxFixedShape | DocxFixedPicture;
+
+// @internal
+export interface DocxFixedPage {
+    // (undocumented)
+    height: number;
+    // (undocumented)
+    objects: DocxFixedObject[];
+    // (undocumented)
+    width: number;
+}
+
+// @internal
+export interface DocxFixedPicture extends DocxFixedPlace {
+    // (undocumented)
+    index: number;
+    // (undocumented)
+    type: "picture";
+}
+
+// @internal
+export interface DocxFixedPlace {
+    // (undocumented)
+    height: number;
+    // (undocumented)
+    width: number;
+    // (undocumented)
+    x: number;
+    // (undocumented)
+    y: number;
+}
+
+// @internal
+export type DocxFixedRun = {
+    break: true;
+} | {
+    text: string;
+    font: number;
+    size: number;
+    color?: string;
+    alpha?: number;
+    tracking?: number;
+    scale?: number;
+    raise?: number;
+    script?: "superscript" | "subscript";
+    rtl?: boolean;
+    lang?: string;
+    link?: string;
+};
+
+// @internal
+export interface DocxFixedShape extends DocxFixedPlace {
+    // (undocumented)
+    dash?: "sysDot" | "sysDash" | "dash";
+    // (undocumented)
+    fill?: string;
+    // (undocumented)
+    fillAlpha?: number;
+    path?: (string | number)[];
+    // (undocumented)
+    stroke?: string;
+    // (undocumented)
+    strokeAlpha?: number;
+    // (undocumented)
+    strokeWidth?: number;
+    // (undocumented)
+    type: "shape";
+}
+
+// @internal
+export interface DocxFixedText extends DocxFixedPlace {
+    // (undocumented)
+    paragraphs: {
+        align: "start" | "center" | "end" | "justify";
+        rtl?: boolean;
+        pitch: number;
+        before?: number;
+        firstLine?: number;
+        runs: DocxFixedRun[];
+    }[];
+    rotate?: number;
+    // (undocumented)
+    type: "text";
+}
+
+// @internal
 export interface DocxFont {
     bold: boolean;
     italic: boolean;
@@ -289,6 +375,7 @@ export interface DocxMathText {
 
 // @internal
 export interface DocxModel {
+    fixed?: DocxFixedPage[];
     fonts: DocxFont[];
     lists: DocxList[];
     pictures?: DocxPicture[];
@@ -345,6 +432,7 @@ export interface DocxParagraph extends DocxBlockBase {
 // @internal
 export interface DocxPicture {
     alt?: string;
+    format?: "jpeg";
     height: number;
     page: number;
     text?: string;

@@ -292,7 +292,7 @@ struct Item {
 /// with the font's glyphs being at the size around it, which needn't be the size of the text before it (a source
 /// marker after a smaller label). Each glyph is the feature's substitute, not the character's own glyph (which a
 /// synthesized script keeps).
-fn font_script(text: &typst::text::TextItem, script: &str) -> bool {
+pub(crate) fn font_script(text: &typst::text::TextItem, script: &str) -> bool {
     let face = text.font.ttf();
     let Some(gsub) = face.tables().gsub else {
         return false;

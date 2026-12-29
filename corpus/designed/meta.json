@@ -1,0 +1,14 @@
+{
+  "concert-poster": {
+    "category": "poster",
+    "expectedPages": 1,
+    "tags": ["free-layout", "gradient"],
+    "notes": "A3, text over shapes, a page-sized gradient and a gradient headline (pictures in a DOCX)."
+  },
+  "newspaper-front-page": {
+    "category": "newspaper",
+    "expectedPages": 1,
+    "tags": ["free-layout", "columns"],
+    "notes": "Justified columns with highlighted, underlined and struck words, a filled panel in a column."
+  }
+}

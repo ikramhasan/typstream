@@ -21,6 +21,15 @@
 // Spacing between blocks isn't fixed: Word expresses any gap (space before), and Typst's weak spacing collapses to
 // the larger of two gaps, which the exporter writes as one.
 
+import { isFreeLayout } from "@typstream/core";
+
+/**
+ * What goes before a document and its preamble: the layout profile, or nothing for a document that asks for Typst's own
+ * layout (`// layout: free`, core's `isFreeLayout`).
+ * @public
+ */
+export const layoutProfile = (source: string): string => (isFreeLayout(source) ? "" : LAYOUT_PROFILE);
+
 /**
  * The layout profile the worker puts before every document (and its preamble), in every target: constant line
  * pitch, ragged right without hyphenation, table rows that don't split (#129). Typst source.

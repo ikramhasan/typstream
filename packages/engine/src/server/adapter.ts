@@ -102,10 +102,11 @@ export interface AdapterDocument {
    * the pictures it refers to (#133). The server appends {@link DOCX_MARGIN_PROBE} to `/main.typ` first and writes
    * the file. Only when `exports` include `"docx"`. The fonts are whole unless `subsetFonts`: then subsets of the glyphs
    * the document uses (with every table Word shapes and lays equations out with, glyph ids unchanged). With
-   * `equationPictures`, every equation run also has a picture (for `export/clipboard`, whose HTML needs them).
+   * `equationPictures`, every equation run also has a picture (for `export/clipboard`, whose HTML needs them). With
+   * `fixed`, a free layout's (core's `isFreeLayout`): each text, picture and shape at its place, not a flow.
    */
   exportDocxModel?(
-    options?: AdapterCompileOptions & { subsetFonts?: boolean; equationPictures?: boolean },
+    options?: AdapterCompileOptions & { subsetFonts?: boolean; equationPictures?: boolean; fixed?: boolean },
   ): MaybePromise<
     AdapterCompileResult & {
       model: string | null;

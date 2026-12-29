@@ -35,6 +35,7 @@
 // --scripts: the documents in other scripts than Latin instead (#134: Arabic, Bengali, Devanagari, Chinese), their
 // lines compared by `scriptLinesOf`. --fonts: the fonts the native example and the layout engine see (default
 // engine-wasm's; a CJK face, say, which the engine doesn't ship).
+// --designed: the free layouts (`// layout: free`, corpus/designed) instead: text boxes at their places, not a flow.
 // --subset-fonts: embed the fonts as subsets of the glyphs each document uses (`fonts: "subset"`), not whole (the
 // default). The run reports what the files weigh beside the PDFs either way.
 // --native: the model and PDF from engine-wasm's native example (`cargo run --release --example docx_model`), for
@@ -66,6 +67,7 @@ const googleDocs = args.includes("--google-docs");
 const pages = args.includes("--pages");
 const googleDocx = args.includes("--google-docx");
 const scripts = args.includes("--scripts");
+const designed = args.includes("--designed");
 const subsetFonts = args.includes("--subset-fonts");
 const option = (name) => {
   const at = args.indexOf(name);
@@ -119,7 +121,7 @@ const SCRIPT = /arabic|bengali|chinese|hindi/;
 /** Latin corpus documents that compile: the edu set, the llm set's and the islands' (their plugins' preambles first). */
 const documents = () => {
   const docs = [];
-  for (const set of ["edu", "llm", "islands"]) {
+  for (const set of designed ? ["designed"] : ["edu", "llm", "islands"]) {
     const meta = JSON.parse(readFileSync(join(root, "corpus", set, "meta.json"), "utf8"));
     for (const [name, m] of Object.entries(meta)) {
       if ((m.expect ?? "ok") !== "ok") continue;
@@ -172,7 +174,7 @@ for (const doc of documents()) {
   const plugins = doc.plugins.map((p) => PLUGINS[p]);
   if (native) {
     const typ = join(dir, "main.typ");
-    writeFileSync(typ, profile + plugins.map((p) => p.native).join("") + text);
+    writeFileSync(typ, (designed ? "" : profile) + plugins.map((p) => p.native).join("") + text);
     for (const [name, data] of Object.entries(assetFiles(dirname(doc.path)))) {
       mkdirSync(dirname(join(dir, name)), { recursive: true });
       writeFileSync(join(dir, name), data);
@@ -430,7 +432,7 @@ if (googleDocs)
       `(delete ${DRIVE_FOLDER} in Drive and ${join(tmpdir(), "typstream-docx-check", "google-docs")} to clean up)`,
   );
 if (process.env.GITHUB_STEP_SUMMARY) {
-  const title = scripts ? "DOCX exports, other scripts" : "DOCX exports";
+  const title = designed ? "DOCX exports, free layouts" : scripts ? "DOCX exports, other scripts" : "DOCX exports";
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## ${title}\n\n${summary.map((l) => `- ${l}`).join("\n")}\n`);
 }
 if (failed) {

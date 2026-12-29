@@ -4,6 +4,7 @@
 
 // The top-level blocks a streaming range and a selection edit cover (heal's, @beta).
 export { blockStarts } from "@typstream/heal";
+export { designPrompt, designPromptRules } from "./design";
 export { findQuote, type QuoteMatch } from "./edits/match";
 export { type EditOp, type ParsedAnswer, parseEdits } from "./edits/parse";
 export { editFeedback, editPrompt, editPromptRules, editRequest, selectionRequest } from "./edits/prompt";

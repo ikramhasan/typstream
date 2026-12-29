@@ -7,11 +7,13 @@
 //! ends with `comemo::evict(2)` (§6.3).
 
 mod diagnostics;
+pub mod fixed;
 mod glyphs;
 #[doc(hidden)]
 pub mod docx;
 pub mod math;
 pub mod picture;
+mod statics;
 pub mod subset;
 mod raster;
 mod draw;
@@ -20,6 +22,8 @@ mod draw;
 pub mod fonts;
 mod islands;
 mod js;
+#[doc(hidden)]
+pub mod layout;
 #[doc(hidden)]
 pub mod positions;
 pub(crate) mod text;
@@ -182,8 +186,13 @@ export type PagePositions = {
     cell?: [number, number];
   }[];
 };
-/** A paged compile without export (`check_paged`). */
-export type CheckResult = CompileResult & { pageCount?: number };
+/**
+ * A paged compile without export (`check_paged`). `layout`, when asked for, lists what is wrong with the pages
+ * themselves (src/layout.rs): warnings with a `layout/…` code (text over text, hidden, cut off, too small or too faint).
+ */
+export type CheckResult = CompileResult & { pageCount?: number; layout?: Diagnostic[] };
+/** A paged compile as pictures (`compile_png`): a PNG for each page asked for, in order. */
+export type PngResult = CompileResult & { png?: Uint8Array[]; pageCount?: number };
 /**
  * A paged compile read into a DOCX document model (`compile_docx_model`): `model` is `@typstream/docx`'s
  * `DocxModel` as JSON, `fonts` the data of the faces it names and `pictures` the pictures it refers to, in its
@@ -456,9 +465,10 @@ impl Engine {
 
     /// Compiles paged without exporting anything: diagnostics and the page
     /// count, for validating a document (`@typstream/node`'s `validate`). It
-    /// leaves the `compile_svg_changed` baseline alone.
+    /// leaves the `compile_svg_changed` baseline alone. With `layout`, it also
+    /// says what is wrong with the pages themselves (layout.rs).
     #[wasm_bindgen(unchecked_return_type = "CheckResult")]
-    pub fn check_paged(&mut self) -> JsValue {
+    pub fn check_paged(&mut self, layout: Option<bool>) -> JsValue {
         let t0 = perf_now();
         self.world.begin_compile();
         let Warned { output, warnings } =
@@ -466,6 +476,45 @@ impl Engine {
         let obj = match output {
             Ok(doc) => {
                 let obj = self.result(true, &[], &warnings);
+                set(&obj, "pageCount", doc.pages().len() as f64);
+                if layout.unwrap_or(false) {
+                    let found = js_sys::Array::new();
+                    for (i, page) in doc.pages().iter().enumerate() {
+                        for finding in layout::check(page, i + 1) {
+                            found.push(&diagnostics::layout(&self.world, &finding));
+                        }
+                    }
+                    set(&obj, "layout", found);
+                }
+                obj
+            }
+            Err(errors) => self.result(false, &errors, &warnings),
+        };
+        finish(obj, t0)
+    }
+
+    /// Compiles paged and draws the first `max_pages` pages as PNG, their longer
+    /// side `max_side` pixels: what a model that wrote the document looks at.
+    #[wasm_bindgen(unchecked_return_type = "PngResult")]
+    pub fn compile_png(&mut self, max_side: f64, max_pages: u32) -> JsValue {
+        let t0 = perf_now();
+        self.world.begin_compile();
+        let Warned { output, warnings } =
+            typst::compile::<typst_layout::PagedDocument>(&self.world);
+        let obj = match output {
+            Ok(doc) => {
+                let obj = self.result(true, &[], &warnings);
+                let png = js_sys::Array::new();
+                for page in doc.pages().iter().take(max_pages as usize) {
+                    let side = page.frame.width().max(page.frame.height()).to_pt().max(1.0);
+                    let options = raster::RenderOptions {
+                        pixel_per_pt: (max_side.clamp(16.0, 8000.0) / side).into(),
+                        render_bleed: false,
+                    };
+                    let bytes = raster::render(page, &options).encode_png().unwrap_or_default();
+                    png.push(&js_sys::Uint8Array::from(bytes.as_slice()));
+                }
+                set(&obj, "png", png);
                 set(&obj, "pageCount", doc.pages().len() as f64);
                 obj
             }
@@ -510,7 +559,12 @@ impl Engine {
     /// equation run also has a `picture` of Typst's drawing of it (its number left out), for clipboard HTML: Google
     /// Docs and LibreOffice keep only the text of MathML.
     #[wasm_bindgen(unchecked_return_type = "DocxModelResult")]
-    pub fn compile_docx_model(&mut self, subset_fonts: Option<bool>, equation_pictures: Option<bool>) -> JsValue {
+    pub fn compile_docx_model(
+        &mut self,
+        subset_fonts: Option<bool>,
+        equation_pictures: Option<bool>,
+        fixed: Option<bool>,
+    ) -> JsValue {
         let t0 = perf_now();
         self.world.begin_compile();
         self.world.set_docx(true);
@@ -519,7 +573,11 @@ impl Engine {
         self.world.set_docx(false);
         let obj = match output {
             Ok(doc) => {
-                let model = docx::model(&doc, subset_fonts.unwrap_or(false), equation_pictures.unwrap_or(false));
+                let model = if fixed.unwrap_or(false) {
+                    fixed::model(&doc)
+                } else {
+                    docx::model(&doc, subset_fonts.unwrap_or(false), equation_pictures.unwrap_or(false))
+                };
                 let obj = self.result(true, &[], &warnings);
                 set(&obj, "model", model.json);
                 let fonts: js_sys::Array = model

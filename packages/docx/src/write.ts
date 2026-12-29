@@ -5,6 +5,7 @@
 // content, where LibreOffice and ONLYOFFICE take it.
 
 import { zipSync } from "fflate";
+import { type FixedHost, fixedBody, SHAPE_NS } from "./fixed";
 import { MATH_NS, omml } from "./math";
 import type {
   DocxBlock,
@@ -25,7 +26,7 @@ import type {
   DocxTable,
   DocxTextRun,
 } from "./model";
-import { drawing, PICTURE_NS, type Placement } from "./picture";
+import { blip, drawing, PICTURE_NS, type Placement } from "./picture";
 
 const NS =
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
@@ -149,6 +150,40 @@ class Writer {
       part.media.set(index, ids);
     }
     return drawing(p, ++this.drawings, ids[0], ids[1], at);
+  }
+
+  /** What a free layout's pages (fixed.ts) need of the document they are in. */
+  host(part: Part): FixedHost {
+    const links = new Map<string, string>();
+    const blips = new Map<number, string>();
+    return {
+      font: (i) => this.fonts[i],
+      alt: (i) => this.model.pictures?.[i]?.alt,
+      link: (url) => {
+        const id = links.get(url) ?? `rIdLink${links.size + 1}`;
+        if (!links.has(url))
+          part.rels.push(
+            `<Relationship Id="${id}" Type="${REL}hyperlink" Target="${esc(url)}" TargetMode="External"/>`,
+          );
+        links.set(url, id);
+        return id;
+      },
+      blip: (i) => {
+        const data = this.pictureData[i];
+        if (!data) return "";
+        const known = blips.get(i);
+        if (known) return known;
+        const name = `picture${i + 1}`;
+        this.media.add(i);
+        const image = (id: string, ext: string) =>
+          part.rels.push(`<Relationship Id="${id}" Type="${REL}image" Target="media/${name}.${ext}"/>`);
+        image(`rIdPic${i + 1}p`, this.model.pictures?.[i]?.format ?? "png");
+        if (data.svg) image(`rIdPic${i + 1}s`, "svg");
+        const xml = blip(`rIdPic${i + 1}p`, data.svg ? `rIdPic${i + 1}s` : undefined);
+        blips.set(i, xml);
+        return xml;
+      },
+    };
   }
 
   private rPr(
@@ -835,7 +870,10 @@ export const writeDocx = (
   const w = new Writer(model, model.fonts, pictures);
   const enc = new TextEncoder();
   const files: Record<string, Uint8Array> = {};
-  const section = model.sections[0];
+  // A free layout has no flow: its section is only there for what every document has.
+  const section: DocxSection | undefined =
+    model.sections[0] ??
+    (model.fixed && { width: 0, height: 0, margin: { top: 0, right: 0, bottom: 0, left: 0 }, blocks: [] });
   if (!section) throw new Error("docx: a document model has at least one section");
   const docPart: Part = { rels: [] };
   w.current = { cols: 1, gap: 0, numbering: section.pageNumbering };
@@ -884,8 +922,11 @@ export const writeDocx = (
   const sections = body.replace(new RegExp(`${SECTION}(\\d+)${SECTION}`, "g"), (_, k: string) =>
     w.section(section, refs, w.ended[Number(k)] as SectionProps, k === "0"),
   );
+  const content = model.fixed
+    ? fixedBody(model.fixed, w.host(docPart))
+    : sections + w.section(section, refs, w.current, w.ended.length === 0);
   files["word/document.xml"] = enc.encode(
-    `${XML}<w:document ${NS}><w:body>${sections}${w.section(section, refs, w.current, w.ended.length === 0)}</w:body></w:document>`,
+    `${XML}<w:document ${NS}${model.fixed ? ` ${SHAPE_NS}` : ""}><w:body>${content}</w:body></w:document>`,
   );
 
   // Styles: defaults for empty paragraphs, and headings for the outline (runs carry their own fonts and sizes).
@@ -950,7 +991,9 @@ export const writeDocx = (
       (model.fonts.some((f) => f.subset) ? "<w:saveSubsetFonts/>" : "") +
       '<w:defaultTabStop w:val="720"/>' +
       '<w:autoHyphenation w:val="false"/><w:characterSpacingControl w:val="doNotCompress"/>' +
-      '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>' +
+      '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" ' +
+      // From 15 on, Word squeezes a justified line's spaces to pull a word up, where Typst broke before it.
+      `w:val="${model.fixed ? 14 : 15}"/></w:compat>` +
       // Equations are in Typst's math font (Word accepts only fonts with a MATH table as one).
       (w.mathFont ? `<m:mathPr><m:mathFont m:val="${esc(w.mathFont)}"/></m:mathPr>` : "") +
       "</w:settings>",
@@ -992,8 +1035,8 @@ export const writeDocx = (
   // on each page in the model, one in the footer).
   pictures.forEach((p, i) => {
     if (!w.media.has(i)) return;
-    files[`word/media/picture${i + 1}.png`] = p.png;
-    files[`word/media/picture${i + 1}.svg`] = enc.encode(p.svg);
+    files[`word/media/picture${i + 1}.${model.pictures?.[i]?.format ?? "png"}`] = p.png;
+    if (p.svg) files[`word/media/picture${i + 1}.svg`] = enc.encode(p.svg);
   });
 
   const docRels = [
@@ -1019,6 +1062,7 @@ export const writeDocx = (
       (pictures.length
         ? '<Default Extension="png" ContentType="image/png"/><Default Extension="svg" ContentType="image/svg+xml"/>'
         : "") +
+      (model.pictures?.some((p) => p.format === "jpeg") ? '<Default Extension="jpeg" ContentType="image/jpeg"/>' : "") +
       `<Override PartName="/word/document.xml" ContentType="${main}.document.main+xml"/>` +
       `<Override PartName="/word/styles.xml" ContentType="${main}.styles+xml"/>` +
       `<Override PartName="/word/settings.xml" ContentType="${main}.settings+xml"/>` +

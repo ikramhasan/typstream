@@ -18,6 +18,7 @@ export {
   type FormatOptions,
   fixLoop,
   formatDiagnosticsForLLM,
+  type ReviewOptions,
 } from "./llm";
 export {
   createProtocolServer,
@@ -34,6 +35,7 @@ export {
   type StaticHtmlResult,
 } from "./static";
 export {
+  type PngOptions,
   type RenderData,
   type RenderFormat,
   type RenderOptions,

@@ -86,6 +86,9 @@ laid-out pages as the PDF, and written as Word's own structure, so a teacher can
 - the [layout profile](/docs/concepts/render-targets#layout-profile)'s settings, which make Word break lines and pages
   where Typst does: exact line pitch, ragged right, no hyphenation, rows that stay on one page.
 
+A [free layout](/docs/guides/designed-pages) (`// layout: free`) has no flow to keep, so its DOCX is made of text boxes,
+pictures and shapes at their places on the page instead.
+
 Free-form drawing that Word could keep editable if it were drawn otherwise, a box with rounded corners, filled with a
 gradient or rotated text, becomes a picture too, its text with it, and the export warns about it: a diagnostic with
 `code: "docx/fallback"` at the box. edu's `callout` draws a box Word keeps editable, and heal's

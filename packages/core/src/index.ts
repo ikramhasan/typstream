@@ -117,6 +117,7 @@ export class SourceMap {
 }
 
 export * from "./diagnostic";
+export * from "./layout";
 export * from "./plugin";
 export * from "./protocol";
 export * from "./telemetry";

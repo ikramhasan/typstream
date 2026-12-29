@@ -5,7 +5,7 @@
 // protocol server uses too.
 
 import type { FileContent } from "@typstream/core";
-import { LAYOUT_PROFILE } from "@typstream/engine/server";
+import { layoutProfile } from "@typstream/engine/server";
 import type { FileEntry } from "./pool";
 
 /**
@@ -68,12 +68,12 @@ export interface Assembled {
 
 /**
  * `/main.typ` for a document, as `@typstream/engine`'s protocol server writes it:
- * the layout profile (#129) first, for pages and HTML alike, then the preamble,
+ * the layout profile (#129) first, for pages and HTML alike (nothing for a `// layout: free` document), then the preamble,
  * so their set and show rules apply to the text, then a newline so the text
  * starts on a line of its own.
  */
 export const assemble = (text: string, preamble: string | undefined, _paged: boolean): Assembled => {
-  const profile = LAYOUT_PROFILE;
+  const profile = layoutProfile(text);
   const prefix = profile + (preamble ? `${preamble}\n` : "");
   return { main: prefix + text, offset: prefix.length, preambleAt: profile.length };
 };

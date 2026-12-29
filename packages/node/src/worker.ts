@@ -54,8 +54,12 @@ const run = (job: Job): JobResult => {
   engine.set_source("/main.typ", job.main);
   switch (job.op) {
     case "check": {
-      const r = engine.check_paged();
-      return { ok: r.ok, diagnostics: r.diagnostics, pageCount: r.pageCount, compileMs: r.ms };
+      const r = engine.check_paged(job.layout ?? false);
+      return { ok: r.ok, diagnostics: r.diagnostics, layout: r.layout, pageCount: r.pageCount, compileMs: r.ms };
+    }
+    case "png": {
+      const r = engine.compile_png(job.png?.maxSide ?? 1000, job.png?.maxPages ?? 1);
+      return { ok: r.ok, diagnostics: r.diagnostics, png: r.png, pageCount: r.pageCount, compileMs: r.ms };
     }
     case "html": {
       const r = engine.compile_html();
@@ -66,7 +70,7 @@ const run = (job: Job): JobResult => {
       return { ok: r.ok, diagnostics: r.diagnostics, pdf: r.pdf, pageCount: r.pageCount, compileMs: r.ms };
     }
     case "docx": {
-      const r = engine.compile_docx_model(job.subsetFonts ?? false, job.equationPictures ?? false);
+      const r = engine.compile_docx_model(job.subsetFonts ?? false, job.equationPictures ?? false, job.fixed ?? false);
       return {
         ok: r.ok,
         diagnostics: r.diagnostics,

@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
 const TYPST_VERSION = "0.15.1";
-const SETS = ["edu", "adversarial", "llm", "islands"];
+const SETS = ["edu", "adversarial", "llm", "islands", "designed"];
 const TIMEOUT_MS = 60_000;
 // Runaway loops and memory bombs must fail inside these.
 const LIMIT_TIMEOUT_MS = 10_000;
@@ -133,7 +133,9 @@ const run = (entry) =>
     const plugins = entry.meta.plugins ?? [];
     for (const p of plugins) if (!PREAMBLES[p]) fail(entry.id, `unknown plugin "${p}"`);
     const input = join(dirname(entry.path), `${entry.name}.typ.validate`);
-    const preamble = PROFILE + plugins.map((p) => PREAMBLES[p] ?? "").join("");
+    // (A free layout has no profile, as in the engine: core's `isFreeLayout`.)
+    const profile = entry.set === "designed" ? "" : PROFILE;
+    const preamble = profile + plugins.map((p) => PREAMBLES[p] ?? "").join("");
     writeFileSync(input, preamble + readFileSync(entry.path, "utf8"));
     const compile = [
       "compile",

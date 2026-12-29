@@ -63,7 +63,7 @@ const pictured = (regions, n, x0, y0, x1, y1) => {
 };
 
 /**
- * [page, "words of the line", bottom, left], lines by the bottom of their words' boxes (points), top to bottom; none in
+ * [page, "words of the line", bottom, left, height], lines by the bottom of their words' boxes (points), top to bottom; none in
  * `regions`. A script set smaller (Word draws a superscript or subscript so, Typst with the font's own glyphs at full
  * size on the baseline) is in the line of the word it follows.
  */
@@ -89,17 +89,17 @@ export const linesOf = (pdf, regions = []) => {
           w[0] - w[3] < 0.8 * (v[0] - v[3]) &&
           Math.min(w[0], v[0]) - Math.max(w[3], v[3]) >= 0.5 * (w[0] - w[3]),
       );
-    const keyed = words.map((w) => [base(w)?.[0] ?? w[0], w[1], w[2]]);
+    const keyed = words.map((w) => [base(w)?.[0] ?? w[0], w[1], w[2], w[0] - w[3]]);
     keyed.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const lines = [];
-    for (const [y, x, t] of keyed) {
+    for (const [y, x, t, h] of keyed) {
       const last = lines.at(-1);
-      if (last && Math.abs(last[0] - y) < 3) last[1].push([x, t]);
-      else lines.push([y, [[x, t]]]);
+      if (last && Math.abs(last[0] - y) < 3) last[1].push([x, t, h]);
+      else lines.push([y, [[x, t, h]]]);
     }
     for (const [y, ws] of lines) {
       ws.sort((a, b) => a[0] - b[0]);
-      out.push([n, ws.map((w) => w[1]).join(" "), y, ws[0][0]]);
+      out.push([n, ws.map((w) => w[1]).join(" "), y, ws[0][0], Math.max(...ws.map((w) => w[2]))]);
     }
   }
   return out;
@@ -116,17 +116,22 @@ export const DRIFT_TOLERANCE = 3;
  * How far another layout's lines are from Typst's (`linesOf`'s, each matched to the next of the same text on the same
  * page): the farthest, `{ distance, dy, dx, page, text }` in points (page from 1), or null when none match. Lines with
  * the same words can still be in the wrong place: below a gap that was lost, or beside a label Word centred with them.
+ *
+ * `large` is how much of a line's height it may be up or down besides, for display type: what is compared is the bottom
+ * of the words' boxes, which has the font's descent in it, a quarter of the size in a free layout's fonts; and in a line
+ * of exact height LibreOffice puts the baseline at four fifths, Word a descent above the bottom (4.5 pt apart in a tight
+ * 106 pt headline).
  */
-export const drift = (ref, got) => {
+export const drift = (ref, got, large = 0) => {
   const key = (t) => t.replace(/\s+/g, "").replace(/\.{3,}/g, "…");
   let worst = null;
   let j = 0;
-  for (const [page, text, y, x] of ref) {
+  for (const [page, text, y, x, height] of ref) {
     const k = got.findIndex((l, i) => i >= j && l[0] === page && key(l[1]) === key(text));
     if (k < 0) continue;
     j = k + 1;
     const [dy, dx] = [got[k][2] - y, got[k][3] - x];
-    const distance = Math.max(Math.abs(dy), Math.abs(dx));
+    const distance = Math.max(Math.abs(dy) - large * height, Math.abs(dx));
     if (!worst || distance > worst.distance) worst = { distance, dy, dx, page, text };
   }
   return worst;
