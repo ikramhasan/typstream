@@ -112,6 +112,9 @@ const object = (o: DocxFixedObject, id: number, order: number, host: FixedHost):
     let text = "";
     if (o.type === "shape") {
       name = Math.min(o.width, o.height) < 3 ? "Rule" : "Shape";
+      // Room for text, though it has none: LibreOffice (26.2, 26.8) otherwise paints a shape over a text box above it
+      // in the stack, a highlight over its words.
+      if (o.fill && name === "Shape") text = "<wps:txbx><w:txbxContent><w:p/></w:txbxContent></wps:txbx>";
       shape =
         (o.path ? geometry(o.path, o.width, o.height) : RECT) +
         (o.fill ? solid(o.fill, o.fillAlpha) : "<a:noFill/>") +
@@ -124,7 +127,7 @@ const object = (o: DocxFixedObject, id: number, order: number, host: FixedHost):
     }
     graphic =
       '<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp>' +
-      `<wps:cNvSpPr${text ? ' txBox="1"' : ""}/><wps:spPr>${xfrm}${shape}</wps:spPr>${text}` +
+      `<wps:cNvSpPr${o.type === "text" ? ' txBox="1"' : ""}/><wps:spPr>${xfrm}${shape}</wps:spPr>${text}` +
       '<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:noAutofit/></wps:bodyPr>' +
       "</wps:wsp></a:graphicData>";
   }

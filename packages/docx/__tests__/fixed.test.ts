@@ -58,6 +58,9 @@ describe("free layout pages", () => {
     expect(xml.match(/relativeHeight="\d+"/g)).toEqual(['relativeHeight="1024"', 'relativeHeight="2048"']);
     expect(xml).toContain('<a:srgbClr val="FF0000"><a:alpha val="50000"/></a:srgbClr>');
     expect(xml).toContain('<a:xfrm rot="20400000">');
+    // The shape holds an empty text, or LibreOffice 26 paints it over the box above it; only the box is a text box.
+    expect(xml).toContain("<wps:txbx><w:txbxContent><w:p/></w:txbxContent></wps:txbx>");
+    expect(xml.match(/txBox="1"/g)).toHaveLength(1);
     expect(xml).toContain('Soft</w:t><w:softHyphen/><w:t xml:space="preserve">hyphen &amp; &lt;co&gt;');
     expect(xml).toContain('<w:spacing w:val="10"/><w:w w:val="102"/><w:sz w:val="19"/>');
     expect(xml).toContain(
