@@ -38,6 +38,7 @@ const run = (r: DocxFixedRun, host: FixedHost): string => {
   if (r.scale) x += `<w:w w:val="${r.scale}"/>`;
   if (r.raise) x += `<w:position w:val="${Math.round(r.raise * 2)}"/>`;
   x += `<w:sz w:val="${r.size * 2}"/><w:szCs w:val="${r.size * 2}"/>`;
+  if (r.script) x += `<w:vertAlign w:val="${r.script}"/>`;
   if (r.rtl) x += "<w:rtl/>";
   if (r.lang) x += `<w:lang w:val="${r.lang}" w:eastAsia="${r.lang}" w:bidi="${r.lang}"/>`;
   if (r.alpha !== undefined)
@@ -111,10 +112,10 @@ const object = (o: DocxFixedObject, id: number, order: number, host: FixedHost):
     let shape = RECT + "<a:noFill/><a:ln><a:noFill/></a:ln>";
     let text = "";
     if (o.type === "shape") {
-      name = Math.min(o.width, o.height) < 3 ? "Rule" : "Shape";
+      name = Math.min(o.width, o.height) + (o.path || !o.stroke ? 0 : (o.strokeWidth ?? 1)) < 3 ? "Rule" : "Shape";
       // Room for text, though it has none: LibreOffice (26.2, 26.8) otherwise paints a shape over a text box above it
       // in the stack, a highlight over its words.
-      if (o.fill && name === "Shape") text = "<wps:txbx><w:txbxContent><w:p/></w:txbxContent></wps:txbx>";
+      if (name === "Shape") text = "<wps:txbx><w:txbxContent><w:p/></w:txbxContent></wps:txbx>";
       shape =
         (o.path ? geometry(o.path, o.width, o.height) : RECT) +
         (o.fill ? solid(o.fill, o.fillAlpha) : "<a:noFill/>") +

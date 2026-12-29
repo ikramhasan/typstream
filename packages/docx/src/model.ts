@@ -97,6 +97,8 @@ export type DocxFixedRun =
       /** Its letters' width in percent: Typst's size, which Word rounds to a half point. */
       scale?: number;
       raise?: number;
+      /** Drawn with the font's own small glyphs, which Word makes of its usual ones. */
+      script?: "superscript" | "subscript";
       rtl?: boolean;
       lang?: string;
       link?: string;

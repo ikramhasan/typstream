@@ -34,6 +34,8 @@ pub fn render(page: &Page, opts: &RenderOptions) -> sk::Pixmap {
     let ts = sk::Transform::from_scale(pixel_per_pt, pixel_per_pt);
     let state = State::new(size, ts, pixel_per_pt);
 
+    let state = State { canvas: (pxw, pxh), ..state };
+
     let mut canvas = sk::Pixmap::new(pxw, pxh).unwrap();
 
     if let Some(fill) = page.fill_or_white() {
@@ -92,6 +94,9 @@ struct State<'a> {
     pixel_per_pt: f32,
     /// The size of the first hard frame in the hierarchy.
     size: Size,
+    /// The canvas' size in pixels, or zero if unknown. (typstream: what a
+    /// container's gradient is sampled for.)
+    canvas: (u32, u32),
 }
 
 impl<'a> State<'a> {

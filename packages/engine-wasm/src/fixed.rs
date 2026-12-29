@@ -12,7 +12,9 @@
 //! letters a hair closer. The others wrap on their own, and go on doing so when the text is edited. Typst's hyphens are
 //! soft hyphens.
 //!
-//! What Word can't draw the same (gradients, outlined or half-hidden text, skewed or irregularly clipped things, a
+//! An equation set on one line (`$x + 1$`, `$a_1$`) is text as well.
+//!
+//! What Word can't draw the same (built-up equations, gradients, outlined or half-hidden text, skewed or irregularly clipped things, a
 //! hundred little shapes that are one drawing) is a picture.
 
 use std::collections::HashMap;
@@ -71,7 +73,7 @@ struct Placed {
 /// The model of `doc`'s pages.
 pub fn model(doc: &PagedDocument) -> Model {
     let mut out = Out::default();
-    let pages: Vec<Json> = doc.pages().iter().map(|page| out.page(page)).collect();
+    let pages: Vec<Json> = doc.pages().iter().enumerate().map(|(i, page)| out.page(i, page)).collect();
     let (fonts, data) = out.fonts.finish();
     Model {
         json: json!({ "sections": [], "lists": [], "fixed": pages, "fonts": fonts, "pictures": out.picture_json }).to_string(),
@@ -107,6 +109,10 @@ struct Piece {
     lang: String,
     /// Above the line's baseline (a superscript).
     raise: f64,
+    /// A script drawn with the font's own small glyphs, at the text's size on its baseline: Word's.
+    script: Option<&'static str>,
+    /// Room after it that no space in its text makes: an operator's, a box's inset.
+    gap: f64,
     /// Where its first and last glyphs (from the left) are from: a letter drawn in parts is in two pieces.
     from: [(Span, u16); 2],
     /// As Typst drew it, and where, for a picture.
@@ -136,6 +142,12 @@ struct Clip {
     bounds: Box4,
 }
 
+/// What an equation draws, until all of it is there to tell whether it is a line of text.
+enum Held {
+    Text { text: TextItem, ts: Transform, clips: Vec<std::rc::Rc<Clip>>, parent: (Transform, Size), mark: bool },
+    Shape { shape: Shape, ts: Transform, clips: Vec<std::rc::Rc<Clip>>, parent: (Transform, Size) },
+}
+
 enum Object {
     Line(Line),
     /// Drawn as Word draws it, `item` for when it is part of a drawing after all.
@@ -151,6 +163,10 @@ struct Out {
     pictures: Vec<Picture>,
     picture_json: Vec<Json>,
     fallbacks: Vec<(Span, &'static str)>,
+    /// The page being read.
+    page: usize,
+    /// The equation that goes on on the next page.
+    equation: Option<Location>,
 }
 
 struct Walker<'a> {
@@ -164,23 +180,45 @@ struct Walker<'a> {
     par: Option<(Location, bool)>,
     /// Each paragraph's last line so far: a box that doesn't end with it goes on elsewhere.
     ends: HashMap<Location, usize>,
+    /// The `super`s and `sub`s open here.
+    scripts: Vec<(Location, &'static str)>,
+    /// The equation being laid out.
+    equation: Option<(Location, Vec<Held>)>,
+    /// Reading one that is a line of text.
+    signs: bool,
 }
 
 impl Out {
-    fn page(&mut self, page: &Page) -> Json {
+    fn page(&mut self, index: usize, page: &Page) -> Json {
+        self.page = index;
         let size = page.frame.size();
         let scale = (MAX_SIDE / size.x.to_pt().max(size.y.to_pt())).min(1.0);
         let (width, height) = (size.x.to_pt() * scale, size.y.to_pt() * scale);
         let size = Size::new(Abs::pt(width), Abs::pt(height));
         let ts = Transform::scale(typst::layout::Ratio::new(scale), typst::layout::Ratio::new(scale));
         let parent = (ts, page.frame.size());
-        let mut walker =
-            Walker { out: self, objects: Vec::new(), page: size, parent, links: Vec::new(), par: None, ends: HashMap::new() };
+        let equation = self.equation.take().map(|loc| (loc, Vec::new()));
+        let mut walker = Walker {
+            out: self,
+            objects: Vec::new(),
+            page: size,
+            parent,
+            links: Vec::new(),
+            par: None,
+            ends: HashMap::new(),
+            scripts: Vec::new(),
+            equation,
+            signs: false,
+        };
         if let Some(fill) = page.fill_or_white().filter(|f| !matches!(f, Paint::Solid(c) if hex(c).0 == "FFFFFF")) {
             let shape = Geometry::Rect(size).filled(fill);
             walker.shape(&shape, Transform::identity(), &[]);
         }
         walker.walk(&page.frame, ts, &[]);
+        if let Some((loc, held)) = walker.equation.take() {
+            walker.equation(held);
+            walker.out.equation = Some(loc);
+        }
         let Walker { objects, links, ends, .. } = walker;
         let objects = self.objects(objects, &links, &ends, (width, height));
         json!({ "width": round(width), "height": round(height), "objects": objects })
@@ -272,12 +310,15 @@ impl Out {
         out.into_iter().map(|o| o.json).collect()
     }
 
-    fn picture(&mut self, bounds: Box4, picture: Picture, format: Option<&str>, alt: Option<String>) -> Json {
+    fn picture(&mut self, bounds: Box4, picture: Picture, format: Option<&str>, alt: Option<String>, text: String) -> Json {
         let mut meta = Map::new();
         for (k, v) in [("width", picture.width), ("height", picture.height), ("x", picture.x), ("y", picture.y)] {
             meta.insert(k.into(), json!(round(v)));
         }
-        meta.insert("page".into(), json!(0));
+        meta.insert("page".into(), json!(self.page));
+        if !text.is_empty() {
+            meta.insert("text".into(), json!(text));
+        }
         if let Some(alt) = alt {
             meta.insert("alt".into(), json!(alt));
         }
@@ -344,8 +385,10 @@ impl Out {
             let b = (at(b.0, false), at(b.1, false), at(b.2, true), at(b.3, true));
             let most = if items.iter().all(soft) { SOFT_PIXELS } else { PIXELS };
             // As pixels: LibreOffice draws typst-svg's translucent colours black, and steps its gradients.
+            let mut text = String::new();
+            items.iter().for_each(|item| words(item, &mut text));
             if let Some(p) = picture::pixels(items, (b.0, b.1, b.2 - b.0, b.3 - b.1), most) {
-                let json = self.picture(b, p, None, None);
+                let json = self.picture(b, p, None, None, text);
                 out.push(Placed { z: z.saturating_sub(1), cover: Some(b), json });
             }
         }
@@ -354,7 +397,21 @@ impl Out {
     fn photo(&mut self, bounds: Box4, item: FrameItem, density: f64, alt: Option<String>) -> Option<Json> {
         let room = (bounds.0, bounds.1, bounds.2 - bounds.0, bounds.3 - bounds.1);
         let p = picture::photo(&item, room, density.min(PHOTO), QUALITY)?;
-        Some(self.picture(bounds, p, Some("jpeg"), alt))
+        Some(self.picture(bounds, p, Some("jpeg"), alt, String::new()))
+    }
+}
+
+/// The text of what a picture draws.
+fn words(item: &FrameItem, out: &mut String) {
+    match item {
+        FrameItem::Group(g) => g.frame.items().for_each(|(_, i)| words(i, out)),
+        FrameItem::Text(t) => {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(&t.text);
+        }
+        _ => {}
     }
 }
 
@@ -430,13 +487,21 @@ impl Walker<'_> {
                     let bare = text.text.chars().any(complex)
                         && text.glyphs.iter().all(|g| text.font.x_advance(g.id).is_none_or(|a| a.get().abs() < 1e-6))
                         && (repeats(i.checked_sub(1)) || repeats(Some(i + 1)));
-                    if !blank && (bare || crate::text::mark(all, i, text)) {
+                    let mark = !blank && (bare || crate::text::mark(all, i, text));
+                    if let Some((_, held)) = &mut self.equation {
+                        held.push(Held::Text { text: text.clone(), ts, clips: clips.to_vec(), parent: self.parent, mark });
+                    } else if mark {
                         self.mark(text, ts);
                     } else {
                         self.text(text, ts, clips);
                     }
                 }
-                FrameItem::Shape(shape, _) => self.shape(shape, ts, clips),
+                FrameItem::Shape(shape, _) => match &mut self.equation {
+                    Some((_, held)) => {
+                        held.push(Held::Shape { shape: shape.clone(), ts, clips: clips.to_vec(), parent: self.parent });
+                    }
+                    None => self.shape(shape, ts, clips),
+                },
                 FrameItem::Image(image, size, _) => {
                     let rect = Curve::rect(*size);
                     let full = bounds(&rect, ts);
@@ -463,14 +528,72 @@ impl Walker<'_> {
                         let justify = elem.get_by_name("justify").ok() == Some(Value::Bool(true));
                         self.par = Some((loc, justify));
                     }
+                    let script = match elem.func().name() {
+                        "super" => Some("superscript"),
+                        "sub" => Some("subscript"),
+                        _ => None,
+                    };
+                    if let (Some(script), Some(loc)) = (script, elem.location()) {
+                        self.scripts.push((loc, script));
+                    }
+                    if let (true, None, Some(loc)) = (elem.func().name() == "equation", &self.equation, elem.location()) {
+                        self.equation = Some((loc, Vec::new()));
+                    }
                 }
                 FrameItem::Tag(Tag::End(loc, ..)) => {
                     if self.par.is_some_and(|(open, _)| open == *loc) {
                         self.par = None;
                     }
+                    self.scripts.retain(|(l, _)| l != loc);
+                    if self.equation.as_ref().is_some_and(|(open, _)| open == loc) {
+                        let (_, held) = self.equation.take().unwrap();
+                        self.equation(held);
+                    }
                 }
             }
         }
+    }
+
+    /// An equation, all of it: a line of text if Word would set it as one, else a picture. Word draws a character's
+    /// usual glyph, not the taller sum or bracket Typst took, and has no line to put a fraction on.
+    fn equation(&mut self, held: Vec<Held>) {
+        let line = one_line(&held);
+        let mut said = line;
+        let outer = self.parent;
+        self.signs = line;
+        for held in held {
+            match held {
+                Held::Text { text, ts, clips, parent, mark } => {
+                    self.parent = parent;
+                    if line && mark {
+                        self.mark(&text, ts);
+                    } else if line {
+                        self.text(&text, ts, &clips);
+                    } else if let Some(bounds) = self.shown(ink(&text, ts), &clips).filter(|_| !text.text.trim().is_empty()) {
+                        let span = text.glyphs.first().map_or(Span::detached(), |g| g.span.0);
+                        if !std::mem::replace(&mut said, true) {
+                            self.out.fallbacks.push((span, "an equation with more than a line of letters and signs"));
+                        }
+                        let item = wrap(FrameItem::Text(text), ts, &clips, parent);
+                        self.objects.push(Object::Art { bounds, item });
+                    }
+                }
+                Held::Shape { shape, ts, clips, parent } => {
+                    self.parent = parent;
+                    let item = wrap(FrameItem::Shape(shape.clone(), Span::detached()), ts, &clips, parent);
+                    // (A line's own bounds are flat.)
+                    let reach = shape.stroke.as_ref().map_or(0.0, |s| s.thickness.to_pt() / 2.0);
+                    let b = shape.geometry.bbox(None);
+                    let (min, max) = (b.min, b.max);
+                    let b = (min.x.to_pt() - reach, min.y.to_pt() - reach, max.x.to_pt() + reach, max.y.to_pt() + reach);
+                    if let Some(bounds) = self.shown(corners(b, ts), &clips) {
+                        self.objects.push(Object::Art { bounds, item });
+                    }
+                }
+            }
+        }
+        self.parent = outer;
+        self.signs = false;
     }
 
     /// The part of `b` that shows on the page through `clips`.
@@ -598,11 +721,7 @@ impl Walker<'_> {
 
     fn text(&mut self, text: &TextItem, ts: Transform, clips: &[std::rc::Rc<Clip>]) {
         let size = text.size.to_pt();
-        let ink = text.bbox();
-        let reach = text.stroke.as_ref().map_or(0.0, |s| s.thickness.to_pt());
-        let (x0, x1) = (ink.min.x.to_pt().min(ink.max.x.to_pt()), ink.min.x.to_pt().max(ink.max.x.to_pt()));
-        let (y0, y1) = (ink.min.y.to_pt().min(ink.max.y.to_pt()), ink.min.y.to_pt().max(ink.max.y.to_pt()));
-        let b = corners((x0 - reach, y0 - reach, x1 + reach, y1 + reach), ts);
+        let b = ink(text, ts);
         let blank = text.text.trim().is_empty() || !b.0.is_finite();
         let tables = text.font.ttf().tables();
         let coloured = tables.colr.is_some() || tables.sbix.is_some() || tables.svg.is_some() || tables.cbdt.is_some();
@@ -677,6 +796,8 @@ impl Walker<'_> {
             rtl,
             lang: typst::text::Locale::new(text.lang, text.region).rfc_3066().to_string(),
             raise: 0.0,
+            script: self.scripts.last().map(|s| s.1).filter(|s| crate::docx::font_script(text, s)),
+            gap: 0.0,
             from: [text.glyphs.first(), text.glyphs.last()].map(|g| g.map_or((Span::detached(), 0), |g| g.span)),
             item: wrap(FrameItem::Text(text.clone()), ts, &[], self.parent),
             span: text.glyphs.first().map_or(Span::detached(), |g| g.span.0),
@@ -684,6 +805,7 @@ impl Walker<'_> {
         };
         let par = self.par.map(|(loc, _)| loc);
         let justify = self.par.is_some_and(|(_, j)| j);
+        let signs = self.signs;
         // On the line before it, if it goes on where that ends.
         if let Some(line) = self.line_before(size) {
             let last = line.pieces.last().unwrap();
@@ -693,7 +815,11 @@ impl Walker<'_> {
             let script = !level && piece.size.min(line.size) < 0.85 * piece.size.max(line.size) && drop.abs() < 0.5 * line.size && gap.abs() < 0.2 * size;
             // Letters that step down as they join (a Ruqaa hand), a sign beside its letter.
             let stepped = !level && joined && piece.size == last.size && drop.abs() < 0.8 * size && gap.abs() < 0.2 * size;
-            if (piece.theta - line.theta).abs() < 1e-3
+            // Beside it with a gap but no space, in no paragraph or equation: the next cell's, not its line's.
+            let spaced = last.text.ends_with(' ') || piece.text.starts_with(' ');
+            let beside = par.is_none() && !signs && gap.abs() > 0.5 && !spaced;
+            if !beside
+                && (piece.theta - line.theta).abs() < 1e-3
                 && line.par == par
                 && near
                 && (level || stepped || script && piece.size < line.size)
@@ -710,10 +836,11 @@ impl Walker<'_> {
                         piece.text.drain(..shared);
                     }
                 }
-                // A gap without a space in it (`h(2pt)`): the letter before it is that much wider.
-                if gap.abs() > 0.1 && !last.text.ends_with(' ') && !blank {
+                // A gap that no space makes (`h(2pt)`, a box's inset): what is before it is that much wider.
+                if gap.abs() > 0.1 && !blank {
                     let last = line.pieces.last_mut().unwrap();
                     last.advance += gap;
+                    last.gap = gap;
                 }
                 line.size = line.size.max(piece.size);
                 line.pieces.push(piece);
@@ -729,6 +856,45 @@ impl Walker<'_> {
         let z = self.objects.len();
         self.objects.push(Object::Line(Line { theta, v: piece.v, size, par, justify, z, pieces: vec![piece] }));
     }
+}
+
+/// Where a text's ink is on the page.
+fn ink(text: &TextItem, ts: Transform) -> Box4 {
+    let ink = text.bbox();
+    let reach = text.stroke.as_ref().map_or(0.0, |s| s.thickness.to_pt());
+    let (x0, x1) = (ink.min.x.to_pt().min(ink.max.x.to_pt()), ink.min.x.to_pt().max(ink.max.x.to_pt()));
+    let (y0, y1) = (ink.min.y.to_pt().min(ink.max.y.to_pt()), ink.min.y.to_pt().max(ink.max.y.to_pt()));
+    corners((x0 - reach, y0 - reach, x1 + reach, y1 + reach), ts)
+}
+
+/// Whether an equation is letters and signs one after the other, as a line of text draws them: on one baseline but for
+/// smaller scripts, each the glyph its font has for the character.
+fn one_line(held: &[Held]) -> bool {
+    let mut items = Vec::new();
+    for h in held {
+        let Held::Text { text, ts, .. } = h else { return false };
+        if text.text.trim().is_empty() {
+            continue;
+        }
+        let scale = ts.sx.get().hypot(ts.ky.get());
+        let (sin, cos) = ts.ky.get().atan2(ts.sx.get()).sin_cos();
+        let (x, y) = (ts.tx.to_pt(), ts.ty.to_pt());
+        items.push((text, x * cos + y * sin, y * cos - x * sin, text.width().to_pt() * scale, text.size.to_pt() * scale));
+    }
+    let size = items.iter().map(|i| i.4).fold(0.0, f64::max);
+    let Some(base) = items.iter().find(|i| i.4 > 0.9 * size).map(|i| i.2) else { return true };
+    let usual = |text: &TextItem| {
+        text.glyphs.iter().all(|g| {
+            let mut chars = text.text.get(g.range()).unwrap_or_default().chars();
+            matches!((chars.next(), chars.next()), (Some(c), None) if text.font.ttf().glyph_index(c).is_some_and(|i| i.0 == g.id))
+        })
+    };
+    let mut end = f64::NEG_INFINITY;
+    items.iter().all(|&(text, u, v, width, own)| {
+        let after = u > end - 0.15 * size;
+        end = u + width;
+        after && if own > 0.9 * size { (v - base).abs() < 0.3 && usual(text) } else { (v - base).abs() < 0.5 * size }
+    })
 }
 
 /// `item`, drawn at `ts` on the page through `clips`, as an item of the page, in a hard frame as big as its `parent` and
@@ -775,7 +941,7 @@ impl Line {
         self.read().into_iter().enumerate().map(|(i, p)| {
             // The spaces at the end of a piece count unless they end the line.
             let spaces = p.text.chars().rev().take_while(|c| *c == ' ').count() as f64;
-            p.natural + if i + 1 < n { spaces * p.space } else { 0.0 }
+            p.natural + if i + 1 < n { spaces * p.space + p.gap } else { 0.0 }
         }).sum()
     }
     fn first_word(&self) -> f64 {
@@ -1158,6 +1324,9 @@ fn paragraph(block: &Block, width: f64, gap: f64, links: &[(Box4, String)]) -> J
             if piece.raise.abs() > 0.2 {
                 m.insert("raise".into(), json!(round(piece.raise)));
             }
+            if let Some(script) = piece.script {
+                m.insert("script".into(), json!(script));
+            }
             if piece.rtl {
                 m.insert("rtl".into(), json!(true));
             }
@@ -1170,16 +1339,20 @@ fn paragraph(block: &Block, width: f64, gap: f64, links: &[(Box4, String)]) -> J
             if let Some((_, url)) = links.iter().find(|(b, _)| x > b.0 && x < b.2 && y > b.1 && y < b.3) {
                 m.insert("link".into(), json!(url));
             }
-            match runs.last_mut() {
-                Some(last) if alike(last, &m) => {
-                    let joined = format!("{}{text}", last["text"].as_str().unwrap_or_default());
-                    last.insert("text".into(), json!(joined));
+            // The gap after it is its last letter's spacing. (Joined letters, and those read from the right, go without.)
+            let gapped = piece.gap.abs() > 0.1 && k + 1 < count && !piece.rtl && !text.chars().any(complex);
+            let tail = if gapped { text.pop() } else { None };
+            if let Some(c) = tail {
+                let mut wide = m.clone();
+                wide.insert("tracking".into(), json!(round(tracking + piece.gap)));
+                wide.insert("text".into(), json!(c.to_string()));
+                if !text.is_empty() {
+                    push(&mut runs, m, &text);
                 }
-                _ => {
-                    m.insert("text".into(), json!(text));
-                    runs.push(m);
-                }
+                runs.push(wide);
+                continue;
             }
+            push(&mut runs, m, &text);
         }
         if hold {
             let mut m = Map::new();
@@ -1209,6 +1382,20 @@ fn paragraph(block: &Block, width: f64, gap: f64, links: &[(Box4, String)]) -> J
     }
     m.insert("runs".into(), Json::Array(runs.into_iter().map(Json::Object).collect()));
     Json::Object(m)
+}
+
+/// `text` as a run set as `m` says, in the one before it if that is set alike.
+fn push(runs: &mut Vec<Map<String, Json>>, mut m: Map<String, Json>, text: &str) {
+    match runs.last_mut() {
+        Some(last) if alike(last, &m) => {
+            let joined = format!("{}{text}", last["text"].as_str().unwrap_or_default());
+            last.insert("text".into(), json!(joined));
+        }
+        _ => {
+            m.insert("text".into(), json!(text));
+            runs.push(m);
+        }
+    }
 }
 
 /// Whether two runs differ in their text only.

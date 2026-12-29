@@ -39,10 +39,12 @@ export const OTHER_SCRIPT =
  */
 export const compareExport = (typst, other, model, { scripts = false, unmapped } = {}) => {
   const regions = model.pictures ?? [];
+  // A free layout's text is over its photographs and gradients: only what a picture draws itself is outlines.
+  const outlined = model.fixed ? regions.filter((r) => r.text) : regions;
   const math = JSON.stringify(model.sections).includes('"math":[');
-  const plain = !scripts && !math && [linesOf(typst, regions), linesOf(other)];
+  const plain = !scripts && !math && [linesOf(typst, outlined), linesOf(other)];
   const lines = scripts
-    ? compare(scriptLinesOf(typst, regions), scriptLinesOf(other), unmapped)
+    ? compare(scriptLinesOf(typst, outlined), scriptLinesOf(other), unmapped)
     : math
       ? compare(textLinesOf(typst, undefined, regions), textLinesOf(other, textFaces(typst)), unmapped)
       : compare(...plain, unmapped);
@@ -65,7 +67,7 @@ export const compareExport = (typst, other, model, { scripts = false, unmapped }
       missing: Math.max(0, missingOperands(other) - missingOperands(typst)),
     },
     ink,
-    drift: plain ? drift(...plain) : null,
-    colours: compareColours(typst, other, { regions, ink: !scripts }),
+    drift: plain ? drift(...plain, model.fixed ? 0.1 : 0) : null,
+    colours: compareColours(typst, other, { regions: outlined, ink: !scripts }),
   };
 };

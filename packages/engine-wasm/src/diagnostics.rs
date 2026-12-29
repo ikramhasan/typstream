@@ -39,7 +39,7 @@ pub fn fallback(world: &MemWorld, span: typst::syntax::Span, what: &str) -> JsVa
         format!("{what} is a picture in a DOCX export: its text can't be edited there"),
     );
     // A free layout's (fixed.rs) are of its own making: it has no edu boxes to use instead.
-    if !what.starts_with("text with") && !what.starts_with("a turned") {
+    if !what.starts_with("text with") && !what.starts_with("a turned") && !what.starts_with("an equation") {
         diag = diag.with_hint("edu's `callout` draws a box Word keeps editable");
     }
     let obj: js_sys::Object = to_js(world, &diag).into();

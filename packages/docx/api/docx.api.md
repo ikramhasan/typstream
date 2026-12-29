@@ -121,6 +121,7 @@ export type DocxFixedRun = {
     tracking?: number;
     scale?: number;
     raise?: number;
+    script?: "superscript" | "subscript";
     rtl?: boolean;
     lang?: string;
     link?: string;

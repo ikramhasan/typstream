@@ -113,6 +113,37 @@ describe("free layout DOCX model", () => {
     if (png) expect(new DataView(png.buffer, png.byteOffset).getUint32(16)).toBeLessThan(1200);
   });
 
+  it("sets an equation on one line as text, and pictures a built-up one whole", () => {
+    const m = model(`${PAGE}So $x + 1 = y$ holds and $a_1 < b^2$ too.`);
+    expect(m.objects.map((o: Any) => o.type)).toEqual(["text"]);
+    expect(text(m.objects[0]).normalize("NFKC")).toMatch(/^So x\+1=y holds and a1<b2 too\.$/);
+    // The room around a sign is its letter's spacing.
+    const runs = m.objects[0].paragraphs[0].runs;
+    expect(runs.find((r: Any) => r.text.normalize("NFKC") === "+").tracking).toBeGreaterThan(1.5);
+    const big = model(`${PAGE}Above.\n$ sum_(i=1)^n i = (n(n+1))/2 $\nBelow.`);
+    expect(big.objects.map((o: Any) => o.type)).toEqual(["text", "picture", "text"]);
+    expect(big.data.diagnostics.map((d: Any) => [d.code, d.hints.length])).toEqual([["docx/fallback", 0]]);
+    // Its text goes with it: what the check leaves out of the lines.
+    expect(big.pictures[0].text.normalize("NFKC")).toContain("=");
+  });
+
+  it("keeps the words of neighbouring cells apart", () => {
+    const m = model(`${PAGE}#table(columns: 3, inset: 2pt, [Mon], [Tue], [Wed])`);
+    const boxes = m.objects.filter((o: Any) => o.type === "text");
+    expect(boxes.map(text)).toEqual(["Mon", "Tue", "Wed"]);
+    expect(boxes[1].x).toBeGreaterThan(boxes[0].x + 15);
+    // A script (the font's own small 2, which is Word's subscript) or a box in a paragraph is its line's.
+    const p = model(`${PAGE}H#sub[2]O and #box(inset: 2pt)[boxed].`);
+    expect(p.objects.map((o: Any) => o.type)).toEqual(["text"]);
+    const runs = p.objects[0].paragraphs[0].runs;
+    expect(runs.filter((r: Any) => r.script).map((r: Any) => [r.text, r.script])).toEqual([["2", "subscript"]]);
+  });
+
+  it("says which page a picture is on", () => {
+    const m = model(`${PAGE}One #pagebreak() #text(30pt, fill: gradient.linear(red, blue))[Two]`);
+    expect(m.pictures.map((p: Any) => [p.page, p.text])).toEqual([[1, "Two"]]);
+  });
+
   it("names its fonts apart from installed ones, a subset of each", () => {
     const m = model(`${PAGE}Plain *bold* _italic_`);
     expect(m.fonts.map((f: Any) => [f.name, f.bold, f.italic, f.subset])).toEqual([

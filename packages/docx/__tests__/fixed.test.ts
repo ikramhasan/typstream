@@ -69,6 +69,14 @@ describe("free layout pages", () => {
     expect(xml).toContain("<w:r><w:br/></w:r><w:hyperlink");
   });
 
+  it("gives a frame with a thick border the empty text too, a rule none", () => {
+    const body = "<w:txbxContent><w:p/></w:txbxContent>";
+    const at = { type: "shape", x: 0, y: 0, stroke: "000080" } as const;
+    expect(write([page([{ ...at, width: 90, height: 60, strokeWidth: 30 }])]).xml).toContain(body);
+    expect(write([page([{ ...at, width: 90, height: 0, strokeWidth: 20, dash: "dash" }])]).xml).toContain(body);
+    expect(write([page([{ ...at, width: 90, height: 0, strokeWidth: 1 }])]).xml).not.toContain(body);
+  });
+
   it("writes a photograph as its JPEG only, a curve as a path", () => {
     const { files, xml, rels } = write(
       [

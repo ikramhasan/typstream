@@ -188,9 +188,8 @@ pub fn font(face: &Face, style: &Style) -> Option<Vec<u8>> {
     for (at, v) in [(68, up), (70, -down), (72, 0), (74, up), (76, down)] {
         put(&mut os2, at, v);
     }
-    // Installable; its weight and style as the family's member it is named.
+    // Its weight and style as the family's member it is named. Who may embed it (`fsType`) stays as its maker set it.
     put(&mut os2, 4, if style.bold { 700 } else { 400 });
-    put(&mut os2, 8, 0);
     let selection = u16::from_be_bytes([*os2.get(62)?, *os2.get(63)?]) & !0b10_0110_0001;
     let style_bits = (style.italic as u16) | (style.bold as u16) << 5 | ((!style.italic && !style.bold) as u16) << 6;
     put(&mut os2, 62, (selection | style_bits | 1 << 7) as i32);

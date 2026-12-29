@@ -47,8 +47,8 @@ const rgb = (pdf, n) => {
 };
 
 /**
- * A word's paper (its box's most common colour, in steps of 16) and ink (the mean of its darkest tenth of pixels,
- * its glyphs' cores), as `[r, g, b]`.
+ * A word's paper (its box's most common colour, in steps of 16) and ink (the mean of its darkest tenth of pixels, or on
+ * dark paper its lightest: its glyphs' cores), as `[r, g, b]`.
  */
 const colours = (img, [x0, y0, x1, y1]) => {
   const px = [];
@@ -66,8 +66,9 @@ const colours = (img, [x0, y0, x1, y1]) => {
   const top = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
   const paper = [((top >> 8) & 15) * 16 + 8, ((top >> 4) & 15) * 16 + 8, (top & 15) * 16 + 8];
   const luma = ([r, g, b]) => 0.299 * r + 0.587 * g + 0.114 * b;
-  const dark = px.sort((a, b) => luma(a) - luma(b)).slice(0, Math.max(1, Math.round(px.length / 10)));
-  const ink = [0, 1, 2].map((c) => Math.round(dark.reduce((s, p) => s + p[c], 0) / dark.length));
+  const order = luma(paper) < 128 ? -1 : 1;
+  const core = px.sort((a, b) => order * (luma(a) - luma(b))).slice(0, Math.max(1, Math.round(px.length / 10)));
+  const ink = [0, 1, 2].map((c) => Math.round(core.reduce((s, p) => s + p[c], 0) / core.length));
   // The glyphs' height: of the bands of rows with ink (a pixel a quarter of the way from the paper to the pixel
   // farthest from it, or more: light glyphs on a dark fill too; a gap of one row bridged: a thin diagonal stroke), the
   // one with the most, in the box and a quarter of its height above and below (engines' boxes cut descenders off at
