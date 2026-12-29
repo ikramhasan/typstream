@@ -122,25 +122,6 @@ export const formatDiagnosticsForLLM = (
   return parts.join("\n\n");
 };
 
-/** Typst at the start of a line: a rule, a call, a heading. Not a Markdown heading (`## Notes`). */
-const TYPST_LINE = /^(?:#(?:set|let|show|import|include)\b|#[a-z][\w.-]*[([]|=+ )/m;
-
-/**
- * The document in a model's reply. Models asked for the document alone still say what they changed, before the code
- * fence or after it, and the whole reply then compiles: as pages that show the source. So a `typst` fence with only
- * prose around it is the document. A document that shows a fence of its own (a lesson on Typst) has Typst around it.
- */
-const documentIn = (reply: string): string => {
-  const open = /^[ \t]*```(?:typst|typ)[ \t]*\r?\n/m.exec(reply);
-  if (!open) return normalize(reply).text;
-  const from = open.index + open[0].length;
-  // The last fence closes it: the document may hold raw blocks. Without one, the reply was cut off.
-  let to = reply.length;
-  for (const m of reply.slice(from).matchAll(/^[ \t]*```[ \t]*\r?$/gm)) to = from + m.index;
-  const around = `${reply.slice(0, open.index)}\n${reply.slice(to)}`;
-  return TYPST_LINE.test(around) ? normalize(reply).text : reply.slice(from, to).replace(/\r?\n$/, "");
-};
-
 /** What {@link fixLoop} asks the model to repair. @public */
 export interface FixRequest {
   /** The document as it stands. */
@@ -168,7 +149,7 @@ export interface ReviewOptions extends PngOptions {
 
 /** One validated version of the document. @public */
 export interface FixAttempt {
-  /** The text validated: the original source or a model's reply, without a code fence and the prose around it. */
+  /** The text validated: the original source, or a model's reply with its code fence removed. */
   source: string;
   /** What {@link validate} reported for `source`, lint findings included. */
   diagnostics: Diagnostic[];
@@ -182,9 +163,12 @@ export interface FixAttempt {
  * @public
  */
 export interface FixLoopOptions extends ValidateOptions {
-  /** The document to validate and, if it has errors, repair: also a model's whole reply, as `generate` returns one. */
+  /** The document to validate and, if it has errors, repair. */
   source: string;
-  /** Asks the model for a corrected document. Of a reply with a `typst` or `typ` code fence, the fence's contents are used. */
+  /**
+   * Asks the model for a corrected document and returns that document only: anything else the model says is yours to
+   * separate. A Markdown code fence (`typst` or `typ`) around the whole of it is removed.
+   */
   generate(request: FixRequest): string | Promise<string>;
   /** Most repair rounds (calls to `generate`). Default 3. */
   maxRounds?: number;
@@ -249,7 +233,7 @@ export const fixLoop = async (options: FixLoopOptions): Promise<FixLoopResult> =
     const result = await validate(text, validateOptions);
     return { source: text, diagnostics: result.diagnostics, ok: acceptable(result) };
   };
-  let attempt = await check(documentIn(source));
+  let attempt = await check(source);
   const attempts = [attempt];
   let best = attempt;
   let repairs = 0;
@@ -266,7 +250,7 @@ export const fixLoop = async (options: FixLoopOptions): Promise<FixLoopResult> =
       ? formatReview(text, diagnostics, { shown: seen.pages.length, pageCount: seen.pageCount }, look?.brief, format)
       : formatDiagnosticsForLLM(text, diagnostics, format);
     const reply = await generate({ source: text, diagnostics, prompt, round, ...(seen ? { pages: seen.pages } : {}) });
-    attempt = await check(documentIn(reply));
+    attempt = await check(normalize(reply).text);
     attempts.push(attempt);
     const [e, w] = score(attempt, looks > 0);
     const [be, bw] = score(best, looks > 0);

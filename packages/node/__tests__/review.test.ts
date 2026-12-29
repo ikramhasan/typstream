@@ -83,29 +83,6 @@ describe("fixLoop review", () => {
   });
 });
 
-describe("a reply with prose around the document", () => {
-  const reply = async (text: string): Promise<string> =>
-    (await fixLoop({ source: "#nope", engine, maxRounds: 1, generate: () => text })).source;
-  const DOC = "#set page(height: 90pt)\n= Title\n\n```python\nprint(1)\n```\n\nThe end.";
-
-  it("is the fence's contents, raw blocks and all", async () => {
-    expect(await reply(`I fixed the header:\n\n- **Header:** bigger\n\n\`\`\`typst\n${DOC}\n\`\`\``)).toBe(DOC);
-    expect(await reply(`\`\`\`typst\n${DOC}\n\`\`\`\n\n## Notes\nThe names are invented.`)).toBe(DOC);
-    expect(await reply(`Here it is.\n\`\`\`typ\r\n= Cut off\r\nAnd then`)).toBe("= Cut off\r\nAnd then");
-  });
-
-  it("is taken from the first source too", async () => {
-    const source = `Here is your page:\n\`\`\`typst\n${DOC}\n\`\`\``;
-    const result = await fixLoop({ source, engine, generate: () => expect.unreachable() });
-    expect(result.source).toBe(DOC);
-  });
-
-  it("is the whole reply when the fence is part of the document", async () => {
-    const lesson = "= Typst for beginners\nWrite this:\n```typst\n#set page(fill: red)\n```\nand compile it.";
-    expect(await reply(lesson)).toBe(lesson);
-  });
-});
-
 describe("the review prompt", () => {
   it("says how many pages there are, and how many are shown", async () => {
     let prompt = "";
