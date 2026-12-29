@@ -75,6 +75,8 @@ const result = await fixLoop({
 });
 ```
 
+`generate` returns the document only. The prompt asks the model for nothing else, but if yours also says what it changed, take the document out of its answer first: prose is valid Typst, so it would be printed on the page.
+
 The page made after a look is kept unless it has more errors or more `layout` findings than the one before; other warnings don't count then.
 
 Each look is one more request with a picture a page, so it costs about as much as writing the page again. One look is usually worth it.
