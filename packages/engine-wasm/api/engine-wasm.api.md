@@ -23,7 +23,7 @@ export type ChangedPage = {
 };
 
 // @public
-export type CheckResult = CompileResult & { pageCount?: number };
+export type CheckResult = CompileResult & { pageCount?: number; layout?: Diagnostic[] };
 
 // @public
 export type CompileResult = { ok: boolean; diagnostics: Diagnostic[]; ms: number; missingFonts: number[] };
@@ -60,10 +60,11 @@ export class Engine {
     [Symbol.dispose](): void;
     constructor();
     static add_font(bytes: Uint8Array): number;
-    check_paged(): CheckResult;
-    compile_docx_model(subset_fonts?: boolean | null, equation_pictures?: boolean | null): DocxModelResult;
+    check_paged(layout?: boolean | null): CheckResult;
+    compile_docx_model(subset_fonts?: boolean | null, equation_pictures?: boolean | null, fixed?: boolean | null): DocxModelResult;
     compile_html(): HtmlResult;
     compile_pdf(): PdfResult;
+    compile_png(max_side: number, max_pages: number): PngResult;
     compile_svg_changed(drawings?: boolean | null, positions?: boolean | null): SvgChangedResult;
     static docx_margin_probe(): string;
     static features(): string[];
@@ -103,13 +104,15 @@ export interface InitOutput {
     // (undocumented)
     readonly engine_add_font: (a: number, b: number) => number;
     // (undocumented)
-    readonly engine_check_paged: (a: number) => number;
+    readonly engine_check_paged: (a: number, b: number) => number;
     // (undocumented)
-    readonly engine_compile_docx_model: (a: number, b: number, c: number) => number;
+    readonly engine_compile_docx_model: (a: number, b: number, c: number, d: number) => number;
     // (undocumented)
     readonly engine_compile_html: (a: number) => number;
     // (undocumented)
     readonly engine_compile_pdf: (a: number) => number;
+    // (undocumented)
+    readonly engine_compile_png: (a: number, b: number, c: number) => number;
     // (undocumented)
     readonly engine_compile_svg_changed: (a: number, b: number, c: number) => number;
     // (undocumented)
@@ -178,6 +181,9 @@ export type PagePositions = {
 
 // @public
 export type PdfResult = CompileResult & { pdf?: Uint8Array; pageCount?: number };
+
+// @public
+export type PngResult = CompileResult & { png?: Uint8Array[]; pageCount?: number };
 
 // @public
 type Range_2 = { from: number; to: number };

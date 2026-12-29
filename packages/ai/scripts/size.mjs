@@ -7,7 +7,8 @@ import { build } from "esbuild";
 const kb = (n) => `${(n / 1024).toFixed(2)} KB`;
 // 0.5 KB until streaming edits (#34: the parser, quote matching, the session, and the edit prompt's
 // rules and feedback, about 1.5 KB of them text for the model) made it 4.3 KB.
-const budget = 4.5 * 1024;
+// 4.5 KB until designPrompt's rules (0.8 KB of prose).
+const budget = 5.2 * 1024;
 
 const result = await build({
   entryPoints: ["src/index.ts"],

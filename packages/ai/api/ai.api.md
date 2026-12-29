@@ -22,6 +22,12 @@ export interface ChatLike {
 // @public
 export const createEditSession: (text: string) => EditSession;
 
+// @beta
+export const designPrompt: () => string;
+
+// @beta
+export const designPromptRules: readonly string[];
+
 // @public
 export type EditError = "not-found" | "ambiguous" | "overlap" | "conflict" | "malformed" | "incomplete";
 

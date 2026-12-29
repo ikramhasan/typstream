@@ -27,6 +27,9 @@ export interface PoolJob {
   token?: string;
   subsetFonts?: boolean;
   equationPictures?: boolean;
+  layout?: boolean;
+  fixed?: boolean;
+  png?: { maxSide: number; maxPages: number };
 }
 
 export type Outcome =
@@ -161,6 +164,9 @@ export class EnginePool {
       ...(job.op === "svg" ? { baseline: job.baseline ?? null, token: job.token } : {}),
       ...(job.op === "docx" && job.subsetFonts ? { subsetFonts: true } : {}),
       ...(job.op === "docx" && job.equationPictures ? { equationPictures: true } : {}),
+      ...(job.op === "docx" && job.fixed ? { fixed: true } : {}),
+      ...(job.op === "check" && job.layout ? { layout: true } : {}),
+      ...(job.op === "png" && job.png ? { png: job.png } : {}),
     };
     const id = this.nextId++;
     const t0 = performance.now();

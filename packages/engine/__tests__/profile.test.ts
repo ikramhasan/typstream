@@ -53,4 +53,17 @@ describe("layout profile", () => {
     const plain = await pages(PAGE + BODY);
     expect(await pages(`${PAGE}#set par(spacing: 2em)\n${BODY}`)).not.toEqual(plain);
   });
+
+  it("leaves a free layout (`// layout: free`) to the document, and its diagnostics in place", async () => {
+    const own = `${PAGE}#set par(justify: true, leading: 0.4em)\n${BODY}`;
+    const free = await pages(`// layout: free\n${own}`);
+    expect(free).not.toEqual(await pages(own));
+    const doc = engine.open({ target: "paged", text: "// layout: free\nText #nope" });
+    doc.finish();
+    const state = await new Promise<DocumentState>((resolve) =>
+      doc.subscribe((s) => (s.status === "done" || s.status === "error") && resolve(s)),
+    );
+    doc.dispose();
+    expect(state.diagnostics.find((d) => d.message.includes("nope"))?.span).toEqual({ from: 22, to: 26 });
+  });
 });

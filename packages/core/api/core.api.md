@@ -510,6 +510,9 @@ export const isError: (d: Diagnostic) => boolean;
 // @public
 export const isErrorResponse: (m: Response_2) => m is ErrorResponse;
 
+// @public
+export const isFreeLayout: (source: string) => boolean;
+
 // @internal
 export const isHighSurrogate: (code: number) => boolean;
 

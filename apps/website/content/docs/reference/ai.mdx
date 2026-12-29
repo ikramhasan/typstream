@@ -90,6 +90,7 @@ mountTypstream(document.querySelector("#answer")!, {
 | [`textStream`](#textstream) | A message's text as chunks, from its snapshots. |
 | [`MessageLike`, `ChatLike`](#types) | What the functions read of AI SDK messages and chats. |
 | [`createEditSession`](#createeditsession) | Applies an answer's edits to a document as they stream. |
+| [`designPrompt`](#designprompt) | Rules for pages the model designs: posters, newspapers, covers. |
 | [`editPrompt`, `editRequest`, `selectionRequest`](#editprompt) | The edit format for the system prompt, and the user turns of an edit request. |
 | [`editFeedback`](#editfeedback) | What to tell the model about the edits that failed. |
 | [`parseEdits`](#parseedits) | Reads an answer's `<edit>`s as far as they have arrived. |
@@ -154,6 +155,19 @@ yourself. AI SDK 4's messages (`content`, `toolInvocations`) aren't supported.
 
 The model needs to be told to answer in Typst. `buildSystemPrompt` from `@typstream/edu` writes that prompt for
 teachers' documents; see [Prompting](/docs/guides/prompting).
+
+## Designed pages
+
+### designPrompt
+
+```ts
+function designPrompt(): string;
+const designPromptRules: readonly string[];
+```
+
+The part of a system prompt for posters, newspapers and covers (beta): how to ask for a free layout and place things on
+a page. It names no style. Say which pictures and fonts the model can use yourself, and see
+[Designed pages](/docs/guides/designed-pages) for the rest.
 
 ## Edits
 

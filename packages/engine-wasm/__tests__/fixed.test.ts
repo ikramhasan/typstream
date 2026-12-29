@@ -1,0 +1,93 @@
+// A free layout's DOCX model (src/fixed.rs): what is on a page, at its place.
+import { describe, expect, it } from "vitest";
+import { newEngine } from "./support/engine.js";
+
+const engine = newEngine();
+// biome-ignore lint/suspicious/noExplicitAny: the model's JSON, read field by field
+type Any = any;
+const model = (source: string) => {
+  engine.set_source("/main.typ", source);
+  const r = engine.compile_docx_model(false, false, true);
+  expect(r.ok).toBe(true);
+  const m = JSON.parse(r.model ?? "{}") as Any;
+  return { ...m, data: r, objects: m.fixed[0].objects as Any[] };
+};
+const PAGE = "#set page(width: 300pt, height: 300pt, margin: 20pt)\n";
+const text = (o: Any): string =>
+  o.paragraphs.map((p: Any) => p.runs.map((r: Any) => (r.break ? "|" : r.text)).join("")).join("¶");
+const WORDS = "The harbour opened late and the ferries waited outside in the fog for hours. ".repeat(3).trim();
+
+describe("free layout DOCX model", () => {
+  it("makes a justified story one box with its paragraphs, their lines free to wrap", () => {
+    const m = model(
+      `${PAGE}#set par(justify: true, first-line-indent: 1em)\n#block(width: 160pt)[${WORDS}\n\nA second paragraph that is long enough to wrap onto another line of it.]`,
+    );
+    expect(m.objects).toHaveLength(1);
+    const [box] = m.objects;
+    expect(box.type).toBe("text");
+    expect(box.x).toBeCloseTo(20, 1);
+    expect(box.width).toBeCloseTo(160.3, 0);
+    expect(box.paragraphs.map((p: Any) => p.align)).toEqual(["justify", "justify"]);
+    expect(box.paragraphs[1].firstLine).toBeCloseTo(11, 0);
+    // The words as they are written, whatever breaks and hyphens hold the lines.
+    expect(
+      text(box)
+        .replace(/\u00ad/g, "")
+        .replace(/-?\|/g, " ")
+        .replace(/ +/g, " "),
+    ).toContain("the ferries waited outside");
+  });
+
+  it("goes on in the next column's box, its last line full", () => {
+    const m = model(
+      `#set page(width: 300pt, height: 80pt, margin: 10pt, columns: 2)\n#set par(justify: true)\n${WORDS}`,
+    );
+    expect(m.objects.map((o: Any) => o.type)).toEqual(["text", "text"]);
+    expect(text(m.objects[0]).endsWith("|")).toBe(true);
+    expect(text(m.objects[1]).endsWith("|")).toBe(false);
+    expect(m.objects[1].x).toBeGreaterThan(150);
+  });
+
+  it("keeps rules, panels and curves as shapes, in paint order with the text on them", () => {
+    const m = model(
+      `${PAGE}#place(rect(width: 100pt, height: 40pt, fill: red))#place(dx: 5pt, dy: 5pt)[On it]\n#place(dy: 60pt, line(length: 50pt, stroke: 2pt))#place(dy: 80pt, circle(radius: 10pt, stroke: blue))`,
+    );
+    expect(m.objects.map((o: Any) => o.type)).toEqual(["shape", "text", "shape", "shape"]);
+    expect(m.objects[0]).toMatchObject({ x: 20, y: 20, width: 100, height: 40, fill: "FF4136" });
+    expect(m.objects[2]).toMatchObject({ x: 20, y: 79, width: 50, height: 2, fill: "000000" });
+    expect(m.objects[3].path[0]).toBe("M");
+    expect(m.objects[3].stroke).toBe("0074D9");
+  });
+
+  it("holds sizes, spacing, links and turned text", () => {
+    const m = model(
+      `${PAGE}#text(9.2pt)[Nine point two]\n\n#text(tracking: 1pt)[SPACED]\n\n#link("https://example.com")[A link]\n\n#rotate(-20deg, reflow: true, text(8pt)[A longer note set at an angle on the page, too long for a label])`,
+    );
+    const runs = m.objects.flatMap((o: Any) => o.paragraphs?.flatMap((p: Any) => p.runs) ?? []);
+    expect(runs[0]).toMatchObject({ size: 9, scale: 102 });
+    expect(runs.find((r: Any) => r.text === "SPACED").tracking).toBeCloseTo(1, 1);
+    expect(runs.find((r: Any) => r.text === "A link").link).toBe("https://example.com");
+    expect(m.objects.find((o: Any) => o.rotate)?.rotate).toBeCloseTo(340, 0);
+  });
+
+  it("draws what Word can't, and says so", () => {
+    const m = model(`${PAGE}#text(30pt, fill: gradient.linear(red, blue))[Gradient]`);
+    expect(m.objects.map((o: Any) => o.type)).toEqual(["picture"]);
+    expect(m.data.diagnostics.map((d: Any) => d.code)).toEqual(["docx/fallback"]);
+  });
+
+  it("names its fonts apart from installed ones, a subset of each", () => {
+    const m = model(`${PAGE}Plain *bold* _italic_`);
+    expect(m.fonts.map((f: Any) => [f.name, f.bold, f.italic, f.subset])).toEqual([
+      ["Libertinus Serif E", false, false, true],
+      ["Libertinus Serif E", true, false, true],
+      ["Libertinus Serif E", false, true, true],
+    ]);
+  });
+
+  it("scales a page bigger than Word's down to 22 inches", () => {
+    engine.set_source("/main.typ", "#set page(width: 3168pt, height: 1000pt)\nBig");
+    const { fixed } = JSON.parse(engine.compile_docx_model(false, false, true).model ?? "{}");
+    expect([fixed[0].width, fixed[0].height]).toEqual([1584, 500]);
+  });
+});

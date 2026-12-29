@@ -5,6 +5,7 @@ import {
   applyEdit,
   diffEdit,
   type HealHandler,
+  isFreeLayout,
   mapPosition,
   type Patch,
   type Range,
@@ -433,6 +434,8 @@ interface Core {
 interface LintCache {
   upTo: number;
   findings: LintFinding[];
+  /** The findings are a free layout's (`isFreeLayout`): without the `layout-profile` rule's. */
+  free?: boolean;
   /** The text after a streaming range, and its findings at offsets from its start. */
   suffix?: { text: string; findings: LintFinding[] };
 }
@@ -443,6 +446,9 @@ const shiftFinding = (f: LintFinding, by: number): LintFinding => ({
   end: f.end + by,
   changes: f.changes.map((c) => ({ ...c, from: c.from + by, to: c.to + by })),
 });
+
+/** A document with a layout of its own (`// layout: free`) keeps what the layout profile would take out of it. */
+const freeOpts = (opts: HealOptions): HealOptions => ({ ...opts, lint: { ...opts.lint, "layout-profile": "off" } });
 
 const runLint = (
   text: string,
@@ -480,7 +486,16 @@ const lintSuffix = (text: string, at: number, opts: HealOptions, cache: LintCach
   return cache.suffix.findings.map((f) => shiftFinding(f, at));
 };
 
-const healCore = (text: string, state: State, opts: HealOptions, cache: LintCache): Core => {
+const healCore = (text: string, state: State, options: HealOptions, cache: LintCache): Core => {
+  const free = isFreeLayout(text);
+  const opts = free ? freeOpts(options) : options;
+  // The document's first lines decide for all of it: an edit there leaves no finding standing.
+  if (free !== (cache.free ?? false)) {
+    cache.findings = [];
+    cache.upTo = 0;
+    cache.suffix = undefined;
+    cache.free = free;
+  }
   const final = opts.final === true;
   // A complete document has nothing being written: final mode heals it whole.
   const region = final ? null : (opts.streamingRange ?? null);
@@ -683,7 +698,8 @@ export const createHealer = (options: HealOptions = {}): Healer => {
                 end: f.end + u.delta,
                 changes: f.changes.map((c) => ({ ...c, from: c.from + u.delta, to: c.to + u.delta })),
               }));
-            const relinted = runLint(text, state, u.from, u.to, opts, opts.final === true);
+            const relintOpts = isFreeLayout(text) ? freeOpts(opts) : opts;
+            const relinted = runLint(text, state, u.from, u.to, relintOpts, opts.final === true);
             cache.findings = [...kept, ...relinted, ...shifted];
             cache.upTo += u.delta;
           } else {

@@ -9,6 +9,10 @@ export interface DocxModel {
   fonts: DocxFont[];
   /** List numberings, by `DocxParagraph.list.id`. */
   lists: DocxList[];
+  /**
+   * A free layout's pages (`// layout: free`): what is on each at its place, instead of `sections`, which are none.
+   */
+  fixed?: DocxFixedPage[];
   /** Pictures drawings and runs refer to (#133), by index: their SVG and PNG come with the model, in the same order. */
   pictures?: DocxPicture[];
 }
@@ -30,6 +34,8 @@ export interface DocxPicture {
   y: number;
   /** Its description: an image's `alt`, an edu drawing's. */
   alt?: string;
+  /** What its `png` data is, when it isn't a PNG: a photograph's JPEG, which has no SVG. */
+  format?: "jpeg";
   /** The text Typst drew in it, in reading order (a flash card's words in a rounded box): static HTML's alternative. */
   text?: string;
 }
@@ -40,6 +46,79 @@ export interface DocxPictureData {
   svg: string;
   /** The picture as PNG. */
   png: Uint8Array;
+}
+
+/** A page of a free layout: its objects in paint order. Lengths in points, from the page's top left. @internal */
+export interface DocxFixedPage {
+  width: number;
+  height: number;
+  objects: DocxFixedObject[];
+}
+
+/** Something at its place on a page. @internal */
+export type DocxFixedObject = DocxFixedText | DocxFixedShape | DocxFixedPicture;
+
+/** Where an object is: the box around it, before it is turned. @internal */
+export interface DocxFixedPlace {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A text box: a headline, a column of a story. @internal */
+export interface DocxFixedText extends DocxFixedPlace {
+  type: "text";
+  /** Degrees clockwise, about its middle. */
+  rotate?: number;
+  paragraphs: {
+    align: "start" | "center" | "end" | "justify";
+    rtl?: boolean;
+    /** Exact line pitch. */
+    pitch: number;
+    before?: number;
+    firstLine?: number;
+    runs: DocxFixedRun[];
+  }[];
+}
+
+/** Text in one style, or a line break where Word would break elsewhere than Typst did. @internal */
+export type DocxFixedRun =
+  | { break: true }
+  | {
+      text: string;
+      font: number;
+      size: number;
+      color?: string;
+      /** Its opacity, when it isn't opaque. */
+      alpha?: number;
+      /** Space added between letters. */
+      tracking?: number;
+      /** Its letters' width in percent: Typst's size, which Word rounds to a half point. */
+      scale?: number;
+      raise?: number;
+      rtl?: boolean;
+      lang?: string;
+      link?: string;
+    };
+
+/** A panel, a rule, a circle: a rectangle unless it has a path. @internal */
+export interface DocxFixedShape extends DocxFixedPlace {
+  type: "shape";
+  fill?: string;
+  fillAlpha?: number;
+  stroke?: string;
+  strokeAlpha?: number;
+  strokeWidth?: number;
+  dash?: "sysDot" | "sysDash" | "dash";
+  /** `M x y`, `L x y`, `C x1 y1 x2 y2 x y` and `Z`, from the box's top left. */
+  path?: (string | number)[];
+}
+
+/** A picture, by its index in `DocxModel.pictures`. @internal */
+export interface DocxFixedPicture extends DocxFixedPlace {
+  type: "picture";
+  index: number;
 }
 
 /** Pages of one size and margins, and the blocks on them. @internal */

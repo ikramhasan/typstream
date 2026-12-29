@@ -133,10 +133,16 @@ export interface CompileRequest {
   affinity?: unknown;
   baseline?: string | null;
   token?: string;
+  /** `check` only: layout warnings too, among the diagnostics. */
+  layout?: boolean;
+  /** `png` only. */
+  png?: { maxSide: number; maxPages: number };
   /** `docx` only: the fonts as subsets of what the document uses, not whole. */
   subsetFonts?: boolean;
   /** `docx` only: a picture of every equation too (`export/clipboard`). */
   equationPictures?: boolean;
+  /** `docx` only: a free layout (`isFreeLayout`), each thing at its place. */
+  fixed?: boolean;
 }
 
 /** Compiles a document on the engine's pool; timeouts and crashes come back as diagnostics. */
@@ -155,6 +161,9 @@ export const compile = async (engine: NodeEngine, req: CompileRequest): Promise<
       inputs: req.inputs ?? {},
       baseline: req.baseline,
       token: req.token,
+      ...(req.fixed ? { fixed: true } : {}),
+      ...(req.layout ? { layout: true } : {}),
+      ...(req.png ? { png: req.png } : {}),
       ...(req.subsetFonts ? { subsetFonts: true } : {}),
       ...(req.equationPictures ? { equationPictures: true } : {}),
     },
@@ -164,7 +173,9 @@ export const compile = async (engine: NodeEngine, req: CompileRequest): Promise<
     case "done":
       return {
         ok: outcome.result.ok,
-        diagnostics: outcome.result.diagnostics.map((d) => fromMain(d, assembled.offset, assembled.preambleAt)),
+        diagnostics: [...outcome.result.diagnostics, ...(outcome.result.layout ?? [])].map((d) =>
+          fromMain(d, assembled.offset, assembled.preambleAt),
+        ),
         result: outcome.result,
         ms: outcome.ms,
       };
@@ -201,7 +212,7 @@ export const compileOnce = async (
   text: string,
   op: JobOp,
   options: DocumentOptions,
-  docx: { subsetFonts?: boolean; equationPictures?: boolean } = {},
+  extra: Pick<CompileRequest, "subsetFonts" | "equationPictures" | "layout" | "png" | "fixed"> = {},
 ): Promise<Compiled> => {
   const engine = options.engine ?? defaultEngine();
   const setup = pluginSetup(options.plugins, options);
@@ -214,8 +225,7 @@ export const compileOnce = async (
     : null;
   const generated = setup.generatorModules.length ? await generateFiles(setup.generatorModules, source) : null;
   const compiled = await compile(engine, {
-    ...(docx.subsetFonts ? { subsetFonts: true } : {}),
-    ...(docx.equationPictures ? { equationPictures: true } : {}),
+    ...extra,
     text,
     op,
     preamble: setup.preamble,

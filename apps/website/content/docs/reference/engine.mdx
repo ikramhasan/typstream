@@ -674,6 +674,15 @@ The Typst source the server puts in front of every document and its preamble whe
 hyphenation, table rows that don't split), so a DOCX export can match the pages. Put it in front of a document you
 compile with Typst yourself to get the same pages.
 
+#### `layoutProfile`
+
+```ts
+const layoutProfile: (source: string) => string;
+```
+
+What the server puts in front of `source`: `LAYOUT_PROFILE`, or nothing for a document that asks for a
+[free layout](/docs/guides/designed-pages).
+
 #### `fromMain`
 
 ```ts
@@ -681,7 +690,7 @@ const fromMain: (d: Diagnostic, offset: number, preambleAt?: number) => Diagnost
 ```
 
 Moves a diagnostic from `/main.typ` (layout profile + preamble + document) into document coordinates, where `offset`
-is the length of what precedes the document and `preambleAt` where the preamble starts (after `LAYOUT_PROFILE`, in
+is the length of what precedes the document and `preambleAt` where the preamble starts (after `layoutProfile(source)`, in
 paged compiles).
 Problems inside the preamble report it as their `file`, with the nearest call site in the document as `span`. For
 adapters and custom servers.

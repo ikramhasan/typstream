@@ -5,6 +5,7 @@ import {
   type Diagnostic,
   type DocxFonts,
   hasErrors,
+  isFreeLayout,
   normalizeDiagnostics,
   type TypstreamPlugin,
 } from "@typstream/core";
@@ -27,6 +28,12 @@ export interface ValidateOptions extends DocumentOptions {
    * `$5 and $10`). Pass heal's `lint` settings to configure single rules.
    */
   lint?: boolean | HealOptions["lint"];
+  /**
+   * Report what is wrong with the pages themselves as warnings (codes `layout/…`): text printed over text, hidden under
+   * a shape, cut off by a box or the paper, too small or too faint to read. Typst compiles all of it without a word.
+   * Default false. Paged target only.
+   */
+  layout?: boolean;
 }
 
 /** What {@link validate} found. @public */
@@ -109,7 +116,9 @@ export const lintDiagnostics = (
  */
 export const validate = async (source: string, options: ValidateOptions = {}): Promise<ValidateResult> => {
   const t0 = performance.now();
-  const compiled = await compileOnce(source, options.target === "html" ? "html" : "check", options);
+  const compiled = await compileOnce(source, options.target === "html" ? "html" : "check", options, {
+    ...(options.layout && options.target !== "html" ? { layout: true } : {}),
+  });
   const diagnostics = normalizeDiagnostics([
     ...compiled.diagnostics,
     ...lintDiagnostics(source, options.lint, options.plugins),
@@ -130,12 +139,22 @@ export interface RenderOptions extends DocumentOptions {
    * typed later that a subset lacks shows in a fallback font; Basic Latin and Latin-1 are always kept.
    */
   fonts?: DocxFonts;
+  /** PNG only: how big the pictures are, and how many. */
+  png?: PngOptions;
 }
 
-/** What {@link render} exports: a PDF, an HTML document, SVG pages, or a DOCX file (`docx` is in beta). @public */
-export type RenderFormat = "pdf" | "html" | "svg" | "docx";
+/** Page pictures: {@link render}'s `png`, and what {@link fixLoop} shows the model. @public */
+export interface PngOptions {
+  /** The pages' longer side, in pixels. Default 1000: a model reads the layout, and headlines, not the small print. */
+  maxSide?: number;
+  /** Most pages to draw, from the first. Default 4. */
+  maxPages?: number;
+}
 
-/** What {@link render} produces per format: PDF bytes, an HTML document, one SVG per page, DOCX bytes. @public */
+/** What {@link render} exports: a PDF, an HTML document, SVG or PNG pages, or a DOCX file (`docx` is in beta). @public */
+export type RenderFormat = "pdf" | "html" | "svg" | "docx" | "png";
+
+/** What {@link render} produces per format: PDF bytes, an HTML document, one SVG or PNG per page, DOCX bytes. @public */
 export interface RenderData {
   /** The PDF file's bytes. */
   pdf: Uint8Array;
@@ -143,6 +162,8 @@ export interface RenderData {
   html: string;
   /** One SVG string per page, in page order. */
   svg: string[];
+  /** One PNG file a page, in page order, up to {@link PngOptions.maxPages}. */
+  png: Uint8Array[];
   /** The DOCX file's bytes: an editable Word document, laid out as the PDF is. @beta */
   docx: Uint8Array;
 }
@@ -171,7 +192,11 @@ export const render = async <F extends RenderFormat>(
   // A DOCX export's compile records the page margins, which laid-out pages don't keep.
   const text = format === "docx" ? source + DOCX_MARGIN_PROBE : source;
   const compiled = await compileOnce(text, format, options, {
-    subsetFonts: format === "docx" && options.fonts === "subset",
+    ...(format === "docx" && isFreeLayout(source) ? { fixed: true } : {}),
+    ...(format === "docx" && options.fonts === "subset" ? { subsetFonts: true } : {}),
+    ...(format === "png"
+      ? { png: { maxSide: options.png?.maxSide ?? 1000, maxPages: options.png?.maxPages ?? 4 } }
+      : {}),
   });
   const diagnostics = normalizeDiagnostics(compiled.diagnostics);
   const r = compiled.result;
@@ -184,7 +209,9 @@ export const render = async <F extends RenderFormat>(
         ? r.html
         : format === "docx"
           ? writeDocx(JSON.parse(r.model ?? "{}"), r.fonts ?? [], r.pictures ?? [])
-          : (r.pages ?? []).map((p) => p.svg)
+          : format === "png"
+            ? (r.png ?? [])
+            : (r.pages ?? []).map((p) => p.svg)
   ) as RenderData[F];
   return { ok: true, diagnostics, data, ...(r.pageCount !== undefined ? { pageCount: r.pageCount } : {}), ms };
 };

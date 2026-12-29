@@ -19,6 +19,12 @@ const esc = (s: string): string =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "\n": "&#10;" })[c] as string,
   );
 
+/** A picture's data: the PNG or JPEG, and the SVG Word draws instead if there is one. */
+export const blip = (png: string, svg?: string): string =>
+  svg
+    ? `<a:blip r:embed="${png}"><a:extLst><a:ext uri="${SVG_EXT}"><asvg:svgBlip xmlns:asvg="${SVG_NS}" r:embed="${svg}"/></a:ext></a:extLst></a:blip>`
+    : `<a:blip r:embed="${png}"/>`;
+
 /** Where a picture goes: in the line as a character, or anchored to its line or the page. */
 export type Placement =
   | { kind: "inline" }
@@ -36,8 +42,7 @@ export function drawing(p: DocxPicture, id: number, png: string, svg: string, at
   const graphic =
     '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>' +
     `<pic:nvPicPr><pic:cNvPr id="${id}" name="Picture ${id}"/><pic:cNvPicPr/></pic:nvPicPr>` +
-    `<pic:blipFill><a:blip r:embed="${png}"><a:extLst><a:ext uri="${SVG_EXT}">` +
-    `<asvg:svgBlip xmlns:asvg="${SVG_NS}" r:embed="${svg}"/></a:ext></a:extLst></a:blip>` +
+    `<pic:blipFill>${blip(png, svg)}` +
     "<a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
     `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${emu(p.width)}" cy="${emu(p.height)}"/></a:xfrm>` +
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>';

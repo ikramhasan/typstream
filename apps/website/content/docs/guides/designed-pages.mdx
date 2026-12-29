@@ -1,0 +1,93 @@
+---
+title: Designed pages
+description: Posters, newspapers and covers. Let the model lay out the page itself, check what came out, show it its own page, and export it to PDF and an editable DOCX.
+---
+
+A worksheet flows: headings, questions and tables one after another, laid out so Word can reproduce it. A newspaper page, a poster or a magazine cover doesn't. Its look is the point, and the model has to be free to set it. Four parts make that work, and none of them is a template: the design stays the model's and your user's.
+
+## Ask for a free layout
+
+A document whose opening comments hold the line `// layout: free` is laid out as Typst does on its own:
+
+```typst
+// layout: free
+#set page(width: 105mm, height: 74mm, margin: 6mm, fill: rgb("#f6d7c3"))
+#set par(justify: true, leading: 0.5em)
+#set text(8pt)
+#text(22pt, weight: "bold")[Harbour goes quiet]
+#columns(2, gutter: 4mm)[The last diesel crane stopped on Thursday, and nobody on the quay could remember the last time they had heard the gulls.]
+```
+
+Without that line, the [layout profile](/docs/concepts/render-targets#layout-profile) fixes the line pitch, ragged-right lines and square corners, and a page designed with other settings falls apart: columns overrun their boxes and headlines land on photographs. The line is part of the document, so one conversation can write worksheets and posters, and healing, the engine and the server all read it.
+
+`designPrompt()` from [`@typstream/ai`](/docs/reference/ai#designprompt) tells a model about it, with a few rules for placing things. It describes no style.
+
+Free layout is for paged output. The HTML target is a flow, so show designed pages with `target="paged"`.
+
+## Check the page
+
+Typst reports mistakes in the source. It says nothing when a headline is printed over a photograph's caption. Ask [`validate`](/docs/reference/node#validate) for `layout` checks:
+
+```ts
+const { diagnostics } = await validate(source, { layout: true });
+```
+
+| Code | What it found |
+| --- | --- |
+| `layout/overlap` | Text printed over other text, down to a descender in the letters of the next line. |
+| `layout/hidden-text` | Text under a shape or picture painted after it. |
+| `layout/clipped-text` | Text cut off by a box with `clip: true`. |
+| `layout/off-page` | Text running off the paper. |
+| `layout/low-contrast` | Text almost the colour of what is behind it, where that is a plain colour. |
+| `layout/tiny-text` | More than a few words under 5pt. |
+
+They are warnings with a place in the source, so they go in a repair prompt like any other. They work on any paged document, designed or not: an overlong word in a narrow table column is found too. Shadows, watermarks, cut-out letters and big type bleeding off the page are left alone. They don't judge the design, and don't report empty space or text over a photograph.
+
+## Show the model its page
+
+A model that sees its page fixes what no check describes. With `review`, [`fixLoop`](/docs/guides/server-fix-loop#run-the-fix-loop) turns the layout checks on, repairs errors first, and then calls `generate` with `pages`: PNG files of the pages, and a prompt that asks for a better page.
+
+```ts
+import { fixLoop } from "@typstream/node";
+
+const result = await fixLoop({
+  source,
+  review: { brief: request }, // the user's request; rounds: 1 by default
+  generate: async ({ prompt, source, pages = [] }) => {
+    const reply = await client.messages.create({
+      model: "claude-sonnet-5-6",
+      max_tokens: 20000,
+      messages: [
+        {
+          role: "user",
+          content: [
+            ...pages.map((page) => ({
+              type: "image" as const,
+              source: { type: "base64" as const, media_type: "image/png" as const, data: Buffer.from(page).toString("base64") },
+            })),
+            { type: "text", text: `${prompt}\n\n${source}` },
+          ],
+        },
+      ],
+    });
+    return reply.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
+  },
+});
+```
+
+The page made after a look is kept unless it has more errors or more `layout` findings than the one before; other warnings don't count then.
+
+Each look is one more request with a picture a page, so it costs about as much as writing the page again. One look is usually worth it.
+
+<auto-type-table path="packages/node/src/llm.ts" name="ReviewOptions" />
+
+## Export it
+
+PDF is the page itself. A [DOCX](/docs/guides/exports#docx) of a free layout is built differently from a worksheet's: every story, headline and caption is a text box where Typst put it, photographs are pictures, rules and panels are shapes. The text stays text, and wraps again when it is edited.
+
+What to expect of it:
+
+- Each box is on its own: text added to a full column doesn't run on into the next one.
+- Tilted headlines and labels, and text with a gradient or an outline, are pictures. The export says so (`docx/fallback`). Longer tilted text is a turned text box, which LibreOffice draws level.
+- Fonts are embedded as subsets, under names of their own ("Lora E"), so an installed font of the same name doesn't move the text.
+- A page over 22 inches, the most Word takes, is scaled down to that.

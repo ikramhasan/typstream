@@ -29,6 +29,7 @@ import {
   type InitializeResult,
   isClientNotification,
   isError,
+  isFreeLayout,
   mapDiagnostic,
   type PageFormat,
   type ParamsOf,
@@ -69,7 +70,7 @@ import {
 import { anyArrives, type FontCatalogueOptions, FontCatalogues } from "./fonts";
 import { DocumentGenerators, loadGenerators } from "./generators";
 import { DocumentPackages, type PackageOptions, PackageStore } from "./packages";
-import { LAYOUT_PROFILE } from "./profile";
+import { layoutProfile } from "./profile";
 import { RUNTIME, RUNTIME_IMPORT, RUNTIME_PATH } from "./runtime";
 
 /**
@@ -433,12 +434,12 @@ class Server implements EngineServer {
   }
 
   /**
-   * What goes before the text in `/main.typ`: the layout profile (#129) first, so plugins' preambles and the document
+   * What goes before the text in `/main.typ`: the layout profile (#129) first, unless the document asks for its own, so plugins' preambles and the document
    * style what it leaves to them. HTML compiles get it too: html-compat reads the styles it sets, and its CSS has the
    * same defaults, so HTML looks like the pages.
    */
   private head(doc: Doc): string {
-    return LAYOUT_PROFILE + doc.prefix;
+    return layoutProfile(doc.text) + doc.prefix;
   }
 
   /**
@@ -484,7 +485,7 @@ class Server implements EngineServer {
   private diagnostics(doc: Doc, ds: Diagnostic[]): Diagnostic[] {
     const { anchored } = doc;
     return ds.map((d) => {
-      const inDocument = doc.packages.describe(fromMain(d, doc.offset, LAYOUT_PROFILE.length));
+      const inDocument = doc.packages.describe(fromMain(d, doc.offset, layoutProfile(doc.text).length));
       return anchored ? mapDiagnostic(inDocument, (pos) => fromAnchored(anchored, pos)) : inDocument;
     });
   }
@@ -1081,7 +1082,9 @@ class Server implements EngineServer {
       this.sync(doc, inputs);
       // Laid-out pages don't keep their margins: the probe records them where the document ends.
       this.writeFixed(doc, doc.text + DOCX_MARGIN_PROBE, false, (p) => p);
-      const r = await this.exportOnce(doc, () => exportModel({ mode: "final", subsetFonts: fonts === "subset" }));
+      const r = await this.exportOnce(doc, () =>
+        exportModel({ mode: "final", subsetFonts: fonts === "subset", fixed: isFreeLayout(doc.text) }),
+      );
       const diagnostics = this.diagnostics(doc, r.diagnostics);
       if (r.model === null) return { uri, rev, diagnostics, status: "error" };
       // The writer loads on the first DOCX export: it isn't part of the worker's own code.

@@ -7,8 +7,8 @@ import { build } from "esbuild";
 // layout-profile rule, which reads a call's arguments (0.7 KB), took it from 15.3 to 16.0 KB; 16.2 KB until the rule
 // took small corner radii out of boxes around text (#118, 0.28 KB), to 16.28 KB; 16.3 KB until the incremental healer
 // kept an error at a block's start with the block before it (0.1 KB) and enum numbers were read as Typst reads them,
-// to 16.37 KB.
-const BUDGET_GZ = 16.4 * 1024;
+// to 16.37 KB; 16.4 KB until free layouts (`// layout: free`, 0.1 KB) took it to 16.5 KB.
+const BUDGET_GZ = 16.6 * 1024;
 const result = await build({
   entryPoints: ["src/index.ts"],
   bundle: true,

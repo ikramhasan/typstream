@@ -5,7 +5,7 @@
 import type { Diagnostic, PageUpdate } from "@typstream/core";
 
 /** What a job compiles to. `check` is a paged compile without export; `docx`, a DOCX export's document model. */
-export type JobOp = "check" | "html" | "svg" | "pdf" | "docx";
+export type JobOp = "check" | "html" | "svg" | "pdf" | "docx" | "png";
 
 /** A virtual file as a worker should hold it. `data` is omitted when the worker already has `version`. */
 export interface JobFile {
@@ -29,10 +29,16 @@ export interface Job {
    */
   baseline?: string | null;
   token?: string;
+  /** `check` only: what is wrong with the pages themselves too (`layout`). */
+  layout?: boolean;
+  /** `png` only: the pages' longer side in pixels, and how many of them. */
+  png?: { maxSide: number; maxPages: number };
   /** `docx` only: the fonts as subsets of what the document uses, not whole. */
   subsetFonts?: boolean;
   /** `docx` only: a picture of every equation too (`export/clipboard`). */
   equationPictures?: boolean;
+  /** `docx` only: a free layout, each thing at its place. */
+  fixed?: boolean;
 }
 
 export interface JobResult {
@@ -40,7 +46,11 @@ export interface JobResult {
   /** engine-wasm diagnostics: core's shape, positions in `main`. */
   diagnostics: Diagnostic[];
   pageCount?: number;
+  /** `check` with `layout`: warnings about the pages, positions in `main`. */
+  layout?: Diagnostic[];
   html?: string;
+  /** `png`: a PNG a page. */
+  png?: Uint8Array[];
   pdf?: Uint8Array;
   /** `docx`: the document model as JSON, and the data of the fonts and pictures it names. */
   model?: string;

@@ -785,7 +785,7 @@ fn cmap(map: &[(u32, u16)]) -> Option<Vec<u8>> {
 
 /// A TrueType file of `tables`: the directory sorted by tag, tables 4-byte aligned, checksums, and `head`'s
 /// checkSumAdjustment.
-fn sfnt(mut tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
+pub(crate) fn sfnt(mut tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
     tables.sort_by_key(|(tag, _)| *tag);
     let checksum = |data: &[u8]| -> u32 {
         data.chunks(4).fold(0u32, |sum, c| {

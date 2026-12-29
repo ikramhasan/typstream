@@ -796,6 +796,17 @@ socket.send(serializeMessage(message));
 socket.onmessage = (e) => server.receive(deserializeMessage(e.data) as ClientMessage);
 ```
 
+## Layout
+
+### `isFreeLayout`
+
+```ts
+const isFreeLayout: (source: string) => boolean;
+```
+
+Whether a document asks to be laid out as Typst does on its own: a line `// layout: free` among the comments it starts
+with. See [Designed pages](/docs/guides/designed-pages).
+
 ## See also
 
 - [Writing a plugin](/docs/guides/writing-a-plugin)

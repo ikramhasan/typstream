@@ -3,7 +3,8 @@
 
 import { type Diagnostic, isError, lineColumn, normalizeDiagnostics } from "@typstream/core";
 import { normalize } from "@typstream/heal";
-import { type ValidateOptions, type ValidateResult, validate } from "./validate";
+import type { DocumentOptions } from "./engine";
+import { type PngOptions, render, type ValidateOptions, type ValidateResult, validate } from "./validate";
 
 /** How {@link formatDiagnosticsForLLM} writes its prompt. @public */
 export interface FormatOptions {
@@ -19,6 +20,9 @@ export interface FormatOptions {
 
 const DEFAULT_INSTRUCTIONS =
   "Fix every error, and the warnings where they point at a real mistake. Reply with the complete corrected Typst document only.";
+
+const REVIEW_INSTRUCTIONS =
+  "Look at it as the art director who asked for it would. Fix what is broken (text that collides, is cut off, can't be read or leaves holes) and strengthen the design where it falls short of what was asked. Keep what works. Reply with the complete Typst document only.";
 
 /** Longest excerpt line; longer ones are cut around the problem. */
 const MAX_LINE = 160;
@@ -118,6 +122,25 @@ export const formatDiagnosticsForLLM = (
   return parts.join("\n\n");
 };
 
+/** Typst at the start of a line: a rule, a call, a heading. Not a Markdown heading (`## Notes`). */
+const TYPST_LINE = /^(?:#(?:set|let|show|import|include)\b|#[a-z][\w.-]*[([]|=+ )/m;
+
+/**
+ * The document in a model's reply. Models asked for the document alone still say what they changed, before the code
+ * fence or after it, and the whole reply then compiles: as pages that show the source. So a `typst` fence with only
+ * prose around it is the document. A document that shows a fence of its own (a lesson on Typst) has Typst around it.
+ */
+const documentIn = (reply: string): string => {
+  const open = /^[ \t]*```(?:typst|typ)[ \t]*\r?\n/m.exec(reply);
+  if (!open) return normalize(reply).text;
+  const from = open.index + open[0].length;
+  // The last fence closes it: the document may hold raw blocks. Without one, the reply was cut off.
+  let to = reply.length;
+  for (const m of reply.slice(from).matchAll(/^[ \t]*```[ \t]*\r?$/gm)) to = from + m.index;
+  const around = `${reply.slice(0, open.index)}\n${reply.slice(to)}`;
+  return TYPST_LINE.test(around) ? normalize(reply).text : reply.slice(from, to).replace(/\r?\n$/, "");
+};
+
 /** What {@link fixLoop} asks the model to repair. @public */
 export interface FixRequest {
   /** The document as it stands. */
@@ -128,11 +151,24 @@ export interface FixRequest {
   prompt: string;
   /** 1 for the first repair. */
   round: number;
+  /**
+   * With {@link FixLoopOptions.review}, once the document compiles: its pages as PNG files, for a model that sees
+   * pictures. Send them with `prompt`, which then asks for a better page, not only a corrected one.
+   */
+  pages?: Uint8Array[];
+}
+
+/** How {@link fixLoop} shows the model its own pages. @public */
+export interface ReviewOptions extends PngOptions {
+  /** Times the model looks at its pages. Default 1. Each is a call to `generate`, on top of `maxRounds`' repairs. */
+  rounds?: number;
+  /** What the pages were meant to be (the user's request), for the prompt. Leave it out if the model already has it. */
+  brief?: string;
 }
 
 /** One validated version of the document. @public */
 export interface FixAttempt {
-  /** The text validated: the original source, or a model's reply with its code fence removed. */
+  /** The text validated: the original source or a model's reply, without a code fence and the prose around it. */
   source: string;
   /** What {@link validate} reported for `source`, lint findings included. */
   diagnostics: Diagnostic[];
@@ -146,14 +182,20 @@ export interface FixAttempt {
  * @public
  */
 export interface FixLoopOptions extends ValidateOptions {
-  /** The document to validate and, if it has errors, repair. */
+  /** The document to validate and, if it has errors, repair: also a model's whole reply, as `generate` returns one. */
   source: string;
-  /** Asks the model for a corrected document. A Markdown code fence (`typst` or `typ`) around the reply is removed. */
+  /** Asks the model for a corrected document. Of a reply with a `typst` or `typ` code fence, the fence's contents are used. */
   generate(request: FixRequest): string | Promise<string>;
   /** Most repair rounds (calls to `generate`). Default 3. */
   maxRounds?: number;
   /** Also repair documents that only have warnings, until none are left. Default false: errors only. */
   strict?: boolean;
+  /**
+   * Show the model the pages it made, as pictures, and let it improve them: for designed pages (posters, newspapers,
+   * covers), where what goes wrong is on the page and not in the source. Layout checks are on (`layout`) unless you say
+   * otherwise. Default off.
+   */
+  review?: boolean | ReviewOptions;
   /** How each round's `prompt` is written; passed to {@link formatDiagnosticsForLLM}. */
   format?: FormatOptions;
 }
@@ -162,7 +204,7 @@ export interface FixLoopOptions extends ValidateOptions {
 export interface FixLoopResult {
   /** The best attempt is acceptable (no errors; with `strict`, no warnings either). */
   ok: boolean;
-  /** The best attempt: fewest errors, then fewest warnings, then the latest. */
+  /** The best attempt: fewest errors, then fewest warnings (once the model has looked, `layout/…` ones only), then the latest. */
   source: string;
   /** The best attempt's diagnostics, lint findings included. */
   diagnostics: Diagnostic[];
@@ -170,15 +212,23 @@ export interface FixLoopResult {
   attempts: FixAttempt[];
 }
 
-const score = (r: { diagnostics: Diagnostic[] }): [number, number] => {
+/**
+ * What an attempt is judged by: errors, then warnings. Of pages the model has looked at, only what is wrong on the page
+ * (`layout/…`) counts among those: a better page isn't worse for a style warning.
+ */
+const score = (r: { diagnostics: Diagnostic[] }, looked: boolean): [number, number] => {
   const errors = r.diagnostics.filter(isError).length;
-  return [errors, r.diagnostics.length - errors];
+  const warnings = r.diagnostics.filter((d) => !isError(d) && (!looked || d.code?.startsWith("layout/")));
+  return [errors, warnings.length];
 };
 
 /**
  * Validates `source`; while it has errors, asks `generate` for a corrected
  * document and validates that, for at most `maxRounds` rounds. Returns the best
  * attempt, so a reply that makes things worse never replaces a better one.
+ *
+ * With `review`, it also shows the model pictures of the pages once they compile
+ * (`request.pages`) and takes its improved document.
  *
  * @example
  * ```ts
@@ -191,23 +241,63 @@ const score = (r: { diagnostics: Diagnostic[] }): [number, number] => {
  * @public
  */
 export const fixLoop = async (options: FixLoopOptions): Promise<FixLoopResult> => {
-  const { source, generate, maxRounds = 3, strict = false, format, ...validateOptions } = options;
+  const { source, generate, maxRounds = 3, strict = false, review, format, ...rest } = options;
+  const look: ReviewOptions | null = review ? (review === true ? {} : review) : null;
+  const validateOptions: ValidateOptions = look ? { layout: true, ...rest } : rest;
   const acceptable = (r: ValidateResult): boolean => r.ok && (!strict || r.diagnostics.length === 0);
   const check = async (text: string): Promise<FixAttempt> => {
     const result = await validate(text, validateOptions);
     return { source: text, diagnostics: result.diagnostics, ok: acceptable(result) };
   };
-  let attempt = await check(source);
+  let attempt = await check(documentIn(source));
   const attempts = [attempt];
   let best = attempt;
-  for (let round = 1; !attempt.ok && round <= maxRounds; round++) {
-    const prompt = formatDiagnosticsForLLM(attempt.source, attempt.diagnostics, format);
-    const reply = await generate({ source: attempt.source, diagnostics: attempt.diagnostics, prompt, round });
-    attempt = await check(normalize(reply).text);
+  let repairs = 0;
+  let looks = 0;
+  for (let round = 1; ; round++) {
+    const { source: text, diagnostics } = attempt;
+    // Pages to look at come first: a warning is easier to act on in the picture of it.
+    const seen =
+      look && looks < (look.rounds ?? 1) && !diagnostics.some(isError) ? await picture(text, look, rest) : null;
+    if (seen) looks++;
+    else if (!attempt.ok && repairs < maxRounds) repairs++;
+    else break;
+    const prompt = seen
+      ? formatReview(text, diagnostics, { shown: seen.pages.length, pageCount: seen.pageCount }, look?.brief, format)
+      : formatDiagnosticsForLLM(text, diagnostics, format);
+    const reply = await generate({ source: text, diagnostics, prompt, round, ...(seen ? { pages: seen.pages } : {}) });
+    attempt = await check(documentIn(reply));
     attempts.push(attempt);
-    const [e, w] = score(attempt);
-    const [be, bw] = score(best);
+    const [e, w] = score(attempt, looks > 0);
+    const [be, bw] = score(best, looks > 0);
     if (e < be || (e === be && w <= bw)) best = attempt;
   }
   return { ok: best.ok, source: best.source, diagnostics: best.diagnostics, attempts };
+};
+
+const picture = async (
+  source: string,
+  look: ReviewOptions,
+  options: DocumentOptions,
+): Promise<{ pages: Uint8Array[]; pageCount: number } | null> => {
+  const result = await render(source, "png", { ...options, png: look });
+  return result.ok ? { pages: result.data, pageCount: result.pageCount ?? result.data.length } : null;
+};
+
+/** The prompt that goes with the pages' pictures. */
+const formatReview = (
+  source: string,
+  diagnostics: readonly Diagnostic[],
+  { shown, pageCount }: { shown: number; pageCount: number },
+  brief: string | undefined,
+  format: FormatOptions | undefined,
+): string => {
+  const found = diagnostics.length
+    ? `A checker found:\n\n${formatDiagnosticsForLLM(source, diagnostics, { ...format, instructions: "" })}`
+    : "A checker found nothing wrong.";
+  return [
+    `This is how the document came out: ${plural(pageCount, "page")}${pageCount > shown ? `, the first ${shown} shown` : ""}, a picture each. If another number was asked for, that comes first.${brief ? ` It was asked for like this:\n\n${brief}` : ""}`,
+    found,
+    format?.instructions ?? REVIEW_INSTRUCTIONS,
+  ].join("\n\n");
 };

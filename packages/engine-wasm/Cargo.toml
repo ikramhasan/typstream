@@ -46,7 +46,7 @@ unicode-math-class = "0.1"
 # typst-library (image, bytemuck) already depend on all but pixglyph, typst-render's glyph rasterizer.
 tiny-skia = "0.12"
 resvg = { version = "0.47", default-features = false, features = ["raster-images"] }
-image = { version = "0.25", default-features = false }
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 pixglyph = "0.6"
 bytemuck = "1"
 # SVG images in a DOCX picture written back from the tree Typst parsed (picture.rs): text as glyph paths. typst-library

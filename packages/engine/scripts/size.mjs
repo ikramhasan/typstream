@@ -62,7 +62,7 @@ const ok = [
   // to type on, right to left after right-to-left text (0.27 KB: 14.33 KB in Node 26). 14.4 KB until page numbers
   // became complex fields, whose runs keep their colour and size in LibreOffice, the page count's in digits, and a
   // background's band was drawn behind the text (0.12 KB: 14.5 KB in Node 24 and 26).
-  await measure("@typstream/docx (loaded on a DOCX export)", "../docx/src/index.ts", 14.6 * 1024, []),
+  await measure("@typstream/docx (loaded on a DOCX export)", "../docx/src/index.ts", 16.5 * 1024, []),
   // 5.5 KB until #186's review (lists numbered on after nested blocks, link schemes, signs, sans families by name)
   // made it 5.54 KB.
   await measure("@typstream/docx/clipboard (loaded on a copy)", "../docx/src/clipboard.ts", 5.9 * 1024, []),

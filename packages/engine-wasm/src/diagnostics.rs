@@ -34,14 +34,26 @@ pub fn to_js_array(
 /// A `docx/fallback` warning (#133): free-form content (`what`, written at `span`) is a picture in a DOCX export, so
 /// its text can't be edited there.
 pub fn fallback(world: &MemWorld, span: typst::syntax::Span, what: &str) -> JsValue {
-    let diag = SourceDiagnostic::warning(
+    let mut diag = SourceDiagnostic::warning(
         span,
         format!("{what} is a picture in a DOCX export: its text can't be edited there"),
-    )
-    .with_hint("edu's `callout` draws a box Word keeps editable");
+    );
+    // A free layout's (fixed.rs) are of its own making: it has no edu boxes to use instead.
+    if !what.starts_with("text with") && !what.starts_with("a turned") {
+        diag = diag.with_hint("edu's `callout` draws a box Word keeps editable");
+    }
     let obj: js_sys::Object = to_js(world, &diag).into();
     set(&obj, "source", "typstream");
     set(&obj, "code", "docx/fallback");
+    obj.into()
+}
+
+/// A `layout/…` warning: what layout.rs found on a page.
+pub fn layout(world: &MemWorld, finding: &crate::layout::Finding) -> JsValue {
+    let diag = SourceDiagnostic::warning(finding.span, finding.message.as_str()).with_hint(finding.hint);
+    let obj: js_sys::Object = to_js(world, &diag).into();
+    set(&obj, "source", "typstream");
+    set(&obj, "code", finding.code);
     obj.into()
 }
 

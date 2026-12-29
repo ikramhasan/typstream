@@ -153,7 +153,7 @@ const result = await fixLoop({
 
 <auto-type-table path="packages/node/src/llm.ts" name="FixRequest" />
 
-Send the model `prompt` and the current `source`; the prompt already ends with the instructions. Models often wrap their reply in a Markdown fence: a ```` ```typst ```` (or ```` ```typ ````) fence around the reply is removed before it is validated.
+Send the model `prompt` and the current `source`; the prompt already ends with the instructions. Models often wrap their reply in a Markdown fence: of a reply with a ```` ```typst ```` (or ```` ```typ ````) fence, the fence's contents are the document, and what the model says before or after it is dropped.
 
 `fixLoop` returns the **best** attempt, not the last: the one with the fewest errors, then the fewest warnings, then the latest. A reply that makes things worse never replaces a better one.
 
@@ -162,6 +162,8 @@ Send the model `prompt` and the current `source`; the prompt already ends with t
 `strict: true` also repairs documents that only have warnings, until none are left, and `ok` then means no warnings either. Use it when lint warnings (Markdown bold, a stray `@`) matter to you; they render, but not as the model meant. The other options are `validate`'s (`plugins`, `preamble`, `files`, `inputs`, `target`, `lint`, `engine`, `timeoutMs`), applied to every round, and `format`, passed to `formatDiagnosticsForLLM`.
 
 <auto-type-table path="packages/node/src/llm.ts" name="FixLoopOptions" />
+
+For posters, newspapers and other pages whose look matters, `review` shows the model pictures of its pages: see [Designed pages](/docs/guides/designed-pages#show-the-model-its-page).
 
 ### With the Anthropic SDK
 
@@ -221,6 +223,7 @@ import { render } from "@typstream/node";
 const pdf = await render(source, "pdf"); // data: Uint8Array
 const html = await render(source, "html"); // data: string, a whole HTML document
 const svg = await render(source, "svg"); // data: string[], one SVG per page
+const png = await render(source, "png", { png: { maxSide: 1200 } }); // data: Uint8Array[], one PNG per page, 4 at most by default
 const docx = await render(source, "docx"); // data: Uint8Array, an editable Word document (beta)
 if (pdf.ok) await writeFile("worksheet.pdf", pdf.data);
 if (docx.ok) await writeFile("worksheet.docx", docx.data);

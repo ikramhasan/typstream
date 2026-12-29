@@ -20,7 +20,7 @@ import {
 } from "@typstream/core";
 import { type AdapterDocument, createServer, type EngineAdapter, TYPST_VERSION } from "@typstream/engine/server";
 import { fileEntry, toVirtualPath } from "./document";
-import { type Compiled, compile, defaultEngine, type NodeEngine } from "./engine";
+import { type Compiled, type CompileRequest, compile, defaultEngine, type NodeEngine } from "./engine";
 import type { JobOp } from "./jobs";
 import type { FileEntry } from "./pool";
 
@@ -99,7 +99,7 @@ const poolAdapter = (engine: NodeEngine, options: ProtocolServerOptions): Engine
       const run = (
         op: JobOp,
         mode: CompileMode | undefined,
-        extra: { baseline?: string | null; token?: string; subsetFonts?: boolean; equationPictures?: boolean } = {},
+        extra: Pick<CompileRequest, "baseline" | "token" | "subsetFonts" | "equationPictures" | "fixed"> = {},
       ) => compile(engine, { text: main, main: true, op, files, inputs, timeoutMs: budget(mode), affinity, ...extra });
       const timings = (c: Compiled) => ({ compileMs: c.result?.compileMs, exportMs: c.result?.exportMs });
 
@@ -163,6 +163,7 @@ const poolAdapter = (engine: NodeEngine, options: ProtocolServerOptions): Engine
         async exportDocxModel(o) {
           const c = await run("docx", "final", {
             ...(o?.subsetFonts ? { subsetFonts: true } : {}),
+            ...(o?.fixed ? { fixed: true } : {}),
             ...(o?.equationPictures ? { equationPictures: true } : {}),
           });
           return {
