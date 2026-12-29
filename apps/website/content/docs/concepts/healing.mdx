@@ -39,7 +39,7 @@ const done = healer.finish(); // complete document: lint everything, report what
 
 ### 1. Normalize
 
-The raw output is cleaned before anything parses it. A Markdown code fence around the whole document (```` ```typst ```` or ```` ```typ ````) is stripped, with its closing fence, and so is a byte order mark. While streaming, half a surrogate pair at the very end is held back until its other half arrives, so the compiler never sees a broken character. Normalization only looks at the start and end of the text, so it costs nothing per chunk. `unwrapFences: "never"` keeps fences.
+The raw output is cleaned before anything parses it. A Markdown code fence around the whole document (```` ```typst ```` or ```` ```typ ````) is stripped, with its closing fence and what the model says before and after it ("Here is your worksheet:"), and so is a byte order mark. A document that shows Typst in a code block keeps it: text with Typst around the fence (a heading, a `#set` rule, a call at the start of a line) or with a second `typst` fence is left alone. While streaming, half a surrogate pair at the very end is held back until its other half arrives, so the compiler never sees a broken character. Without a fence, normalization only looks at the start and end of the text, so it costs nothing per chunk. `unwrapFences: "never"` keeps fences and the text around them; set it for documents people write.
 
 ### 2. Recognize
 

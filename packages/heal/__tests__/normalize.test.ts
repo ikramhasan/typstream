@@ -71,8 +71,7 @@ describe("normalize: fence edges", () => {
     expect(text("```typst\t\r\n= A\r\n```\r\n")).toBe("= A");
   });
 
-  it("the opening fence must start the text, and name typst or typ exactly", () => {
-    expect(text("x\n```typst\n= A\n```")).toBe("x\n```typst\n= A\n```");
+  it("the opening fence must start a line, and name typst or typ exactly", () => {
     expect(text("x```typst\n= A\n```")).toBe("x```typst\n= A\n```");
     expect(text("```typstx\n= A\n```")).toBe("```typstx\n= A\n```");
     // A BOM is stripped first; the fence behind it still counts.
@@ -100,5 +99,85 @@ describe("normalize: fence edges", () => {
 
   it("half surrogate pairs are only held back while streaming", () => {
     expect(text("a \ud83d")).toBe("a \ud83d");
+  });
+});
+
+describe("normalize: prose around the fence", () => {
+  const text = (raw: string, streaming = false) => normalize(raw, { streaming }).text;
+  const prefixes = (raw: string) => Array.from({ length: raw.length + 1 }, (_, i) => text(raw.slice(0, i), true));
+
+  it("drops what a model says before and after the document", () => {
+    const reply = "Here is your worksheet:\n\n```typst\n= Cells\nName them.\n```\n\nI kept it short.";
+    expect(text(reply)).toBe("= Cells\nName them.");
+    expect(text(reply, true)).toBe("= Cells\nName them.");
+    expect(text(reply.replaceAll("\n", "\r\n"))).toBe("= Cells\r\nName them.");
+    expect(text("Sure!\n```typ\n= A")).toBe("= A");
+    expect(text("```typst\n= A\n```\n\nI kept it short.")).toBe("= A");
+    expect(text("```typst\n= A\n```\nI kept it short.")).toBe("= A");
+    expect(normalize(reply).patches).toEqual([
+      { original: { from: 0, to: 34 }, result: { from: 0, to: 0 }, reason: "normalize:fence-open" },
+      { original: { from: 52, to: reply.length }, result: { from: 18, to: 18 }, reason: "normalize:fence-close" },
+    ]);
+  });
+
+  it("never shows the fence while the reply streams, and the document only grows", () => {
+    const seen = prefixes("Here it is:\n\n```typst\n= A\n```py\nx = 1\n```\nText.\n```\n\nI kept it short.");
+    for (const s of seen) expect(s).not.toContain("```typ");
+    const from = seen.indexOf("");
+    const start = seen.indexOf("", from + 1);
+    for (let i = start + 1; i < seen.length; i++) {
+      // A backtick that may begin the closing fence is held back.
+      expect(seen[i]?.startsWith((seen[i - 1] ?? "").replace(/\n?`*$/, ""))).toBe(true);
+    }
+    expect(seen.at(-1)).toBe("= A\n```py\nx = 1\n```\nText.");
+  });
+
+  it("keeps raw blocks in the document, tagged, bare, longer or on one line", () => {
+    for (const block of ["```py\nx\n```", "```\nx\n```", "````\n```\n````", "```py x```", "```py\nx```"]) {
+      const doc = `= A\n${block}\nB`;
+      expect(text(`Here:\n\`\`\`typst\n${doc}\n\`\`\`\n\nDone.`)).toBe(doc);
+      expect(text(`\`\`\`typst\n${doc}\n\`\`\``)).toBe(doc);
+      // Cut off before the closing fence.
+      expect(text(`Here:\n\`\`\`typst\n${doc}`, true)).toBe(doc);
+    }
+    // A bare block still open: its code isn't the model talking.
+    expect(text("Here:\n```typst\n= A\n```\ncode", true)).toBe("= A\n```\ncode");
+  });
+
+  it("leaves a document that shows Typst", () => {
+    for (const doc of [
+      "= Lesson\nWrite:\n```typst\n*bold*\n```\nDone.",
+      "#set text(12pt)\nWrite:\n```typst\n*bold*\n```",
+      "Write:\n```typst\n*bold*\n```\n\n= Next\nMore.",
+      "Write:\n```typst\n*bold*\n```\n\nor:\n```typst\n_emph_\n```\n",
+      "Write `*bold*`, or ```typst *bold*```.",
+      "Code:\n```py\nx\n```\nand\n```typst\n*bold*\n```",
+      `${"Long prose. ".repeat(100)}\n\`\`\`typst\n*bold*\n\`\`\``,
+    ]) {
+      expect(text(doc)).toBe(doc);
+      expect(text(doc, true)).toBe(doc);
+    }
+    const reply = "Here:\n```typst\n= A\n```";
+    expect(normalize(reply, { unwrapFences: "never" }).text).toBe(reply);
+  });
+
+  it("holds back an opening fence cut by a chunk, but not other raw blocks", () => {
+    expect(text("Here:\n```", true)).toBe("Here:");
+    expect(text("Here:\n```typ", true)).toBe("Here:");
+    expect(text("Here:\n```typst\n", true)).toBe("");
+    expect(text("Here:\n```ty", true)).toBe("Here:");
+    expect(text("Here:\n```ty")).toBe("Here:\n```ty");
+    expect(text("Here:\n```py", true)).toBe("Here:\n```py");
+  });
+
+  it("heals the same in chunks as at once", () => {
+    const reply = "Here it is:\n\n```typst\n= A\n*b* #text(red)[c]\n```\nx\n```\n```\n\nI kept it *short.";
+    for (const size of [1, 3, 7]) {
+      const healer = createHealer();
+      for (let i = 0; i < reply.length; i += size) {
+        expect(healer.push(reply.slice(i, i + size)).source).toBe(heal(reply.slice(0, i + size)).source);
+      }
+      expect(healer.finish().source).toBe(heal(reply, { final: true }).source);
+    }
   });
 });

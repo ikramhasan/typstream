@@ -46,7 +46,7 @@ export interface HealOptions {
   dropIncompleteRules?: boolean;
   /** Per-rule overrides of {@link DEFAULT_LINT}: a severity, or `true` for `fix` and `false` for `off`. */
   lint?: Partial<Record<LintRuleId, LintSeverity | boolean>>;
-  /** Strip a Markdown code fence (typst or typ) around the whole output (default "auto"). */
+  /** Strip a Markdown code fence (typst or typ) around the document, and the prose around it (default "auto"). */
   unwrapFences?: "auto" | "never";
   /**
    * Heal only text written into `[from, to)` of an existing document (AI edits): the text after

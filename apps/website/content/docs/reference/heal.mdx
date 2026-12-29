@@ -166,7 +166,8 @@ healer.finish(); // done: final mode again
   it is closed like any other call.
 - `lint`: per-rule overrides of [`DEFAULT_LINT`](#lint-rules), by rule id. `"fix"`, `"warn"` or `"off"`; `true` means
   `"fix"` and `false` means `"off"`.
-- `unwrapFences` (default `"auto"`): strip a Markdown code fence (`typst` or `typ`) wrapped around the whole output.
+- `unwrapFences` (default `"auto"`): strip a Markdown code fence (`typst` or `typ`) around the document, and the prose
+  before and after it.
   `"never"` leaves it.
 - `streamingRange`: heal only text written into `[from, to)` of an existing document, in input offsets.
 - `handlers`: [heal handlers](#handlers), run alongside the lint rules or on the healed output.
@@ -315,7 +316,7 @@ isolation (Layer 4) use, and what a streaming range should cover. Pass `recogniz
 const normalize: (raw: string, opts?: NormalizeOptions) => Normalized;
 ```
 
-The first step of healing on its own: strips a code fence around the whole document and a BOM, and with
+The first step of healing on its own: strips a code fence around the document, the prose before and after it, and a BOM, and with
 `streaming: true` holds back a trailing half surrogate pair or partial fence. `@typstream/node`'s `fixLoop` uses it to
 unwrap a model's fenced reply.
 

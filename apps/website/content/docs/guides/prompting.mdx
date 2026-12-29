@@ -210,7 +210,8 @@ The essentials are the same whatever the domain:
 - **No Markdown.** Say it explicitly and show Typst's equivalents: `=` headings, single `*` for bold, `-` and `+`
   lists, `#link`.
 - **No code fences, no preamble.** The reply is the document. A code fence tagged `typst` or `typ` around the
-  whole reply is stripped by healing, but text before or after it is rendered.
+  document is stripped by healing, with the text before and after it, but text without a fence is rendered, and so is
+  text before a fence until the fence arrives.
 - **Escape `$`, `#` and `@`** when they are literal: `\$5`, `\#1`, `name\@school.org`. Unescaped, they open math, code
   and a reference.
 - **Name the packages** the document may import, at their exact versions (see [Typst packages](/docs/guides/typst-packages)).
