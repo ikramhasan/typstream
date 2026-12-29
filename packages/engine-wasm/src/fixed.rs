@@ -38,7 +38,35 @@ const DRAWING: usize = 40;
 const PHOTO: f64 = 220.0 / 72.0;
 const QUALITY: u8 = 86;
 
+/// The most pixels of a picture of what Word can't draw, and of one that is only a gradient, which needs fewer: a
+/// gradient takes about half a second a million pixels, and an export has ten seconds.
+const PIXELS: f64 = 6e6;
+const SOFT_PIXELS: f64 = 1.5e6;
+/// How far apart, in points, things that only a picture draws are one picture.
+const APART: f64 = 18.0;
+/// More pictures than this in a row are a scattered pattern: one picture, on its backdrop's if it has one.
+const SCATTERED: usize = 6;
+/// The tallest shape, in the text's size, that is part of a line: a highlight, an underline, a filled inline box.
+const INLINE: f64 = 2.0;
+
 type Box4 = (f64, f64, f64, f64);
+
+fn overlap_by(a: Box4, b: Box4, by: f64) -> bool {
+    a.0.max(b.0) + by < a.2.min(b.2) && a.1.max(b.1) + by < a.3.min(b.3)
+}
+fn union(a: Box4, b: Box4) -> Box4 {
+    (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
+}
+fn size_of(b: Box4) -> f64 {
+    (b.2 - b.0).max(0.0) * (b.3 - b.1).max(0.0)
+}
+
+/// An object as the writer places it, its place in the paint order, and what it covers there.
+struct Placed {
+    z: usize,
+    cover: Option<Box4>,
+    json: Json,
+}
 
 /// The model of `doc`'s pages.
 pub fn model(doc: &PagedDocument) -> Model {
@@ -77,7 +105,6 @@ struct Piece {
     tracking: f64,
     rtl: bool,
     lang: String,
-    link: Option<String>,
     /// Above the line's baseline (a superscript).
     raise: f64,
     /// Where its first and last glyphs (from the left) are from: a letter drawn in parts is in two pieces.
@@ -85,6 +112,8 @@ struct Piece {
     /// As Typst drew it, and where, for a picture.
     item: FrameItem,
     span: Span,
+    /// How many objects were painted before it: a highlight among them is under it.
+    z: usize,
 }
 
 #[derive(Clone)]
@@ -128,6 +157,8 @@ struct Walker<'a> {
     out: &'a mut Out,
     objects: Vec<Object>,
     page: Size,
+    /// The hard frame being walked and where it is: what a gradient or a tiling in a text spans.
+    parent: (Transform, Size),
     links: Vec<(Box4, String)>,
     /// The paragraph being laid out, and whether it is justified.
     par: Option<(Location, bool)>,
@@ -141,9 +172,10 @@ impl Out {
         let scale = (MAX_SIDE / size.x.to_pt().max(size.y.to_pt())).min(1.0);
         let (width, height) = (size.x.to_pt() * scale, size.y.to_pt() * scale);
         let size = Size::new(Abs::pt(width), Abs::pt(height));
-        let mut walker =
-            Walker { out: self, objects: Vec::new(), page: size, links: Vec::new(), par: None, ends: HashMap::new() };
         let ts = Transform::scale(typst::layout::Ratio::new(scale), typst::layout::Ratio::new(scale));
+        let parent = (ts, page.frame.size());
+        let mut walker =
+            Walker { out: self, objects: Vec::new(), page: size, parent, links: Vec::new(), par: None, ends: HashMap::new() };
         if let Some(fill) = page.fill_or_white().filter(|f| !matches!(f, Paint::Solid(c) if hex(c).0 == "FFFFFF")) {
             let shape = Geometry::Rect(size).filled(fill);
             walker.shape(&shape, Transform::identity(), &[]);
@@ -163,24 +195,24 @@ impl Out {
         page: (f64, f64),
     ) -> Vec<Json> {
         // Where the drawings are: shapes in a row, and what must be a picture next to each other.
-        let mut out: Vec<(usize, Json)> = Vec::new();
+        let mut out: Vec<Placed> = Vec::new();
         let mut lines: Vec<Line> = Vec::new();
         // What is painted over what is under it, by its place in the paint order.
         let mut covers: Vec<(usize, Box4)> = Vec::new();
         let mut run: Vec<Object> = Vec::new();
         let mut at = 0;
-        let flush = |this: &mut Self, run: &mut Vec<Object>, at: usize, out: &mut Vec<(usize, Json)>| {
+        let flush = |this: &mut Self, run: &mut Vec<Object>, at: usize, out: &mut Vec<Placed>| {
             let drawing = run.len() >= DRAWING;
             let mut art: Vec<(Box4, FrameItem)> = Vec::new();
             let start = at - run.len();
             for (i, object) in run.drain(..).enumerate() {
                 match object {
-                    Object::Shape { json, bounds, item, .. } => {
+                    Object::Shape { json, bounds, item, filled } => {
                         if drawing {
                             art.push((bounds, item));
                         } else {
                             this.art(&mut art, start + i, page, out);
-                            out.push((start + i, json));
+                            out.push(Placed { z: start + i, cover: filled.then_some(bounds), json });
                         }
                     }
                     Object::Art { bounds, item } => art.push((bounds, item)),
@@ -199,7 +231,7 @@ impl Out {
                     flush(self, &mut run, at, &mut out);
                     covers.push((at, bounds));
                     if let Some(json) = self.photo(bounds, item, density, alt) {
-                        out.push((at, json));
+                        out.push(Placed { z: at, cover: Some(bounds), json });
                     }
                 }
                 Object::Shape { bounds, filled, .. } => {
@@ -216,15 +248,28 @@ impl Out {
             at += 1;
         }
         flush(self, &mut run, at, &mut out);
-        for frame in frames(lines, ends, &covers) {
+        let frames = frames(lines, ends, &covers);
+        // A box is painted at once, where its first line is: what lies under a later line's words (a highlight, a
+        // filled inline box) goes under the box.
+        for frame in &frames {
+            let pieces = || frame.blocks.iter().flat_map(|b| &b.lines).flat_map(|l| &l.pieces);
+            let last = pieces().map(|p| p.z).max().unwrap_or(0);
+            for o in out.iter_mut().filter(|o| o.z > frame.z && o.z < last) {
+                if o.cover.is_some_and(|c| pieces().any(|p| p.z > o.z && overlap_by(c, p.area(0.0, 0.8, 0.2), 0.5))) {
+                    o.z = frame.z;
+                }
+            }
+        }
+        for frame in frames {
             if frame.display() {
                 self.turned(frame, page, &mut out);
                 continue;
             }
-            out.push((frame.z, frame.json(links)));
+            out.push(Placed { z: frame.z, cover: None, json: frame.json(links) });
         }
-        out.sort_by_key(|(z, _)| *z);
-        out.into_iter().map(|(_, json)| json).collect()
+        // (Stable: what went under a box was placed before it.)
+        out.sort_by_key(|o| o.z);
+        out.into_iter().map(|o| o.json).collect()
     }
 
     fn picture(&mut self, bounds: Box4, picture: Picture, format: Option<&str>, alt: Option<String>) -> Json {
@@ -248,18 +293,12 @@ impl Out {
     }
 
     /// A turned headline as a picture: Word turns a text box's words with it, other apps leave them level.
-    fn turned(&mut self, frame: TextFrame, page: (f64, f64), out: &mut Vec<(usize, Json)>) {
+    fn turned(&mut self, frame: TextFrame, page: (f64, f64), out: &mut Vec<Placed>) {
         let z = frame.z;
         let pieces = frame.blocks.into_iter().flat_map(|b| b.lines).flat_map(|l| l.pieces);
         let mut art = Vec::new();
         for p in pieces {
-            let (sin, cos) = p.theta.sin_cos();
-            let (up, down) = (-1.2 * p.size, 0.5 * p.size);
-            let c = [(p.u - 0.2 * p.size, up), (p.u + p.ink + 0.2 * p.size, up), (p.u - 0.2 * p.size, down), (p.u + p.ink + 0.2 * p.size, down)]
-                .map(|(u, dv)| (u * cos - (p.v + dv) * sin, u * sin + (p.v + dv) * cos));
-            let bounds = c.iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |b, p| {
-                (b.0.min(p.0), b.1.min(p.1), b.2.max(p.0), b.3.max(p.1))
-            });
+            let bounds = p.area(0.2, 1.2, 0.5);
             if p.text.chars().filter(|c| c.is_alphanumeric()).count() > 2 && !self.fallbacks.iter().any(|(s, _)| *s == p.span) {
                 self.fallbacks.push((p.span, "a turned headline"));
             }
@@ -268,22 +307,47 @@ impl Out {
         self.art(&mut art, z + 1, page, out);
     }
 
-    fn art(&mut self, art: &mut Vec<(Box4, FrameItem)>, z: usize, page: (f64, f64), out: &mut Vec<(usize, Json)>) {
-        if art.is_empty() {
-            return;
+    /// Pictures of `art`, what is near each other in one: a union of things far apart would be a picture of the page.
+    fn art(&mut self, art: &mut Vec<(Box4, FrameItem)>, z: usize, page: (f64, f64), out: &mut Vec<Placed>) {
+        let mut groups: Vec<(Box4, Vec<FrameItem>)> = Vec::new();
+        for (b, item) in art.drain(..) {
+            let b = (b.0.max(0.0), b.1.max(0.0), b.2.min(page.0), b.3.min(page.1));
+            let mut into = None;
+            for (i, (g, _)) in groups.iter().enumerate().rev() {
+                // A headline on a page's gradient is sharp on its own, and the gradient small.
+                let backdrop = size_of(*g) > 1e5 && size_of(*g) > 8.0 * size_of(b);
+                if !backdrop && overlap_by((g.0 - APART, g.1 - APART, g.2 + APART, g.3 + APART), b, 0.0) {
+                    into = Some(i);
+                    break;
+                }
+                // It is over that one, so it can't go in one below.
+                if overlap_by(*g, b, 0.0) {
+                    break;
+                }
+            }
+            match into {
+                Some(i) => {
+                    groups[i].0 = union(groups[i].0, b);
+                    groups[i].1.push(item);
+                }
+                None => groups.push((b, vec![item])),
+            }
         }
-        let bounds = art.iter().skip(1).fold(art[0].0, |a, (b, _)| {
-            (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
-        });
-        let bounds = (bounds.0.max(0.0), bounds.1.max(0.0), bounds.2.min(page.0), bounds.3.min(page.1));
-        let items: Vec<(Point, FrameItem)> = art.drain(..).map(|(_, item)| (Point::zero(), item)).collect();
-        let room = (bounds.0, bounds.1, bounds.2 - bounds.0, bounds.3 - bounds.1);
-        if let Some(mut p) = picture::render(&items, room, false) {
+        if groups.len() > SCATTERED {
+            let rest = groups.split_off(usize::from(size_of(groups[0].0) > 1e5 && groups[0].1.iter().all(soft)));
+            let whole = rest.iter().skip(1).fold(rest[0].0, |a, (b, _)| union(a, *b));
+            groups.push((whole, rest.into_iter().flat_map(|(_, items)| items).collect()));
+        }
+        for (b, items) in groups {
+            // Whole hundredths of a point, as the model rounds.
+            let at = |v: f64, up: bool| if up { (v * 100.0).ceil() / 100.0 } else { (v * 100.0).floor() / 100.0 };
+            let b = (at(b.0, false), at(b.1, false), at(b.2, true), at(b.3, true));
+            let most = if items.iter().all(soft) { SOFT_PIXELS } else { PIXELS };
             // As pixels: LibreOffice draws typst-svg's translucent colours black, and steps its gradients.
-            p.svg = String::new();
-            let bounds = (p.x, p.y, p.x + p.width, p.y + p.height);
-            let json = self.picture(bounds, p, None, None);
-            out.push((z.saturating_sub(1), json));
+            if let Some(p) = picture::pixels(items, (b.0, b.1, b.2 - b.0, b.3 - b.1), most) {
+                let json = self.picture(b, p, None, None);
+                out.push(Placed { z: z.saturating_sub(1), cover: Some(b), json });
+            }
         }
     }
 
@@ -291,6 +355,37 @@ impl Out {
         let room = (bounds.0, bounds.1, bounds.2 - bounds.0, bounds.3 - bounds.1);
         let p = picture::photo(&item, room, density.min(PHOTO), QUALITY)?;
         Some(self.picture(bounds, p, Some("jpeg"), alt))
+    }
+}
+
+/// Only filled rectangles: a gradient, without an edge or a letter that needs a fine picture.
+fn soft(item: &FrameItem) -> bool {
+    match item {
+        FrameItem::Group(g) => g.clip.as_ref().is_none_or(is_rect) && g.frame.items().all(|(_, i)| soft(i)),
+        FrameItem::Shape(s, _) => {
+            let rect = match &s.geometry {
+                Geometry::Rect(_) => true,
+                Geometry::Curve(c) => is_rect(c),
+                Geometry::Line(_) => false,
+            };
+            rect && s.stroke.is_none() && !matches!(s.fill, Some(Paint::Tiling(_)))
+        }
+        _ => false,
+    }
+}
+
+impl Piece {
+    /// Where it is on the page: `up` and `down` from its baseline and `side` past its ends, in its size.
+    fn area(&self, side: f64, up: f64, down: f64) -> Box4 {
+        let (sin, cos) = self.theta.sin_cos();
+        let (u0, u1) = (self.u - side * self.size, self.u + self.ink + side * self.size);
+        let (v0, v1) = (self.v - up * self.size, self.v + down * self.size);
+        [(u0, v0), (u1, v0), (u0, v1), (u1, v1)]
+            .map(|(u, v)| (u * cos - v * sin, u * sin + v * cos))
+            .iter()
+            .fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |b, p| {
+                (b.0.min(p.0), b.1.min(p.1), b.2.max(p.0), b.3.max(p.1))
+            })
     }
 }
 
@@ -304,6 +399,10 @@ impl Walker<'_> {
             match item {
                 FrameItem::Group(group) => {
                     let ts = ts.pre_concat(group.transform);
+                    let parent = self.parent;
+                    if group.frame.kind().is_hard() {
+                        self.parent = (ts, group.frame.size());
+                    }
                     match &group.clip {
                         Some(curve) => {
                             let mut inner = clips.to_vec();
@@ -318,6 +417,7 @@ impl Walker<'_> {
                         }
                         None => self.walk(&group.frame, ts, clips),
                     }
+                    self.parent = parent;
                 }
                 FrameItem::Text(text) => {
                     // An Arabic letter's dots, an Indic vowel sign: an item of its own that repeats its letter's text.
@@ -341,7 +441,7 @@ impl Walker<'_> {
                     let rect = Curve::rect(*size);
                     let full = bounds(&rect, ts);
                     let Some(shown) = self.shown(full, clips) else { continue };
-                    let item = wrap(item.clone(), ts, clips, self.page);
+                    let item = wrap(item.clone(), ts, clips, self.parent);
                     let opaque = match image.kind() {
                         ImageKind::Raster(r) => !r.dynamic().color().has_alpha(),
                         _ => false,
@@ -414,7 +514,7 @@ impl Walker<'_> {
         let b = bounds(&curve, ts);
         let b = (b.0 - reach, b.1 - reach, b.2 + reach, b.3 + reach);
         let Some(shown) = self.shown(b, clips) else { return };
-        let item = || wrap(FrameItem::Shape(shape.clone(), Span::detached()), ts, clips, self.page);
+        let item = || wrap(FrameItem::Shape(shape.clone(), Span::detached()), ts, clips, self.parent);
         let solid = |p: &Paint| matches!(p, Paint::Solid(_));
         let fill = shape.fill.as_ref().filter(|_| !matches!(shape.geometry, Geometry::Line(_)));
         let plain = fill.is_none_or(solid) && stroke.is_none_or(|s| solid(&s.paint)) && even(ts);
@@ -471,16 +571,26 @@ impl Walker<'_> {
             }
             Json::Object(m)
         };
-        let filled = fill.is_some();
+        // (A thick line behind words is a highlight too.)
+        let filled = fill.is_some() || flat && 2.0 * reach > 2.0;
         let item = item();
         self.objects.push(Object::Shape { json, bounds: shown, filled, item });
+    }
+
+    /// The line painted last, if only its own decorations (underlines, highlights) came after it.
+    fn line_before(&mut self, size: f64) -> Option<&mut Line> {
+        let inline = |o: &Object| matches!(o, Object::Shape { bounds, .. } if bounds.3 - bounds.1 <= INLINE * size);
+        match self.objects.iter_mut().rev().find(|o| !inline(o)) {
+            Some(Object::Line(line)) => Some(line),
+            _ => None,
+        }
     }
 
     /// A mark's room is its letter's; Word draws it with the letter.
     fn mark(&mut self, text: &TextItem, ts: Transform) {
         let font = self.out.fonts.get(&text.font);
         self.out.fonts.uses(font, text);
-        if let Some(Object::Line(line)) = self.objects.last_mut() {
+        if let Some(line) = self.line_before(text.size.to_pt() * ts.sx.get().hypot(ts.ky.get())) {
             let width = text.width().to_pt() * ts.sx.get().hypot(ts.ky.get());
             line.pieces.last_mut().unwrap().advance += width;
         }
@@ -514,7 +624,7 @@ impl Walker<'_> {
                         self.out.fallbacks.push((span, "text with a gradient, an outline or a part cut off"));
                     }
                 }
-                let item = wrap(FrameItem::Text(text.clone()), ts, clips, self.page);
+                let item = wrap(FrameItem::Text(text.clone()), ts, clips, self.parent);
                 self.objects.push(Object::Art { bounds, item });
             }
             return;
@@ -566,16 +676,16 @@ impl Walker<'_> {
             tracking,
             rtl,
             lang: typst::text::Locale::new(text.lang, text.region).rfc_3066().to_string(),
-            link: None,
             raise: 0.0,
             from: [text.glyphs.first(), text.glyphs.last()].map(|g| g.map_or((Span::detached(), 0), |g| g.span)),
-            item: wrap(FrameItem::Text(text.clone()), ts, &[], self.page),
+            item: wrap(FrameItem::Text(text.clone()), ts, &[], self.parent),
             span: text.glyphs.first().map_or(Span::detached(), |g| g.span.0),
+            z: self.objects.len(),
         };
         let par = self.par.map(|(loc, _)| loc);
         let justify = self.par.is_some_and(|(_, j)| j);
         // On the line before it, if it goes on where that ends.
-        if let Some(Object::Line(line)) = self.objects.last_mut() {
+        if let Some(line) = self.line_before(size) {
             let last = line.pieces.last().unwrap();
             let (gap, drop) = (piece.u - last.u - last.advance, piece.v - line.v);
             let near = gap > -0.3 * size && gap < 0.45 * size.max(line.size);
@@ -621,22 +731,26 @@ impl Walker<'_> {
     }
 }
 
-/// `item`, drawn at `ts` on the page through `clips`, as an item of the page.
-fn wrap(item: FrameItem, ts: Transform, clips: &[std::rc::Rc<Clip>], page: Size) -> FrameItem {
-    let group = |item: FrameItem, transform: Transform, clip: Option<Curve>| {
-        let mut frame = Frame::soft(page);
+/// `item`, drawn at `ts` on the page through `clips`, as an item of the page, in a hard frame as big as its `parent` and
+/// where that is, which a gradient spans.
+fn wrap(item: FrameItem, ts: Transform, clips: &[std::rc::Rc<Clip>], parent: (Transform, Size)) -> FrameItem {
+    let group = |item: FrameItem, transform: Transform, clip: Option<Curve>, hard: bool| {
+        let mut frame = if hard { Frame::hard(parent.1) } else { Frame::soft(parent.1) };
         frame.push(Point::zero(), item);
         FrameItem::Group(GroupItem { frame, transform, clip, label: None, parent: None })
     };
-    let mut at = ts;
-    let mut item = item;
+    let (mut item, mut at, mut hard) = (item, ts, false);
+    if let Some(inverse) = parent.0.invert() {
+        item = group(item, inverse.pre_concat(at), None, false);
+        (at, hard) = (parent.0, true);
+    }
     for clip in clips.iter().rev() {
         let Some(inverse) = clip.ts.invert() else { continue };
-        item = group(item, inverse.pre_concat(at), None);
-        item = group(item, Transform::identity(), Some(clip.curve.clone()));
-        at = clip.ts;
+        item = group(item, inverse.pre_concat(at), None, hard);
+        item = group(item, Transform::identity(), Some(clip.curve.clone()), false);
+        (at, hard) = (clip.ts, false);
     }
-    group(item, at, None)
+    group(item, at, None, hard)
 }
 
 // --- Lines into paragraphs into boxes -----------------------------------------------------------------------------
@@ -873,9 +987,10 @@ fn joins(frame: &TextFrame, block: &Block, covers: &[(usize, Box4)]) -> bool {
         }
     }
     let area = area(block);
-    // Something painted since the box began is under this text, and would cover the box if the text were in it.
+    // Something painted since the box began is under this text, and would cover the box if the text were in it. (Not
+    // what is in a line: that goes under the box.)
     let covered = covers.iter().any(|(z, b)| {
-        *z > frame.z && *z < first.z && b.0 < area.2 && area.0 < b.2 && b.1 < area.3 && area.1 < b.3
+        b.3 - b.1 > INLINE * first.size && *z > frame.z && *z < first.z && b.0 < area.2 && area.0 < b.2 && b.1 < area.3 && area.1 < b.3
     });
     edges && !covered && (-0.02..3.0 * first.size).contains(&gap)
 }

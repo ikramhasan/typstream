@@ -33,6 +33,8 @@ Sets:
   content nested too deep for the stack; huge dimensions. Their categories start
   with `hostile-`; the engine's and the browser suites' security tests run them all.
 
+- **`designed/`**: free layouts (`// layout: free`): whole designed pages, compiled without the layout
+  profile. `tools/docx-check --designed` compares their DOCX with the PDF.
 - **`llm/`**: real model output (#24), recorded by `tools/llm-corpus`: each
   document exactly as Claude streamed it (`.stream.jsonl` with the API's own
   chunk boundaries and arrival times), named `<prompt>-<model>-<request>`.

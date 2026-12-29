@@ -76,6 +76,43 @@ describe("free layout DOCX model", () => {
     expect(m.data.diagnostics.map((d: Any) => d.code)).toEqual(["docx/fallback"]);
   });
 
+  it("keeps a paragraph whole across underlined, struck and boxed words", () => {
+    const m = model(
+      `${PAGE}A sentence with an #underline[underlined] word and a #strike[struck] one, then #box(fill: aqua, inset: 2pt)[boxed] ones until it wraps onto another line.`,
+    );
+    const boxes = m.objects.filter((o: Any) => o.type === "text");
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0].paragraphs).toHaveLength(1);
+    expect(text(boxes[0]).replace(/\|/g, " ").replace(/ +/g, " ")).toBe(
+      "A sentence with an underlined word and a struck one, then boxed ones until it wraps onto another line.",
+    );
+  });
+
+  it("paints a highlight on a later line under the words, not over them", () => {
+    const m = model(`${PAGE}First line \\\n#highlight(fill: yellow)[Second line] goes on.`);
+    expect(m.objects.map((o: Any) => o.type)).toEqual(["shape", "text"]);
+    // A panel between paragraphs still parts them.
+    const p = model(`${PAGE}Above.\n\n#block(fill: aqua, inset: 12pt)[In a panel]\n\nBelow.`);
+    expect(p.objects.map((o: Any) => o.type)).toEqual(["text", "shape", "text", "text"]);
+  });
+
+  it("pictures things far apart one by one, and a page's gradient small", () => {
+    const far = model(
+      `#set page(paper: "a2", margin: 2cm)\n#place(top, text(60pt, fill: gradient.linear(red, blue))[Top])\n#place(bottom, skew(ax: -12deg, text(30pt)[Bottom]))`,
+    );
+    expect(far.objects.map((o: Any) => o.type)).toEqual(["picture", "picture"]);
+    for (const o of far.objects) expect(o.height).toBeLessThan(120);
+    // Scattered bits are one drawing.
+    const bits = model(
+      `${PAGE}#for i in range(12) { place(dx: 20pt * i, dy: 20pt * calc.rem(i * 5, 12), rect(width: 2pt, height: 2pt, fill: gradient.linear(red, blue))) }`,
+    );
+    expect(bits.objects.map((o: Any) => o.type)).toEqual(["picture"]);
+    const page = model(`#set page(paper: "a2", fill: gradient.linear(red, blue))\nHello`);
+    expect(page.objects.map((o: Any) => o.type)).toEqual(["picture", "text"]);
+    const png = page.data.pictures?.[0]?.png ?? page.data.take_pictures?.()[0]?.png;
+    if (png) expect(new DataView(png.buffer, png.byteOffset).getUint32(16)).toBeLessThan(1200);
+  });
+
   it("names its fonts apart from installed ones, a subset of each", () => {
     const m = model(`${PAGE}Plain *bold* _italic_`);
     expect(m.fonts.map((f: Any) => [f.name, f.bold, f.italic, f.subset])).toEqual([

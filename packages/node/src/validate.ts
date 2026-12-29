@@ -239,6 +239,8 @@ export const renderDocxModel = async (
   const compiled = await compileOnce(source + DOCX_MARGIN_PROBE, "docx", options, {
     subsetFonts: options.fonts === "subset",
     equationPictures,
+    // As `render` exports it (a clipboard's is a flow all the same).
+    ...(isFreeLayout(source) && !equationPictures ? { fixed: true } : {}),
   });
   const diagnostics = normalizeDiagnostics(compiled.diagnostics);
   const r = compiled.result;

@@ -14,9 +14,9 @@ export const SETS = ["edu", "adversarial"] as const;
  * Every set: the default ones, then `llm`, recorded model output (#24), and `islands`, documents
  * with render islands (#28: mind maps). Their documents are written in a plugin's vocabulary
  * (`meta.plugins`, e.g. edu's or the mind map's functions), so only callers that mount those
- * plugins load them.
+ * plugins load them. `designed` holds free layouts (`// layout: free`): pages the layout profile is not put before.
  */
-export const ALL_SETS = [...SETS, "llm", "islands"] as const;
+export const ALL_SETS = [...SETS, "llm", "islands", "designed"] as const;
 export type CorpusSet = (typeof ALL_SETS)[number];
 
 /**

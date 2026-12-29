@@ -284,7 +284,7 @@ A plugin component Word can't draw the same fails there: change the component (#
 
 DOCX checks (`tools/docx-check`, README there): `node tools/docx-check/check.mjs [filter…]` exports the Latin corpus and
 compares LibreOffice's layout with the PDF (`--scripts`: the Arabic, Bengali, Devanagari and Chinese documents instead,
-#134); `--validate <dll>` adds Microsoft's validator (`dotnet publish
+#134; `--designed`: the free layouts of `corpus/designed`); `--validate <dll>` adds Microsoft's validator (`dotnet publish
 tools/docx-check/validator -c Release -o tools/docx-check/validator/out`), `--onlyoffice` uses ONLYOFFICE in Docker,
 `--native` takes the model from engine-wasm's native example (no wasm build), `--pages` (macOS, local only) lays them
 out in Apple's Pages through AppleScript, the engine's fonts installed in `~/Library/Fonts` for the run (Pages ignores

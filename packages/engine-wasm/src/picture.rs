@@ -106,6 +106,29 @@ pub fn render(
     })
 }
 
+/// Only the PNG of `items` inside `room`, at up to `max_pixels`.
+pub fn pixels(items: Vec<FrameItem>, room: (f64, f64, f64, f64), max_pixels: f64) -> Option<Picture> {
+    if items.is_empty() || room.2 <= 0.0 || room.3 <= 0.0 {
+        return None;
+    }
+    let mut frame = Frame::hard(Size::new(Abs::pt(room.2), Abs::pt(room.3)));
+    for item in items {
+        frame.push(Point::new(Abs::pt(-room.0), Abs::pt(-room.1)), item);
+    }
+    let page = Page {
+        frame,
+        bleed: Sides::default(),
+        fill: Smart::Custom(None),
+        numbering: None,
+        supplement: Content::empty(),
+        number: 1,
+    };
+    let scale = PIXEL_PER_PT.min((max_pixels / (room.2 * room.3)).sqrt());
+    let options = crate::raster::RenderOptions { pixel_per_pt: scale.into(), render_bleed: false };
+    let png = crate::raster::render(&page, &options).encode_png().ok()?;
+    Some(Picture { x: room.0, y: room.1, width: room.2, height: room.3, svg: String::new(), png })
+}
+
 /// A photograph: `item` (on a page, clipped) inside `room` as a JPEG, `density` pixels a point. No SVG: that would hold
 /// the whole image, uncropped, a second time.
 pub fn photo(item: &FrameItem, room: (f64, f64, f64, f64), density: f64, quality: u8) -> Option<Picture> {

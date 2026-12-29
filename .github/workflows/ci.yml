@@ -136,6 +136,10 @@ jobs:
       - run: >-
           node tools/docx-check/check.mjs --scripts --validate tools/docx-check/validator/out/validator.dll
           --min-lines 0.97 --min-math-lines 0.86 --min-picture-lines 0.94 --min-pictures 0.95
+      # Free layouts (`// layout: free`): text boxes, pictures and shapes at their places.
+      - run: >-
+          node tools/docx-check/check.mjs --designed --validate tools/docx-check/validator/out/validator.dll
+          --min-lines 1 --ink --positions --colours
       - run: >-
           pnpm --filter @typstream/edu --filter @typstream/mindmap --filter @typstream/mermaid --filter @typstream/universe
           --filter @typstream/conformance test:docx

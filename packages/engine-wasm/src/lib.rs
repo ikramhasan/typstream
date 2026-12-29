@@ -7,7 +7,7 @@
 //! ends with `comemo::evict(2)` (§6.3).
 
 mod diagnostics;
-mod fixed;
+pub mod fixed;
 mod glyphs;
 #[doc(hidden)]
 pub mod docx;
