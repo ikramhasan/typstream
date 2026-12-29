@@ -139,6 +139,16 @@ describe("free layout DOCX model", () => {
       ["shape", "Head¶Text", "E=mc2", "1"],
       ["shape", "Head¶Next page", "2"],
     ]);
+    // One that ends a column over a footnote ends in the next column: the pages after it are text.
+    const columns = model(
+      `#set page(width: 300pt, height: 120pt, margin: 25pt, columns: 2, numbering: "1")\nFirst#footnote[A note.]\n\n$ E = m c^2 $\n#colbreak()\nSecond\n#pagebreak()\nThird\n#pagebreak()\nFourth`,
+    );
+    expect(columns.pictures).toEqual([]);
+    const natural = model(
+      `#set page(width: 300pt, height: 120pt, margin: 25pt, columns: 2, numbering: "1")\nFirst#footnote[A note.]\n\n$ E = m c^2 $\n\n${"Words that fill the pages after it. ".repeat(20)}`,
+    );
+    expect(natural.fixed.length).toBeGreaterThan(2);
+    expect(natural.pictures).toEqual([]);
     // Built up, it is the only picture.
     const big = model(
       `#set page(width: 300pt, height: 100pt, margin: 25pt, numbering: "1", header: [Head])\n$ x = 1/2 $\n\nNext\n\npage\n\nhere`,

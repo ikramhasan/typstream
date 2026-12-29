@@ -568,6 +568,9 @@ impl Walker<'_> {
                         self.out.equation = None;
                         self.equation = Some((open, Vec::new()));
                     }
+                    // Over, wherever it is kept: a footnote's separator in the column it ended put it aside too.
+                    self.out.equation.take_if(|open| open == loc);
+                    self.aside.take_if(|(_, open)| open == loc);
                     if self.equation.as_ref().is_some_and(|(open, _)| open == loc) {
                         let (_, held) = self.equation.take().unwrap();
                         self.equation(held);
